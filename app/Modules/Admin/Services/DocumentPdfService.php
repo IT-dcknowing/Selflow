@@ -129,6 +129,21 @@ class DocumentPdfService
      * Le numéro FNE d'abord quand il existe : c'est lui qui identifie la pièce
      * auprès de l'administration, et c'est sous ce nom qu'on la retrouvera.
      */
+    /**
+     * L'inventaire de stock d'un site, en A4 (26/10/2026) : logo de
+     * l'entreprise, filigrane SELFLOW sur chaque page (27/10/2026), et
+     * pagination en pied de page.
+     */
+    public function inventaire(array $donnees): string
+    {
+        $entreprise = $donnees['entreprise'];
+
+        return $this->rendre('admin::stock.inventaire_pdf', $donnees + [
+            'logo'      => $this->logo($entreprise),
+            'filigrane' => FiligraneService::dataUri(),
+        ], 'A4', $entreprise->nom . ' — Inventaire ' . $donnees['site']->nom);
+    }
+
     public static function nomDuFichier(Vente|Achat $piece, string $suffixe = ''): string
     {
         $base = $piece->numero_fne ?: $piece->numero_facture;
@@ -145,7 +160,7 @@ class DocumentPdfService
      * @param array<string,mixed> $donnees
      * @param string|array{0:float,1:float} $format A4, ou [largeur, hauteur] en millimètres
      */
-    private function rendre(string $vue, array $donnees, string|array $format = 'A4'): string
+    private function rendre(string $vue, array $donnees, string|array $format = 'A4', ?string $piedDePage = null): string
     {
         $options = new Options();
         // Les polices se cherchent dans le dépôt, jamais sur le réseau.
@@ -166,6 +181,17 @@ class DocumentPdfService
         }
 
         $dompdf->render();
+
+        // Pied de page numéroté, sur demande : « Page 2 / 5 » ne se connaît
+        // qu'une fois le document entier mis en page.
+        if ($piedDePage !== null) {
+            $canevas = $dompdf->getCanvas();
+            $police = $dompdf->getFontMetrics()->getFont('DejaVu Sans');
+            $hauteur = $canevas->get_height();
+            $largeur = $canevas->get_width();
+            $canevas->page_text(28, $hauteur - 24, $piedDePage, $police, 7, [0.45, 0.48, 0.55]);
+            $canevas->page_text($largeur - 90, $hauteur - 24, 'Page {PAGE_NUM} / {PAGE_COUNT}', $police, 7, [0.45, 0.48, 0.55]);
+        }
 
         return (string) $dompdf->output();
     }
@@ -251,6 +277,8 @@ class DocumentPdfService
                 'rendu'     => $vente->monnaieRendue(),
             ],
             'certification' => $this->certification($vente),
+            // Le solde du client, si l'entreprise l'imprime (26/10/2026).
+            'soldeClient'   => SoldeClientService::pourFacture($vente),
             'mentions'      => $vente->autres_mentions ?: $entreprise->facture_autres_mentions,
             'pied'          => $vente->pied_de_page ?: $entreprise->pied_de_page_facture,
             'origine'       => $vente->type_facture === 'avoir' && $vente->parent

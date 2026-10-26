@@ -112,6 +112,7 @@ class StockControleur
          * Le filtre porte donc sur l'article autant que sur la quantité.
          */
         $qReceptions = Achat::whereIn('etape', ['Bon de commande', 'Facture'])
+            ->where(fn ($a) => $a->whereNull('statut')->orWhere('statut', '!=', 'Annulée'))
             ->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id))
             ->whereHas('details', function($q) {
                 $q->whereColumn('quantite', '>', 'quantite_receptionnee')
@@ -119,6 +120,7 @@ class StockControleur
             });
 
         $qLivraisons = Vente::whereIn('etape', ['Bon de commande', 'Facture'])
+            ->where(fn ($a) => $a->whereNull('statut')->orWhere('statut', '!=', 'Annulée'))
             ->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id))
             ->whereHas('details', function($q) {
                 $q->whereColumn('quantite', '>', 'quantite_livree')
@@ -228,6 +230,247 @@ class StockControleur
         $pointsDeVente = $entreprise->pointsDeVente()->orderBy('nom')->get();
 
         return view('admin::stock.inventaire', compact('produits', 'pointDeVenteId', 'pointsDeVente'));
+    }
+
+    /**
+     * Exporter l'inventaire du site, en PDF ou en Excel (26/10/2026).
+     *
+     * La même liste que l'écran de comptage : les articles qui se comptent,
+     * avec leur stock théorique, leur CUMP (Coût Unitaire Moyen Pondéré) et
+     * leur valeur, et une colonne « Compté » vide pour le comptage sur papier.
+     */
+    public function exporterInventaire(Request $request, string $format, \App\Modules\Admin\Services\DocumentPdfService $pdf): \Symfony\Component\HttpFoundation\Response
+    {
+        abort_unless(in_array($format, ['pdf', 'excel'], true), 404);
+
+        $entreprise = Auth::user()->entreprise;
+        $pointDeVenteId = $this->siteDeTravail($request);
+        if (!$pointDeVenteId) {
+            return redirect()->route('admin.stock.inventaire')->with('erreur', 'Choisissez d\'abord le site à exporter.');
+        }
+
+        $site = PointDeVente::find($pointDeVenteId);
+        $lignes = Produit::where('entreprise_id', $entreprise->id)
+            ->whereIn('type', Produit::TYPES_STOCKABLES)
+            ->visiblesEnStock()
+            ->visiblesAuSite($pointDeVenteId)
+            ->with(['categorieRelation', 'stocks' => fn ($q) => $q->where('point_de_vente_id', $pointDeVenteId)])
+            ->orderBy('nom')
+            ->get()
+            ->map(function (Produit $p) use ($pointDeVenteId) {
+                $quantite = (float) $p->stockSur($pointDeVenteId);
+                $cump = (float) ($p->stocks->first()?->cump ?? 0);
+
+                return [
+                    'reference' => (string) $p->reference,
+                    'nom'       => (string) $p->nom,
+                    'categorie' => (string) ($p->categorieRelation?->nom ?? ''),
+                    'unite'     => (string) ($p->unite ?: 'Unité'),
+                    'quantite'  => $quantite,
+                    'cump'      => round($cump, 2),
+                    'valeur'    => round($quantite * $cump, 2),
+                ];
+            });
+
+        $nomFichier = 'inventaire-' . \Illuminate\Support\Str::slug($site->nom) . '-' . now()->format('Y-m-d');
+        $donnees = [
+            'entreprise' => $entreprise,
+            'site'       => $site,
+            'lignes'     => $lignes,
+            'total'      => round($lignes->sum('valeur'), 2),
+            'date'       => now(),
+        ];
+
+        if ($format === 'pdf') {
+            return response($pdf->inventaire($donnees), 200, [
+                'Content-Type'        => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="' . $nomFichier . '.pdf"',
+            ]);
+        }
+
+        return $this->inventaireEnExcel($donnees, $nomFichier . '.xlsx');
+    }
+
+    /**
+     * Le classeur de l'inventaire (26/10/2026, mis en forme le 27/10/2026) :
+     * un bandeau de titre, quatre chiffres clés, le tableau (valeur, total et
+     * écart en formules, colonne « Compté » à remplir), et le filigrane SELFLOW — en fond de feuille à l'écran, en en-tête à l'impression.
+     */
+    private function inventaireEnExcel(array $donnees, string $nomFichier): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $bleu = '002B5C';
+        $gris = 'CBD5E1';
+        $Fill = \PhpOffice\PhpSpreadsheet\Style\Fill::class;
+        $Border = \PhpOffice\PhpSpreadsheet\Style\Border::class;
+        $Align = \PhpOffice\PhpSpreadsheet\Style\Alignment::class;
+
+        $classeur = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $classeur->getProperties()->setCreator('Selflow')->setTitle('Inventaire de stock — ' . $donnees['site']->nom)
+            ->setCompany((string) $donnees['entreprise']->nom);
+        $classeur->getDefaultStyle()->getFont()->setName('Arial')->setSize(10);
+        $feuille = $classeur->getActiveSheet();
+        $feuille->setTitle('Inventaire');
+        $feuille->setShowGridlines(false);
+
+        // ── Bandeau ──
+        $feuille->mergeCells('A1:I1');
+        $feuille->setCellValue('A1', 'INVENTAIRE DE STOCK');
+        $feuille->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 16, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => $Fill::FILL_SOLID, 'startColor' => ['rgb' => $bleu]],
+            'alignment' => ['vertical' => $Align::VERTICAL_CENTER, 'indent' => 1],
+        ]);
+        $feuille->getRowDimension(1)->setRowHeight(32);
+
+        $feuille->mergeCells('A2:I2');
+        $feuille->setCellValue('A2', $donnees['entreprise']->nom . '   ·   Point de vente : ' . $donnees['site']->nom
+            . '   ·   Édité le ' . $donnees['date']->format('d/m/Y à H:i'));
+        $feuille->getStyle('A2')->applyFromArray([
+            'font' => ['size' => 10, 'color' => ['rgb' => '334155']],
+            'fill' => ['fillType' => $Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'alignment' => ['vertical' => $Align::VERTICAL_CENTER, 'indent' => 1],
+        ]);
+        $feuille->getRowDimension(2)->setRowHeight(22);
+
+        // ── Le tableau ──
+        $ligneEntete = 7;
+        $premiere = $ligneEntete + 1;
+        $entetes = ['Référence', 'Article', 'Catégorie', 'Unité', 'Stock théorique', 'CUMP (F)', 'Valeur (F)', 'Compté', 'Écart'];
+        $feuille->fromArray($entetes, null, 'A' . $ligneEntete);
+        $feuille->getStyle("A{$ligneEntete}:I{$ligneEntete}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => $Fill::FILL_SOLID, 'startColor' => ['rgb' => $bleu]],
+            'alignment' => ['horizontal' => $Align::HORIZONTAL_CENTER, 'vertical' => $Align::VERTICAL_CENTER, 'wrapText' => true],
+            'borders' => ['allBorders' => ['borderStyle' => $Border::BORDER_THIN, 'color' => ['rgb' => $bleu]]],
+        ]);
+        $feuille->getRowDimension($ligneEntete)->setRowHeight(24);
+
+        $ligne = $premiere;
+        foreach ($donnees['lignes'] as $l) {
+            // Comparaison stricte : sans elle, un stock à zéro passait pour vide.
+            $feuille->fromArray([$l['reference'], $l['nom'], $l['categorie'], $l['unite'], $l['quantite'], $l['cump']], null, 'A' . $ligne, true);
+            $feuille->setCellValue('G' . $ligne, '=E' . $ligne . '*F' . $ligne);
+            // L'écart se calcule dès que la quantité comptée est saisie.
+            $feuille->setCellValue('I' . $ligne, '=IF(H' . $ligne . '="","",H' . $ligne . '-E' . $ligne . ')');
+            if (($ligne - $premiere) % 2 === 1) {
+                $feuille->getStyle("A{$ligne}:G{$ligne}")->getFill()->setFillType($Fill::FILL_SOLID)->getStartColor()->setRGB('F1F5F9');
+            }
+            $ligne++;
+        }
+        $derniere = max($premiere, $ligne - 1);
+        $total = $derniere + 1;
+        if ($ligne === $premiere) {
+            $feuille->mergeCells("A{$premiere}:I{$premiere}");
+            $feuille->setCellValue('A' . $premiere, 'Aucun article qui se compte sur ce site.');
+            $total = $premiere + 1;
+        }
+
+        $plage = "A{$premiere}:I{$derniere}";
+        $feuille->getStyle($plage)->getBorders()->getAllBorders()->setBorderStyle($Border::BORDER_THIN)->getColor()->setRGB($gris);
+        $feuille->getStyle($plage)->getAlignment()->setVertical($Align::VERTICAL_CENTER);
+        $feuille->getStyle("A{$premiere}:A{$derniere}")->getFont()->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('475569'));
+        $feuille->getStyle("D{$premiere}:D{$derniere}")->getAlignment()->setHorizontal($Align::HORIZONTAL_CENTER);
+        // La colonne à remplir se voit : fond crème.
+        $feuille->getStyle("H{$premiere}:H{$derniere}")->getFill()->setFillType($Fill::FILL_SOLID)->getStartColor()->setRGB('FFFBEB');
+
+        // Ligne des totaux.
+        $feuille->setCellValue('A' . $total, 'TOTAL');
+        $feuille->mergeCells("A{$total}:D{$total}");
+        $feuille->setCellValue('E' . $total, "=SUM(E{$premiere}:E{$derniere})");
+        $feuille->setCellValue('G' . $total, "=SUM(G{$premiere}:G{$derniere})");
+        $feuille->getStyle("A{$total}:I{$total}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => $bleu]],
+            'fill' => ['fillType' => $Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E2E8F0']],
+            'borders' => ['top' => ['borderStyle' => $Border::BORDER_MEDIUM, 'color' => ['rgb' => $bleu]],
+                          'bottom' => ['borderStyle' => $Border::BORDER_THIN, 'color' => ['rgb' => $gris]]],
+        ]);
+        $feuille->getRowDimension($total)->setRowHeight(22);
+
+        // Formats des nombres.
+        $feuille->getStyle("E{$premiere}:E{$total}")->getNumberFormat()->setFormatCode('#,##0.###');
+        $feuille->getStyle("F{$premiere}:G{$total}")->getNumberFormat()->setFormatCode('#,##0" F"');
+        $feuille->getStyle("H{$premiere}:I{$derniere}")->getNumberFormat()->setFormatCode('#,##0.###;[Red]-#,##0.###');
+
+        // Un écart se lit en couleur : rouge s'il manque, vert s'il y a plus.
+        $manque = new \PhpOffice\PhpSpreadsheet\Style\Conditional();
+        $manque->setConditionType(\PhpOffice\PhpSpreadsheet\Style\Conditional::CONDITION_EXPRESSION)
+            ->addCondition("AND(I{$premiere}<>\"\",I{$premiere}<0)");
+        $manque->getStyle()->getFont()->setBold(true)->getColor()->setRGB('B91C1C');
+        $surplus = new \PhpOffice\PhpSpreadsheet\Style\Conditional();
+        $surplus->setConditionType(\PhpOffice\PhpSpreadsheet\Style\Conditional::CONDITION_EXPRESSION)
+            ->addCondition("AND(I{$premiere}<>\"\",I{$premiere}>0)");
+        $surplus->getStyle()->getFont()->setBold(true)->getColor()->setRGB('15803D');
+        $feuille->getStyle("I{$premiere}:I{$derniere}")->setConditionalStyles([$manque, $surplus]);
+
+        // ── Chiffres clés, sur la ligne 4, en formules ──
+        $tuiles = [
+            'A' => ['Articles', "=COUNTA(B{$premiere}:B{$derniere})", '0'],
+            'C' => ['Quantité totale', "=E{$total}", '#,##0.###'],
+            'E' => ['En rupture', "=COUNTIF(E{$premiere}:E{$derniere},\"<=0\")", '0'],
+            'G' => ['Valeur du stock', "=G{$total}", '#,##0" F"'],
+        ];
+        foreach ($tuiles as $col => [$etiquette, $formule, $format]) {
+            $suivante = chr(ord($col) + 1);
+            $feuille->mergeCells("{$col}4:{$suivante}4");
+            $feuille->mergeCells("{$col}5:{$suivante}5");
+            $feuille->setCellValue($col . '4', mb_strtoupper($etiquette));
+            $feuille->setCellValue($col . '5', $formule);
+            $feuille->getStyle("{$col}4:{$suivante}5")->applyFromArray([
+                'fill' => ['fillType' => $Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F8FAFC']],
+                'borders' => ['outline' => ['borderStyle' => $Border::BORDER_THIN, 'color' => ['rgb' => $gris]],
+                              'left' => ['borderStyle' => $Border::BORDER_THICK, 'color' => ['rgb' => $bleu]]],
+                'alignment' => ['indent' => 1],
+            ]);
+            $feuille->getStyle($col . '4')->getFont()->setSize(8)->setBold(true)->getColor()->setRGB('64748B');
+            $feuille->getStyle($col . '5')->getFont()->setSize(14)->setBold(true)->getColor()->setRGB($bleu);
+            $feuille->getStyle($col . '5')->getNumberFormat()->setFormatCode($format);
+            $feuille->getStyle("{$col}4:{$suivante}5")->getAlignment()->setHorizontal($Align::HORIZONTAL_LEFT);
+        }
+        $feuille->getRowDimension(5)->setRowHeight(24);
+
+        // Largeurs, filtre, volets figés.
+        foreach (['A' => 15, 'B' => 36, 'C' => 20, 'D' => 10, 'E' => 15, 'F' => 13, 'G' => 16, 'H' => 13, 'I' => 12] as $col => $largeur) {
+            $feuille->getColumnDimension($col)->setWidth($largeur);
+        }
+        if ($ligne > $premiere) {
+            $feuille->setAutoFilter("A{$ligneEntete}:I{$derniere}");
+        }
+        $feuille->freezePane('A' . $premiere);
+
+        // ── Impression : paysage, sur une page de large, en-tête répété ──
+        $mise = $feuille->getPageSetup();
+        $mise->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)
+            ->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_A4)
+            ->setFitToWidth(1)->setFitToHeight(0)
+            ->setRowsToRepeatAtTopByStartAndEnd($ligneEntete, $ligneEntete);
+        $feuille->getPageMargins()->setTop(0.9)->setBottom(0.7)->setLeft(0.4)->setRight(0.4);
+        $piedNom = str_replace('&', '&&', (string) $donnees['entreprise']->nom);
+
+        // ── Le filigrane, des deux côtés : à l'écran et à l'impression ──
+        $png = \App\Modules\Admin\Services\FiligraneService::png();
+        $entete = '';
+        if ($png !== null) {
+            // À l'écran : l'image de fond de la feuille.
+            $feuille->setBackgroundImage($png);
+
+            // À l'impression : l'image d'en-tête, centrée derrière le tableau.
+            $fichier = tempnam(sys_get_temp_dir(), 'filigrane') . '.png';
+            file_put_contents($fichier, \App\Modules\Admin\Services\FiligraneService::png(\App\Modules\Admin\Services\FiligraneService::MARQUE, '', 1600, 1100, 9));
+            $dessin = new \PhpOffice\PhpSpreadsheet\Worksheet\HeaderFooterDrawing();
+            $dessin->setName('Filigrane')->setPath($fichier)->setHeight(430);
+            $feuille->getHeaderFooter()->addImage($dessin, \PhpOffice\PhpSpreadsheet\Worksheet\HeaderFooter::IMAGE_HEADER_CENTER);
+            $entete = '&C&G';
+            register_shutdown_function(fn () => @unlink($fichier));
+        }
+        $feuille->getHeaderFooter()
+            ->setOddHeader($entete . '&R&8&K64748B' . $piedNom)
+            ->setOddFooter('&L&8&K64748BInventaire — ' . str_replace('&', '&&', $donnees['site']->nom) . '&R&8&K64748BPage &P / &N');
+
+        $feuille->setSelectedCell('H' . $premiere);
+
+        return response()->streamDownload(function () use ($classeur) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($classeur))->save('php://output');
+        }, $nomFichier, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     /**
@@ -558,6 +801,7 @@ class StockControleur
         $achats = Achat::with(['fournisseur', 'pointDeVente', 'details.produit'])
             ->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id))
             ->whereIn('etape', ['Bon de commande', 'Facture'])
+            ->where(fn ($a) => $a->whereNull('statut')->orWhere('statut', '!=', 'Annulée'))
             // Même règle que le compteur : une commande de services n'a rien
             // à recevoir, et ne doit pas encombrer la file.
             ->whereHas('details', function ($q) {
@@ -676,6 +920,7 @@ class StockControleur
         $ventes = Vente::with(['client', 'pointDeVente', 'details.produit'])
             ->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id))
             ->whereIn('etape', ['Bon de commande', 'Facture'])
+            ->where(fn ($a) => $a->whereNull('statut')->orWhere('statut', '!=', 'Annulée'))
             // Même règle qu'à la réception : une prestation de service ne se
             // livre pas depuis un stock, et sa ligne resterait « à livrer »
             // pour toujours.
