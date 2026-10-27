@@ -1,0 +1,131 @@
+{
+    "format": "selflow-comptes/1",
+    "exporte_le": "2026-09-15T01:09:18+00:00",
+    "empreinte": "9164fc52a90ba25d1b353e7fcf3a4e7d8cf2e5f060b3c44b9ff6c1c3f791f664",
+    "contenu": {
+        "superadmins": [
+            {
+                "nom": "AGNIMEL",
+                "prenom": "Meledje Abraham",
+                "email": "superadmin@gmail.com",
+                "password": "$2y$12$UZp8MGJRzGBMU01wQutmgu5QmPtplJGEBuZenGCMJ3Q3GAePPPonW",
+                "role": "superadmin",
+                "fonction": null,
+                "statut": "actif",
+                "habilitations": "[\"tableau_de_bord_superadmin\", \"gestion_entreprises\", \"gestion_comptaflow\", \"gestion_fne\", \"administration_interne\", \"gestion_secteurs_modules\", \"gestion_vitrine\"]",
+                "doit_changer_password": 0,
+                "email_verified_at": null,
+                "date_debut_contrat": null,
+                "date_fin_contrat": null,
+                "visite_guidee_terminee_le": "2026-08-18 16:03:18"
+            },
+            {
+                "nom": "ab",
+                "prenom": "ab",
+                "email": "ab@gmail.com",
+                "password": "$2y$12$eGV6MxfsfubKthdSGyYKR.7KZQXvLeP7SLG7L2qGg0WMmbsfjvmdS",
+                "role": "superadmin",
+                "fonction": null,
+                "statut": "actif",
+                "habilitations": "[\"tableau_de_bord_superadmin\", \"gestion_entreprises\", \"gestion_comptaflow\", \"gestion_fne\", \"administration_interne\", \"gestion_vitrine\"]",
+                "doit_changer_password": 0,
+                "email_verified_at": null,
+                "date_debut_contrat": null,
+                "date_fin_contrat": null,
+                "visite_guidee_terminee_le": null
+            }
+        ],
+        "entreprises": [
+            {
+                "entreprise": {
+                    "nom": "DC-KNOWING CGA",
+                    "forme_juridique": "",
+                    "gerant_nom": "Kouadio",
+                    "gerant_prenom": "Lewis",
+                    "gerant_fonction": "DG",
+                    "adresse": "RIVIERA II AFRICAINE",
+                    "telephone": "2722421443",
+                    "email": "it.dcknowing@gmail.com",
+                    "rccm": "CI-ABJ-2018-B-31734",
+                    "compte_contribuable": null,
+                    "ncc": "1864699A",
+                    "regime_imposition": "TEE",
+                    "centre_impots": "Centre des impôts : 963 Impôts de Riviera II",
+                    "ref_bancaire": null,
+                    "quota_points_de_vente": 5,
+                    "plan_abonnement": "Starter",
+                    "secteur_activite": "[\"Commerce\", \"Professions libérales\"]",
+                    "modules_actifs": "[\"principal\", \"ventes\", \"achats\", \"comptabilite\", \"tiers\", \"produits\", \"rapports\", \"points_de_vente\", \"stock\"]",
+                    "modules_autorises": null,
+                    "souscription_etape": 5,
+                    "souscription_terminee_le": "2026-08-18 15:57:35",
+                    "activite_autre": null,
+                    "statut": "actif",
+                    "idu": null,
+                    "reference_cadastrale": null,
+                    "proprietaire_local": null,
+                    "commune": null,
+                    "quartier": null,
+                    "sticker_solde_alerte": 5,
+                    "fne_mode_facturation": "provision",
+                    "possede_compte_fne": null,
+                    "normalisation_auto_factures": 0,
+                    "normalisation_auto_recus": 0,
+                    "numerotation_tiers": "numeric",
+                    "timbre_quittance": 1,
+                    "bapa": 0,
+                    "pied_de_page_facture": "Société à responsabilité limitée au capital de 1.000.000 F, située à Riviera Bonoumin collège non loin du collège André Malraux, RCCM N° CI-ABJ-2018-B-31734, NCC : 1864699 A, Tel : 27 22 42 14 43 - 07 67 13 19 93, email : infosdcknowing@gmail.com",
+                    "facture_autres_mentions": null
+                },
+                "utilisateurs": [
+                    {
+                        "nom": "Kouadio",
+                        "prenom": "Lewis",
+                        "email": "it.dcknowing@gmail.com",
+                        "password": "$2y$12$8ekatxvfbM.xndsEnrOq8.gkQPIqON9kk042l6yggsrlc4LK5nXB6",
+                        "role": "admin",
+                        "fonction": "DG",
+                        "statut": "actif",
+                        "habilitations": null,
+                        "doit_changer_password": 0,
+                        "email_verified_at": null,
+                        "date_debut_contrat": null,
+                        "date_fin_contrat": null,
+                        "visite_guidee_terminee_le": "2026-08-08 11:14:59"
+                    }
+                ],
+                "points_de_vente": [
+                    {
+                        "nom": "FACTURATION SIEGE",
+                        "ville": "Abidjan",
+                        "commune": "Cocody",
+                        "responsable": "Superviseur",
+                        "telephone": null,
+                        "statut": "Ouvert"
+                    },
+                    {
+                        "nom": "point 2",
+                        "ville": "ABIDJAN",
+                        "commune": "COCODY",
+                        "responsable": "G",
+                        "telephone": "0777183932",
+                        "statut": "Ouvert"
+                    },
+                    {
+                        "nom": "Siège",
+                        "ville": "Abidjan",
+                        "commune": "Cocody",
+                        "responsable": "Superviseur",
+                        "telephone": null,
+                        "statut": "Ouvert"
+                    }
+                ],
+                "taxes": []
+            }
+        ],
+        "fne": {
+            "url_sandbox": "http://54.247.95.108/ws",
+            "url_production": "http://54.247.95.108/ws"
+        }
+    }
+}

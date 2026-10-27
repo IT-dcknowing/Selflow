@@ -1,0 +1,8 @@
+[25-Sep-2026 05:20:14 Africa/Abidjan] PHP Warning:  require(/home/cp2255957p00/public_html/Selflow/vendor/composer/../laravel/agent-detector/src/functions.php): Failed to open stream: No such file or directory in /home/cp2255957p00/public_html/Selflow/vendor/composer/autoload_real.php on line 41
+[25-Sep-2026 05:20:14 Africa/Abidjan] PHP Fatal error:  Uncaught Error: Failed opening required '/home/cp2255957p00/public_html/Selflow/vendor/composer/../laravel/agent-detector/src/functions.php' (include_path='.:/opt/alt/php83/usr/share/pear:/opt/alt/php83/usr/share/php:/usr/share/pear:/usr/share/php') in /home/cp2255957p00/public_html/Selflow/vendor/composer/autoload_real.php:41
+Stack trace:
+#0 /home/cp2255957p00/public_html/Selflow/vendor/composer/autoload_real.php(45): {closure}()
+#1 /home/cp2255957p00/public_html/Selflow/vendor/autoload.php(22): ComposerAutoloaderInit36793882908b6cbdd344b5a4840231db::getLoader()
+#2 /home/cp2255957p00/public_html/Selflow/artisan(10): require('/home/cp2255957...')
+#3 {main}
+  thrown in /home/cp2255957p00/public_html/Selflow/vendor/composer/autoload_real.php on line 41
