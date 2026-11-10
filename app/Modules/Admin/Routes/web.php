@@ -19,6 +19,7 @@ use App\Modules\Admin\Controleurs\ProductionControleur;
 use App\Modules\Admin\Controleurs\B2bControleur;
 use App\Modules\Admin\Controleurs\BonLivraisonControleur;
 use App\Modules\Admin\Controleurs\SuperadminLiaisonControleur;
+use App\Modules\Admin\Controleurs\SuperadminNettoyageControleur;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')
@@ -648,6 +649,10 @@ Route::prefix('superadmin')
             Route::delete('/ip/{ip}', [\App\Modules\Admin\Controleurs\SuperadminTracabiliteControleur::class, 'debloquer'])->name('debloquer')->where('ip', '[0-9a-fA-F:.]+');
             Route::post('/basculer', [\App\Modules\Admin\Controleurs\SuperadminTracabiliteControleur::class, 'basculerTracabilite'])->name('basculer');
         });
+
+        // ── Nettoyage contrôlé des données d'une entreprise ──
+        Route::get('/nettoyage', [SuperadminNettoyageControleur::class, 'index'])->name('nettoyage.index');
+        Route::post('/nettoyage', [SuperadminNettoyageControleur::class, 'executer'])->name('nettoyage.executer');
 
         // ── Corbeille des entreprises (16/10/2026) ──
         Route::get('/corbeille', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'corbeille'])->name('corbeille');

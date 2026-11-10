@@ -479,6 +479,12 @@
                             @endforeach
                         </select>
                     </div>
+                    <div class="form-group" data-pas="2">
+                        <label class="form-label" for="dateVente">Date d'établissement de la facture <span style="color:var(--danger)">*</span></label>
+                        <input type="date" name="date_vente" id="dateVente" class="form-control"
+                               value="{{ old('date_vente', now()->toDateString()) }}" required>
+                        <small style="color:var(--text-3); font-size:11px;">Cette date sera reprise dans les écritures comptables. La date d'enregistrement reste automatique.</small>
+                    </div>
 
                     {{-- Lot G : Sélecteur du type de document --}}
                     <input type="hidden" name="etape" id="etapeInput" value="Facture">
@@ -1452,6 +1458,9 @@ function renderPanier() {
                     <label>Unité
                         <input type="text" class="form-control form-control-sm" value="${item.unite || 'Unité'}" onchange="saisirUnite('${id}', this.value)" style="width: 76px;">
                     </label>
+                    <label>Prix unitaire (F)
+                        <input type="number" class="form-control form-control-sm" value="${item.prix}" min="0" step="0.01" oninput="saisirPrix('${id}', this.value)" style="width: 105px;">
+                    </label>
                     <label>Remise&nbsp;(%)
                         <input type="number" class="form-control form-control-sm" value="${remiseLigne}" min="0" max="100" step="0.01" oninput="saisirRemiseLigne('${id}', this.value)" style="width: 64px;">
                     </label>
@@ -1485,7 +1494,7 @@ function renderPanier() {
             } else if (field === 'libelle_virtuel') {
                 input.value = item.isVirtual ? item.nom : '';
             } else if (field === 'prix_unitaire') {
-                input.value = item.isVirtual ? item.prix : '';
+                input.value = item.prix;
             } else if (field === 'unite') {
                 input.value = item.unite || 'Unité';
             } else if (field === 'tva') {
@@ -1518,6 +1527,19 @@ function renderPanier() {
     btnVal.disabled = false;
     if (btnDevis) btnDevis.disabled = false;
     calculerTotaux();
+}
+
+function saisirPrix(id, val) {
+    if (!panier[id]) return;
+    const prix = parseFloat(val);
+    if (!Number.isFinite(prix) || prix < 0) return;
+    panier[id].prix = prix;
+    savePanier();
+    rafraichirSousTotalLigne(id);
+    majChampsArticles();
+    calculerTotaux();
+    // Mettre aussi à jour le total affiché dans la boîte de l'étape 1.
+    if (typeof majSelectionPasAPas === 'function') majSelectionPasAPas();
 }
 
 function saisirUnite(id, val) {
@@ -1932,8 +1954,9 @@ function remplirBoite(boite, id, item) {
                 <input type="text" class="form-control" data-champ="unite" style="width:90px;"
                        onchange="saisirUnite(${cle}, this.value)">
             </label>
-            <label>Prix unitaire
-                <span class="form-control" data-champ="prix" style="width:110px; display:flex; align-items:center; background:transparent;"></span>
+            <label>Prix unitaire (F)
+                <input type="number" class="form-control" data-champ="prix" min="0" step="0.01" style="width:120px;"
+                       oninput="saisirPrix(${cle}, this.value)">
             </label>
             <label>Remise (%)
                 <input type="number" class="form-control" data-champ="remise" min="0" max="100" step="0.01" style="width:80px;"
@@ -1953,7 +1976,7 @@ function remplirBoite(boite, id, item) {
     poser('qte', item.qte);
     poser('unite', item.unite || 'Unité');
     poser('remise', parseFloat(item.remise_taux || 0));
-    boite.querySelector('[data-champ="prix"]').textContent = formatFcfa(item.prix);
+    poser('prix', item.prix);
     const tva = boite.querySelector('[data-champ="tva"]');
     if (!tva.contains(actif)) tva.innerHTML = selecteurCodeTva(id, item) + alerteCodeTva(item);
     const remise = parseFloat(item.remise_taux || 0);
