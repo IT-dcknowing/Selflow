@@ -20,6 +20,8 @@ class Categorie extends Model
         'compte_variation',
         'nom',
         'prefixe',
+        'domaine_configuration',
+        'metier_configuration',
     ];
 
     /**
@@ -85,5 +87,11 @@ class Categorie extends Model
     public function produits(): HasMany
     {
         return $this->hasMany(Produit::class, 'categorie_id');
+    }
+
+    public function pointsDeVente(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(PointDeVente::class, 'categorie_point_de_vente', 'categorie_id', 'point_de_vente_id')
+            ->withTimestamps();
     }
 }

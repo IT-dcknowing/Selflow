@@ -603,4 +603,329 @@ class ParcoursSouscriptionTest extends TestCase
         }
         $this->assertStringNotContainsString('class="cpt"', $page, 'Pas de numéro de compte sans comptabilité.');
     }
+
+    public function test_le_domaine_choisi_est_conserve_meme_avant_la_souscription_d_un_metier(): void
+    {
+        $this->actingAs($this->admin)
+            ->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $this->commerce()->id])
+            ->assertRedirect(route('admin.souscription.index', ['etape' => 2]));
+
+        $entreprise = $this->entreprise->fresh();
+        $this->assertContains('Commerce', $entreprise->domaines_souscrits);
+        $this->assertSame(
+            ['Commerce'],
+            \App\Modules\Admin\Services\VerrouConfigurationService::domainesSouscrits($entreprise)
+        );
+    }
+
+    public function test_un_domaine_personnalise_selectionne_reste_visible_dans_la_configuration(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->post(route('admin.souscription.enregistrer', 1), ['nouveau_domaine' => 'Artisanat'])
+            ->assertRedirect(route('admin.souscription.index', ['etape' => 1]));
+
+        $this->post(route('admin.souscription.enregistrer', 1), ['domaine_personnalise' => 'Artisanat'])
+            ->assertRedirect(route('admin.souscription.index', ['etape' => 2]));
+
+        $entreprise = $this->entreprise->fresh();
+        $this->assertContains('Artisanat', $entreprise->domaines_souscrits);
+        $this->assertContains(
+            'Artisanat',
+            \App\Modules\Admin\Services\VerrouConfigurationService::domainesSouscrits($entreprise)
+        );
+    }
+
+    public function test_les_produits_de_l_etape_5_ont_une_liste_de_categories_et_un_lien_obligatoire(): void
+    {
+        $this->actingAs($this->admin);
+        $this->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $this->commerce()->id]);
+        $this->post(route('admin.souscription.enregistrer', 2), ['profils' => ['boutique_quartier']]);
+        $this->post(route('admin.souscription.enregistrer', 3), []);
+        $this->post(route('admin.souscription.enregistrer', 4), ['familles' => ['VIV']]);
+
+        $categorie = \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $this->entreprise->id)->firstOrFail();
+        $article = Produit::where('entreprise_id', $this->entreprise->id)->firstOrFail();
+
+        $this->assertSame($categorie->id, $article->categorie_id);
+        $this->assertSame('Commerce', $categorie->domaine_configuration);
+        $this->assertNotEmpty($categorie->metier_configuration);
+        $this->get(route('admin.souscription.index', ['etape' => 5]))
+            ->assertOk()
+            ->assertSee('name="articles[0][categorie_id]"', false)
+            ->assertSee('Choisir une catégorie')
+            ->assertSee($categorie->nom);
+
+        // Un nouvel article doit recevoir l'identifiant de la catégorie
+        // sélectionnée, et non simplement enregistrer son libellé.
+        $this->post(route('admin.souscription.enregistrer', 5), [
+            'articles' => [[
+                'nouveau' => 1,
+                'nom' => 'Produit de contrôle',
+                'type' => 'marchandise',
+                'categorie_id' => $categorie->id,
+            ]],
+        ])->assertRedirect(route('admin.tableau_de_bord'));
+
+        $this->assertDatabaseHas('produits', [
+            'entreprise_id' => $this->entreprise->id,
+            'nom' => 'Produit de contrôle',
+            'categorie_id' => $categorie->id,
+        ]);
+    }
+
+    public function test_une_categorie_d_une_autre_entreprise_est_refusee_a_l_etape_5(): void
+    {
+        $voisine = Entreprise::create(['nom' => 'Entreprise voisine']);
+        $categorieEtrangere = \App\Modules\Admin\Modeles\Categorie::create([
+            'entreprise_id' => $voisine->id,
+            'nom' => 'Catégorie privée',
+            'prefixe' => 'PRIV',
+        ]);
+
+        $this->actingAs($this->admin);
+        $this->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $this->commerce()->id]);
+        $this->post(route('admin.souscription.enregistrer', 2), ['profils' => ['boutique_quartier']]);
+        $this->post(route('admin.souscription.enregistrer', 3), []);
+        $this->post(route('admin.souscription.enregistrer', 4), ['familles' => ['VIV']]);
+
+        $article = Produit::where('entreprise_id', $this->entreprise->id)->firstOrFail();
+        $this->post(route('admin.souscription.enregistrer', 5), [
+            'articles' => [[
+                'id' => $article->id,
+                'categorie_id' => $categorieEtrangere->id,
+                'nom' => $article->nom,
+            ]],
+        ])->assertSessionHasErrors('articles.0.categorie_id');
+    }
+
+
+    public function test_ajouter_un_domaine_ne_detache_pas_les_metiers_et_articles_deja_crees(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $this->commerce()->id]);
+        $this->post(route('admin.souscription.enregistrer', 2), ['profils' => ['boutique_quartier']]);
+        $this->post(route('admin.souscription.enregistrer', 3), []);
+        $this->post(route('admin.souscription.enregistrer', 4), ['familles' => ['VIV']]);
+
+        $articleAvant = Produit::where('entreprise_id', $this->entreprise->id)->firstOrFail();
+        $agriculture = Categorie::where('nom', 'Agriculture-Élevage')->firstOrFail();
+
+        // Le parcours est repris depuis l'étape 1 pour ajouter un second domaine.
+        $this->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $agriculture->id])
+            ->assertRedirect(route('admin.souscription.index', ['etape' => 2]));
+
+        $entreprise = $this->entreprise->fresh();
+        $this->assertTrue($entreprise->profils()->where('code', 'boutique_quartier')->exists());
+        $this->assertDatabaseHas('produits', [
+            'id' => $articleAvant->id,
+            'entreprise_id' => $entreprise->id,
+            'categorie_id' => $articleAvant->categorie_id,
+        ]);
+        $this->assertContains('Commerce', $entreprise->domaines_souscrits);
+        $this->assertContains('Agriculture-Élevage', $entreprise->domaines_souscrits);
+    }
+
+
+    public function test_les_categories_et_produits_sont_isoles_par_domaine_et_secteur(): void
+    {
+        $this->actingAs($this->admin);
+
+        $commerce = $this->commerce();
+        $agriculture = Categorie::where('nom', 'Agriculture-Élevage')->firstOrFail();
+        $commerceProfil = \App\Modules\Admin\Modeles\Referentiel\Profil::where('code', 'boutique_quartier')->firstOrFail();
+        $agriProfil = \App\Modules\Admin\Modeles\Referentiel\Profil::where('categorie_id', $agriculture->id)->firstOrFail();
+
+        $categorieCommerce = \App\Modules\Admin\Modeles\Categorie::create([
+            'entreprise_id' => $this->entreprise->id, 'nom' => 'Divers', 'prefixe' => 'DIVCOM',
+            'domaine_configuration' => $commerce->nom, 'metier_configuration' => $commerceProfil->nom,
+        ]);
+        $categorieAgri = \App\Modules\Admin\Modeles\Categorie::create([
+            'entreprise_id' => $this->entreprise->id, 'nom' => 'Rayon agriculture privé', 'prefixe' => 'DIVAGR',
+            'domaine_configuration' => $agriculture->nom, 'metier_configuration' => $agriProfil->nom,
+        ]);
+        $produitCommerce = Produit::create([
+            'entreprise_id' => $this->entreprise->id, 'reference' => 'DIV-COM', 'nom' => 'Article commerce',
+            'type' => 'marchandise', 'categorie_id' => $categorieCommerce->id,
+        ]);
+        $produitAgri = Produit::create([
+            'entreprise_id' => $this->entreprise->id, 'reference' => 'DIV-AGR', 'nom' => 'Article agriculture',
+            'type' => 'marchandise', 'categorie_id' => $categorieAgri->id,
+        ]);
+
+        $this->entreprise->update(['souscription_etape' => 5]);
+        $this->withSession(["souscription.{$this->entreprise->id}" => [
+            'categorie_id' => $commerce->id, 'profils' => [$commerceProfil->code],
+        ]]);
+
+        $pageCategories = $this->get(route('admin.souscription.index', ['etape' => 4]))
+            ->assertOk()->getContent();
+        $this->assertStringContainsString($categorieCommerce->nom, $pageCategories);
+        $this->assertStringNotContainsString($categorieAgri->nom, $pageCategories);
+
+        $pagePrix = $this->get(route('admin.souscription.index', ['etape' => 5]))
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString($produitCommerce->nom, $pagePrix);
+        $this->assertStringNotContainsString($produitAgri->nom, $pagePrix);
+        $this->assertStringContainsString($categorieCommerce->nom, $pagePrix);
+        $this->assertStringNotContainsString($agriProfil->nom, $pagePrix);
+    }
+
+    public function test_une_categorie_d_un_autre_domaine_ou_secteur_est_refusee_pour_un_produit(): void
+    {
+        $this->actingAs($this->admin);
+        $commerce = $this->commerce();
+        $profil = \App\Modules\Admin\Modeles\Referentiel\Profil::where('code', 'boutique_quartier')->firstOrFail();
+        $autreDomaine = Categorie::where('nom', 'Agriculture-Élevage')->firstOrFail();
+
+        $categorieHorsPerimetre = \App\Modules\Admin\Modeles\Categorie::create([
+            'entreprise_id' => $this->entreprise->id, 'nom' => 'Catégorie hors secteur', 'prefixe' => 'HORS',
+            'domaine_configuration' => $autreDomaine->nom, 'metier_configuration' => 'Autre métier',
+        ]);
+
+        $this->entreprise->update(['souscription_etape' => 5]);
+        $this->withSession(["souscription.{$this->entreprise->id}" => [
+            'categorie_id' => $commerce->id, 'profils' => [$profil->code],
+        ]]);
+
+        $this->post(route('admin.souscription.enregistrer', 5), [
+            'articles' => [[
+                'nouveau' => 1, 'nom' => 'Produit interdit', 'type' => 'marchandise',
+                'categorie_id' => $categorieHorsPerimetre->id,
+            ]],
+        ])->assertSessionHasErrors('articles.0.categorie_id');
+
+        $this->assertDatabaseMissing('produits', ['nom' => 'Produit interdit']);
+    }
+
+
+    public function test_le_secteur_personnalise_et_ses_produits_sont_retrouves_apres_perte_de_session(): void
+    {
+        $this->entreprise->update([
+            'souscription_etape' => 5,
+            'domaines_personnalises' => ['Artisanat'],
+            'domaines_souscrits' => ['Artisanat'],
+            'secteurs_personnalises_par_domaine' => ['personnalise:Artisanat' => ['Couture', 'Menuiserie']],
+            'secteurs_selectionnes_par_domaine' => ['personnalise:Artisanat' => ['Couture']],
+        ]);
+
+        $categorie = \App\Modules\Admin\Modeles\Categorie::create([
+            'entreprise_id' => $this->entreprise->id,
+            'nom' => 'Tissus',
+            'prefixe' => 'TISSUS',
+            'domaine_configuration' => 'Artisanat',
+            'metier_configuration' => 'Couture',
+        ]);
+        $produit = Produit::create([
+            'entreprise_id' => $this->entreprise->id,
+            'reference' => 'TISSU-001',
+            'nom' => 'Tissu wax',
+            'type' => 'marchandise',
+            'categorie_id' => $categorie->id,
+        ]);
+
+        $this->flushSession();
+        $this->actingAs($this->admin->fresh());
+
+        $page = $this->get(route('admin.souscription.index', ['etape' => 5]))
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString($produit->nom, $page);
+        $this->assertStringContainsString($categorie->nom, $page);
+        $this->assertStringNotContainsString('Menuiserie', $page);
+    }
+
+
+    public function test_plusieurs_secteurs_personnalises_peuvent_etre_selectionnes_et_persistes(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $this->commerce()->id]);
+        $this->post(route('admin.souscription.enregistrer', 2), [
+            'secteurs_personnalises' => ['SECTEUR 5', 'SECTEUR 6'],
+            'action_secteur' => 'creer',
+        ])->assertRedirect(route('admin.souscription.index', ['etape' => 2]));
+
+        $this->post(route('admin.souscription.enregistrer', 2), [
+            'secteurs_personnalises_selection' => ['SECTEUR 5', 'SECTEUR 6'],
+        ])->assertRedirect(route('admin.souscription.index', ['etape' => 3]));
+
+        $this->assertSame(
+            ['SECTEUR 5', 'SECTEUR 6'],
+            $this->entreprise->fresh()->secteurs_selectionnes_par_domaine['referentiel:' . $this->commerce()->id]
+        );
+
+        $page = $this->get(route('admin.souscription.index', ['etape' => 2]))
+            ->assertOk()->getContent();
+        $this->assertStringContainsString('type="checkbox" name="secteurs_personnalises_selection[]"', $page);
+        $this->assertStringNotContainsString('type="radio" name="secteurs_personnalises_selection[]"', $page);
+    }
+
+    public function test_les_categories_sont_creees_sous_chaque_secteur_sans_select_de_rattachement(): void
+    {
+        $this->actingAs($this->admin);
+        $this->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $this->commerce()->id]);
+        $this->post(route('admin.souscription.enregistrer', 2), [
+            'secteurs_personnalises' => ['SECTEUR 5', 'SECTEUR 6'],
+            'action_secteur' => 'creer',
+        ]);
+        $this->post(route('admin.souscription.enregistrer', 2), [
+            'secteurs_personnalises_selection' => ['SECTEUR 5', 'SECTEUR 6'],
+        ]);
+        $this->post(route('admin.souscription.enregistrer', 3), []);
+
+        $page = $this->get(route('admin.souscription.index', ['etape' => 4]))
+            ->assertOk()->getContent();
+
+        $this->assertStringContainsString('SECTEUR 5', $page);
+        $this->assertStringContainsString('SECTEUR 6', $page);
+        $this->assertStringNotContainsString('Secteur de rattachement', $page);
+
+        $this->post(route('admin.souscription.enregistrer', 4), [
+            'categories_personnalisees' => [
+                ['nom' => 'Catégorie cinq', 'metier_configuration' => 'SECTEUR 5'],
+                ['nom' => 'Catégorie six', 'metier_configuration' => 'SECTEUR 6'],
+            ],
+        ])->assertRedirect(route('admin.souscription.index', ['etape' => 5]));
+
+        $this->assertDatabaseHas('categories', [
+            'entreprise_id' => $this->entreprise->id,
+            'nom' => 'Catégorie cinq',
+            'domaine_configuration' => 'Commerce',
+            'metier_configuration' => 'SECTEUR 5',
+        ]);
+        $this->assertDatabaseHas('categories', [
+            'entreprise_id' => $this->entreprise->id,
+            'nom' => 'Catégorie six',
+            'domaine_configuration' => 'Commerce',
+            'metier_configuration' => 'SECTEUR 6',
+        ]);
+    }
+
+    public function test_profils_standard_et_secteurs_personnalises_sont_traites_ensemble(): void
+    {
+        $this->actingAs($this->admin);
+        $this->post(route('admin.souscription.enregistrer', 1), ['categorie_id' => $this->commerce()->id]);
+        $this->post(route('admin.souscription.enregistrer', 2), [
+            'profils' => ['boutique_quartier'],
+            'secteurs_personnalises' => ['SECTEUR 5'],
+            'action_secteur' => 'creer',
+        ]);
+        $this->post(route('admin.souscription.enregistrer', 2), [
+            'profils' => ['boutique_quartier'],
+            'secteurs_personnalises_selection' => ['SECTEUR 5'],
+        ]);
+        $this->post(route('admin.souscription.enregistrer', 3), []);
+        $this->post(route('admin.souscription.enregistrer', 4), ['familles' => ['VIV']]);
+
+        $this->assertDatabaseHas('categories', [
+            'entreprise_id' => $this->entreprise->id,
+            'nom' => 'Vivres et alimentation',
+            'domaine_configuration' => 'Commerce',
+            'metier_configuration' => 'Boutique de quartier / Alimentation générale',
+        ]);
+    }
+
 }

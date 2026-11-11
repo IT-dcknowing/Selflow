@@ -40,7 +40,7 @@ class ProduitControleur
             ->actifs()
             ->visiblesAuSite($siteDuCatalogue)
             ->when($filtres['q'] !== '', function ($q) use ($filtres) {
-                $terme = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $filtres['q']) . '%';
+                $terme = '%' . str_replace(['%', '_'], ['\%', '\_'], $filtres['q']) . '%';
                 $q->where(fn ($w) => $w->where('nom', 'like', $terme)->orWhere('reference', 'like', $terme));
             })
             ->when($filtres['categorie'] > 0, fn ($q) => $q->where('categorie_id', $filtres['categorie']))
@@ -166,13 +166,40 @@ class ProduitControleur
         // sont des missions, le tableau de bord n'annoncait que des ruptures —
         // sur des choses qui ne s'epuisent pas.
         if (!$produit->estStockable()) {
+            // Même pour un service, la catégorie peut être réservée à certains
+            // sites. À défaut d'affectation explicite, retenir le site courant.
+            if ($categorieId) {
+                $siteInitial = session('point_de_vente_actif_id')
+                    ?? auth()->user()->point_de_vente_id
+                    ?? $entreprise->pointsDeVente()->orderBy('id')->value('id');
+                if ($siteInitial) {
+                    $categorie = \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)->find($categorieId);
+                    if ($categorie && !$categorie->pointsDeVente()->exists()) {
+                        $categorie->pointsDeVente()->sync([(int) $siteInitial]);
+                    }
+                }
+            }
+
             return back()->with('succes', 'Produit ajouté au catalogue avec succès. Référence générée : ' . $produit->reference);
         }
 
         $pdvs = $entreprise->pointsDeVente;
-        $defaultPdvId = session('point_de_vente_actif_id') 
-            ?? auth()->user()->point_de_vente_id 
+        $defaultPdvId = session('point_de_vente_actif_id')
+            ?? auth()->user()->point_de_vente_id
             ?? ($pdvs->first()->id ?? null);
+        $sitesCategorie = $categorieId
+            ? \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->find($categorieId)?->pointsDeVente()->pluck('points_de_vente.id')->all() ?? []
+            : [];
+        $sitesReferences = $sitesCategorie !== [] ? $sitesCategorie : array_filter([$defaultPdvId]);
+        if ($categorieId && $sitesCategorie === [] && $defaultPdvId) {
+            \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->find($categorieId)?->pointsDeVente()->sync([(int) $defaultPdvId]);
+        }
+        if ($categorieId && $sitesCategorie === [] && $defaultPdvId) {
+            \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->find($categorieId)?->pointsDeVente()->syncWithoutDetaching([(int) $defaultPdvId]);
+        }
 
         /*
          * La fiche s'ouvre à zéro partout, et la quantité de départ entre par
@@ -194,7 +221,7 @@ class ProduitControleur
                 'stock_maximum'       => 100,
                 // Référencé sur le site où on le crée, et non sur tous
                 // (20/10/2026). Sans site actif, partout, comme avant.
-                'reference'           => $defaultPdvId ? $isDefault : true,
+                'reference'           => in_array((int) $pdv->id, array_map('intval', $sitesReferences), true),
             ]);
         }
 

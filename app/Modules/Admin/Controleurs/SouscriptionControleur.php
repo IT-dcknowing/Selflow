@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use Illuminate\Validation\Rule;
 use App\Modules\Admin\Regles\Quantite;
 
 /**
@@ -100,12 +101,91 @@ class SouscriptionControleur
     private function validerCategorie(Request $request, Entreprise $entreprise): RedirectResponse
     {
         $donnees = $request->validate([
-            'categorie_id' => ['required', 'integer', 'exists:referentiel_categories,id'],
+            'categorie_id' => ['nullable', 'integer', 'exists:referentiel_categories,id', 'required_without_all:domaine_personnalise,nouveau_domaine'],
+            'domaine_personnalise' => ['nullable', 'string', 'max:120', 'required_without_all:categorie_id,nouveau_domaine'],
+            'nouveau_domaine' => ['nullable', 'string', 'max:120', 'required_without_all:categorie_id,domaine_personnalise'],
         ], [
-            'categorie_id.required' => 'Choisissez le domaine qui se rapproche le plus de votre activité.',
+            'categorie_id.required_without' => 'Choisissez un domaine ou créez le vôtre.',
+            'domaine_personnalise.required_without' => 'Saisissez le nom de votre domaine.',
         ]);
 
-        $this->memoriser($entreprise, ['categorie_id' => (int) $donnees['categorie_id']]);
+        // La création d'un domaine est une action distincte : on l'enregistre,
+        // on revient à la liste, et l'utilisateur le sélectionne ensuite.
+        $nouveauDomaine = (string) ($donnees['nouveau_domaine'] ?? '');
+        if (trim($nouveauDomaine) !== '') {
+            // Comparaison volontairement stricte : seule une chaîne strictement
+            // identique est refusée. Une variante réellement différente passe.
+            $domaineDejaCree = in_array($nouveauDomaine, (array) $entreprise->domaines_personnalises, true);
+            $nomsDomainesReferentiel = Categorie::query()->pluck('nom')->all();
+            $domaineDuReferentiel = in_array($nouveauDomaine, $nomsDomainesReferentiel, true);
+            if ($domaineDejaCree || $domaineDuReferentiel) {
+                return back()->withInput()->withErrors([
+                    'nouveau_domaine' => 'Ce domaine existe déjà à l’identique. Sélectionnez-le dans la liste.',
+                ]);
+            }
+            $personnalises = array_values(array_merge(
+                (array) $entreprise->domaines_personnalises, [$nouveauDomaine]
+            ));
+            $entreprise->update(['domaines_personnalises' => $personnalises]);
+            return redirect()->to($this->adresseDeLEtape(1, $entreprise))
+                ->with('succes', 'Domaine créé. Sélectionnez-le pour continuer.');
+        }
+
+        // Les domaines du référentiel et les domaines personnalisés sont
+        // deux groupes de radios HTML distincts. Si le navigateur transmet
+        // les deux, le choix du référentiel explicitement envoyé est prioritaire ;
+        // un ancien domaine personnalisé ne doit jamais prendre le dessus.
+        $nouvelleCategorieId = !empty($donnees['categorie_id'])
+            ? (int) $donnees['categorie_id']
+            : null;
+        $domaine = $nouvelleCategorieId
+            ? ''
+            : trim((string) ($donnees['domaine_personnalise'] ?? ''));
+        $ancienChoix = $this->choix($entreprise);
+        $domaineChange = ($ancienChoix['categorie_id'] ?? null) != $nouvelleCategorieId
+            || ($ancienChoix['domaine_personnalise'] ?? null) !== ($domaine ?: null);
+
+        // Conserver chaque domaine choisi en base, même sans profil standard.
+        $nomDomaineSelectionne = $nouvelleCategorieId
+            ? Categorie::whereKey($nouvelleCategorieId)->value('nom')
+            : ($domaine ?: null);
+        if ($nomDomaineSelectionne) {
+            $entreprise->update([
+                // Le domaine actif est placé en dernier : le parcours
+                // retrouve ainsi le bon contexte après expiration de session,
+                // même lorsqu'on revient vers un domaine déjà enregistré.
+                'domaines_souscrits' => array_values(array_merge(
+                    array_filter(
+                        (array) $entreprise->domaines_souscrits,
+                        fn ($domaineEnregistre) => $domaineEnregistre !== $nomDomaineSelectionne
+                    ),
+                    [$nomDomaineSelectionne]
+                )),
+            ]);
+        }
+
+        $valeurs = [
+            'categorie_id' => $nouvelleCategorieId,
+            'domaine_personnalise' => $domaine ?: null,
+        ];
+        if ($domaineChange) {
+            // Un changement de domaine démarre une sélection métier neuve.
+            // Effacer explicitement la sélection précédente évite que le
+            // secteur radio reste coché et que les anciens profils soient repris.
+            // Affectation avec remplacement : l'union PHP (+=) conserve
+            // les anciennes clés déjà présentes et laissait donc l'ancien
+            // secteur sélectionné dans la session après changement de domaine.
+            $valeurs = array_merge($valeurs, [
+                'profils' => [],
+                'familles' => [],
+                'modules' => [],
+                'secteurs_personnalises_selection' => [],
+                'secteur_domaine_selectionne' => $nouvelleCategorieId
+                    ? 'referentiel:' . $nouvelleCategorieId
+                    : 'personnalise:' . ($domaine ?: ''),
+            ]);
+        }
+        $this->memoriser($entreprise, $valeurs);
 
         // Le domaine choisi vaut secteur d'activité dès maintenant, sans
         // attendre la souscription de l'étape 4. Sans cela, une entreprise
@@ -114,8 +194,8 @@ class SouscriptionControleur
         // cochait son secteur n'existe plus pour la débloquer.
         //
         // L'étape 4 réalignera la colonne sur les métiers réellement souscrits.
-        if (empty($entreprise->secteur_activite)) {
-            $nom = Categorie::find($donnees['categorie_id'])?->nom;
+        if (empty($entreprise->secteur_activite) && !empty($donnees['categorie_id'])) {
+            $nom = !empty($donnees['categorie_id']) ? Categorie::find($donnees['categorie_id'])?->nom : $domaine;
 
             if ($nom) {
                 $entreprise->update(['secteur_activite' => [$nom]]);
@@ -127,18 +207,23 @@ class SouscriptionControleur
 
     private function validerProfils(Request $request, Entreprise $entreprise): RedirectResponse
     {
-        $acquis = VerrouConfigurationService::profilsAcquis($entreprise);
+        $choixCourant = $this->choix($entreprise);
+        $categorieCouranteId = isset($choixCourant['categorie_id']) ? (int) $choixCourant['categorie_id'] : null;
+        $acquis = VerrouConfigurationService::profilsAcquis($entreprise, $categorieCouranteId);
 
         $donnees = $request->validate([
             // Exiger un métier n'a de sens que la première fois. Une entreprise
             // qui a déjà souscrit en porte un : lui redemander d'en cocher un
             // bloquerait le parcours de quelqu'un qui vient seulement le
             // traverser pour rouvrir un module ou ajouter un rayon.
-            'profils'          => [$acquis === [] ? 'required_without:activite_autre' : 'nullable', 'array'],
+            'profils'          => ['nullable', 'array'],
             'profils.*'        => ['string', 'exists:referentiel_profils,code'],
+            'secteurs_personnalises' => ['nullable', 'array'],
+            'secteurs_personnalises.*' => ['nullable', 'string', 'max:150'],
+            'secteurs_personnalises_selection' => ['nullable', 'array'],
+            'secteurs_personnalises_selection.*' => ['string', 'max:150'],
             'activite_autre'   => ['nullable', 'string', 'max:150'],
         ], [
-            'profils.required_without' => 'Choisissez au moins un métier, ou décrivez le vôtre.',
             'profils.*.exists'         => 'Un des métiers choisis est inconnu.',
         ]);
 
@@ -149,22 +234,100 @@ class SouscriptionControleur
         // dans le choix retenu accorde l'écran et la base.
         $retenus = array_values(array_unique(array_merge($donnees['profils'] ?? [], $acquis)));
 
-        $this->memoriser($entreprise, ['profils' => $retenus]);
+        $secteursSaisis = array_values(array_filter(
+            array_map(static fn ($nom) => (string) $nom, $donnees['secteurs_personnalises'] ?? []),
+            static fn ($nom) => trim($nom) !== ''
+        ));
+        // Refuser uniquement les doublons strictement identiques, dans la liste
+        // existante comme dans les nouvelles lignes du formulaire.
+        $choixCourant = $this->choix($entreprise);
+        $cleDomaine = !empty($choixCourant['categorie_id'])
+            ? 'referentiel:' . $choixCourant['categorie_id']
+            : 'personnalise:' . (string) ($choixCourant['domaine_personnalise'] ?? '');
+        $secteursParDomaine = (array) $entreprise->secteurs_personnalises_par_domaine;
+        $secteursDejaEnregistres = (array) ($secteursParDomaine[$cleDomaine] ?? []);
+        $doublonSecteur = count($secteursSaisis) !== count(array_unique($secteursSaisis, SORT_STRING));
+        foreach ($secteursSaisis as $secteur) {
+            if (in_array($secteur, $secteursDejaEnregistres, true)) {
+                $doublonSecteur = true;
+                break;
+            }
+        }
+        if ($doublonSecteur) {
+            return back()->withInput()->withErrors([
+                'secteurs_personnalises' => 'Ce secteur précis existe déjà à l’identique. Modifiez son nom ou sélectionnez-le dans la liste.',
+            ]);
+        }
+        if ($secteursSaisis !== []) {
+            $secteursParDomaine[$cleDomaine] = array_merge($secteursDejaEnregistres, $secteursSaisis);
+            $entreprise->update([
+                'secteurs_personnalises_par_domaine' => $secteursParDomaine,
+                'secteurs_personnalises' => array_values(array_unique(array_merge(
+                    (array) $entreprise->secteurs_personnalises, $secteursSaisis
+                ))),
+            ]);
+        }
+
+        // Créer un secteur ne fait pas avancer le parcours : il revient dans
+        // la liste des cases à cocher. Les choix standards et les secteurs déjà
+        // cochés restent mémorisés pendant que l'utilisateur ajoute d'autres
+        // secteurs ; les nouveaux ne sont pas cochés automatiquement.
+        if ($request->input('action_secteur') === 'creer') {
+            $secteursDejaCoches = array_values(array_unique($donnees['secteurs_personnalises_selection'] ?? []));
+            $metiersDejaChoisis = array_values(array_unique(array_merge(
+                Profil::whereIn('code', $retenus)
+                    ->when($categorieCouranteId, fn ($q) => $q->where('categorie_id', $categorieCouranteId))
+                    ->orderBy('nom')->pluck('nom')->all(),
+                $secteursDejaCoches
+            )));
+            $selectionsParDomaine = (array) $entreprise->secteurs_selectionnes_par_domaine;
+            $selectionsParDomaine[$cleDomaine] = $metiersDejaChoisis;
+            $entreprise->update(['secteurs_selectionnes_par_domaine' => $selectionsParDomaine]);
+            $this->memoriser($entreprise, [
+                'profils' => $retenus,
+                'secteurs_personnalises_selection' => $secteursDejaCoches,
+                'secteur_domaine_selectionne' => $cleDomaine,
+            ]);
+
+            return redirect()->to($this->adresseDeLEtape(2, $entreprise))
+                ->with('succes', 'Secteur(s) créé(s). Cochez un ou plusieurs secteurs pour continuer.');
+        }
+
+        $secteurSelectionne = array_values(array_unique($donnees['secteurs_personnalises_selection'] ?? []));
+        $choixPourDomaine = $this->choix($entreprise);
+        $cleDomaineSelectionne = !empty($choixPourDomaine['categorie_id'])
+            ? 'referentiel:' . $choixPourDomaine['categorie_id']
+            : 'personnalise:' . (string) ($choixPourDomaine['domaine_personnalise'] ?? '');
+        $metiersSelectionnes = array_values(array_unique(array_merge(
+            Profil::whereIn('code', $retenus)
+                ->when($categorieCouranteId, fn ($q) => $q->where('categorie_id', $categorieCouranteId))
+                ->orderBy('nom')->pluck('nom')->all(),
+            $secteurSelectionne
+        )));
+
+        $selectionsParDomaine = (array) $entreprise->secteurs_selectionnes_par_domaine;
+        $selectionsParDomaine[$cleDomaineSelectionne] = $metiersSelectionnes;
+        $entreprise->update(['secteurs_selectionnes_par_domaine' => $selectionsParDomaine]);
+
+        $this->memoriser($entreprise, [
+            'profils' => $retenus,
+            'secteurs_personnalises_selection' => $secteurSelectionne,
+            'secteur_domaine_selectionne' => $cleDomaineSelectionne,
+        ]);
 
         // Le référentiel ne couvre pas tous les métiers. Plutôt que de forcer
         // l'utilisateur dans une case, on retient ce qu'il dit — et cela
         // alimentera les versions suivantes du classeur.
-        $entreprise->update(['activite_autre' => $donnees['activite_autre'] ?? null]);
+        if (array_key_exists('activite_autre', $donnees) && filled($donnees['activite_autre'])) {
+            $entreprise->update(['activite_autre' => trim($donnees['activite_autre'])]);
+        }
 
         return $this->avancerVers(3, $entreprise);
     }
 
     private function validerModules(Request $request, Entreprise $entreprise): RedirectResponse
     {
-        $donnees = $request->validate([
-            'modules'   => ['array'],
-            'modules.*' => ['string', 'in:' . implode(',', Entreprise::TOUS_LES_MODULES)],
-        ]);
+        $donnees = $request->validate([]);
 
         // Un module qui n'est pas autorisé ne peut pas s'activer, même envoyé
         // par un formulaire : les droits appartiennent au superadmin.
@@ -179,14 +342,18 @@ class SouscriptionControleur
         // ferait disparaître de la barre latérale sans un mot d'avertissement.
         $retenus = array_values(array_intersect(
             array_unique(array_merge(
-                $donnees['modules'] ?? [],
+                $this->modulesProposes($this->choix($entreprise)['profils'] ?? []),
                 Entreprise::MODULES_STRUCTURELS,
-                array_keys(VerrouConfigurationService::modulesVerrouilles($entreprise))
+                array_keys(VerrouConfigurationService::modulesVerrouilles($entreprise)),
+                (array) $entreprise->modules_actifs
             )),
             $entreprise->modulesAutorises()
         ));
 
         $this->memoriser($entreprise, ['modules' => $retenus]);
+        // Les modules sont déterminés par les choix métier, jamais par une
+        // sélection utilisateur sur cette étape désormais informative.
+        $entreprise->update(['modules_actifs' => $retenus]);
 
         return $this->avancerVers(4, $entreprise);
     }
@@ -194,23 +361,95 @@ class SouscriptionControleur
     private function validerFamilles(Request $request, Entreprise $entreprise): RedirectResponse
     {
         $donnees = $request->validate([
-            'familles'   => ['array'],
+            'familles' => ['nullable', 'array'],
             'familles.*' => ['string', 'max:32'],
+            'categories_personnalisees' => ['nullable', 'array'],
+            'categories_personnalisees.*.nom' => ['nullable', 'string', 'max:120'],
+            'categories_personnalisees.*.metier_configuration' => ['nullable', 'string', 'max:150'],
+            'supprimer_categorie_personnalisee' => ['nullable', 'integer'],
         ]);
+
+        // La corbeille ne peut supprimer qu'une catégorie personnalisée
+        // appartenant à cette entreprise et encore inutilisée.
+        if (!empty($donnees['supprimer_categorie_personnalisee'])) {
+            $categorie = \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->whereKey($donnees['supprimer_categorie_personnalisee'])
+                ->first();
+
+            if (!$categorie) {
+                return back()->with('erreur', 'Cette catégorie est introuvable.');
+            }
+
+            if ($categorie->produits()->exists() || $categorie->sousCategories()->exists()) {
+                return back()->with('erreur', 'Cette catégorie contient déjà des produits ou des sous-catégories ; elle ne peut pas être supprimée ici.');
+            }
+
+            $categorie->delete();
+
+            return redirect()->to($this->adresseDeLEtape(4, $entreprise))
+                ->with('succes', 'Catégorie supprimée.');
+        }
 
         $choix = $this->choix($entreprise);
         $retenues = $donnees['familles'] ?? [];
-
-        // C'est ici que la souscription s'effectue : familles, articles,
-        // comptes et modules. Tout ce qui précède n'était qu'un choix.
         $avant = now()->subSecond();
-        $bilan = SouscriptionProfilService::souscrire($entreprise, $choix['profils'] ?? [], $retenues);
-        $ajoutes = Produit::where('entreprise_id', $entreprise->id)->where('created_at', '>=', $avant)->pluck('id')->all();
-        session(["souscription_articles.{$entreprise->id}" => $ajoutes ?: null]);
+        // Un domaine/secteur personnalisé n'hérite pas du catalogue standard.
+        // Le référentiel n'est copié que si l'utilisateur a réellement choisi
+        // des profils et des familles proposés.
+        $bilan = ['familles' => 0, 'articles' => 0, 'modules' => []];
+        if (!empty($choix['profils'])) {
+            $bilan = SouscriptionProfilService::souscrire($entreprise, $choix['profils'], $retenues);
+        }
 
-        // Les modules décochés à l'étape 3 le restent : la souscription ouvre
-        // ce que le métier demande, la préférence de l'utilisateur prime.
-        if (isset($choix['modules'])) {
+        // Les catégories créées restent rattachées au domaine et au métier
+        // qui les ont fait naître.
+        $domaineCourant = !empty($choix['categorie_id'])
+            ? Categorie::whereKey($choix['categorie_id'])->value('nom')
+            : ($choix['domaine_personnalise'] ?? null);
+        $metiersCourants = array_values(array_unique(array_merge(
+            Profil::whereIn('code', $choix['profils'] ?? [])->orderBy('nom')->pluck('nom')->all(),
+            (array) ($choix['secteurs_personnalises_selection'] ?? [])
+        )));
+
+        // Une catégorie personnalisée appartient à un seul domaine et à un seul secteur.
+        foreach ($donnees['categories_personnalisees'] ?? [] as $ligne) {
+            $nom = trim((string) ($ligne['nom'] ?? ''));
+            if ($nom === '') continue;
+
+            $metierCategorie = trim((string) ($ligne['metier_configuration'] ?? ''));
+            if ($domaineCourant === null || $metierCategorie === ''
+                || !in_array($metierCategorie, $metiersCourants, true)) {
+                return back()->withInput()->withErrors([
+                    'categories_personnalisees' => 'Le secteur de cette catégorie ne correspond pas aux secteurs sélectionnés.',
+                ]);
+            }
+
+            $prefixeBase = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $nom) ?: 'CAT', 0, 8));
+            $prefixe = $prefixeBase;
+            $suffixe = 2;
+            while (\App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->where('prefixe', $prefixe)->exists()) {
+                $prefixe = substr($prefixeBase, 0, 6) . $suffixe++;
+            }
+
+            \App\Modules\Admin\Modeles\Categorie::firstOrCreate(
+                [
+                    'entreprise_id' => $entreprise->id,
+                    'nom' => $nom,
+                    'domaine_configuration' => $domaineCourant,
+                    'metier_configuration' => $metierCategorie,
+                ],
+                ['prefixe' => $prefixe]
+            );
+        }
+
+        $ajoutes = Produit::where('entreprise_id', $entreprise->id)
+            ->where('created_at', '>=', $avant)->pluck('id')->all();
+        $dejaDansLeParcours = (array) session("souscription_articles.{$entreprise->id}", []);
+        $tousLesArticlesDuParcours = array_values(array_unique(array_merge($dejaDansLeParcours, $ajoutes)));
+        session(["souscription_articles.{$entreprise->id}" => $tousLesArticlesDuParcours ?: null]);
+
+        if (isset($choix['modules']) && !empty($bilan['modules'])) {
             $entreprise->update([
                 'modules_actifs' => array_values(array_intersect(
                     $bilan['modules'],
@@ -219,54 +458,114 @@ class SouscriptionControleur
             ]);
         }
 
-        // Le secteur d'activité se déduit d'ici, et de nulle part ailleurs. Il
-        // se cochait à la main dans les paramètres, à côté d'un parcours qui
-        // posait la même question autrement : une entreprise pouvait déclarer
-        // « Santé » d'un côté et souscrire au métier « Boulangerie » de
-        // l'autre, sans que rien ne les rapproche. Une seule réponse, désormais.
-        VerrouConfigurationService::alignerLeSecteur($entreprise->refresh());
+        if (!empty($choix['profils'])) {
+            VerrouConfigurationService::alignerLeSecteur($entreprise->refresh());
+        }
 
-        return $this->avancerVers(5, $entreprise)
-            ->with('succes', sprintf(
-                '%d famille(s) et %d article(s) ajoutés à votre catalogue.',
-                $bilan['familles'], $bilan['articles']
-            ));
+        return $this->avancerVers(5, $entreprise)->with('succes', sprintf(
+            '%d catégorie(s) et %d article(s) ajoutés à votre catalogue.',
+            $bilan['familles'], $bilan['articles']
+        ));
     }
 
     private function validerPrix(Request $request, Entreprise $entreprise): RedirectResponse
     {
+        $choixCourant = $this->choix($entreprise);
+        $domaineCourant = !empty($choixCourant['categorie_id'])
+            ? Categorie::whereKey($choixCourant['categorie_id'])->value('nom')
+            : ($choixCourant['domaine_personnalise'] ?? null);
+        $metiersCourants = !empty($choixCourant['secteurs_personnalises_selection'])
+            ? array_values($choixCourant['secteurs_personnalises_selection'])
+            : Profil::whereIn('code', $choixCourant['profils'] ?? [])->pluck('nom')->all();
+        $idsCategoriesCourantes = \App\Modules\Admin\Modeles\Categorie::query()
+            ->where('entreprise_id', $entreprise->id)
+            ->where('domaine_configuration', $domaineCourant)
+            ->whereIn('metier_configuration', $metiersCourants)
+            ->pluck('id')->all();
+
         $donnees = $request->validate([
             'articles'                 => ['array'],
-            'articles.*.id'            => ['required', 'integer', Appartenance::a('produits')],
+            'articles.*.id'            => ['nullable', 'integer', Appartenance::a('produits')],
+            'articles.*.nouveau'       => ['nullable', 'boolean'],
             'articles.*.nom'           => ['nullable', 'string', 'max:255'],
+            'articles.*.type'          => ['nullable', 'string', 'in:' . implode(',', array_keys(Produit::TYPES))],
+            'articles_supprimer'       => ['nullable', 'array'],
+            'articles_supprimer.*'     => ['integer', 'distinct'],
+            'articles.*.categorie_id' => [
+                'required', 'integer',
+                Rule::exists('categories', 'id')->where(fn ($query) => $query
+                    ->where('entreprise_id', $entreprise->id)
+                    ->whereIn('id', $idsCategoriesCourantes)),
+            ],
+            'articles.*.point_de_vente_id' => ['nullable', 'integer', 'exists:points_de_vente,id'],
             'articles.*.prix_achat'    => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
             'articles.*.prix_vente'    => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
             'articles.*.stock_initial' => Quantite::facultative(),
         ]);
 
+        // À l'étape 5, l'utilisateur choisit une catégorie déjà créée à l'étape 4
+        // et renseigne les prix, le point de vente et le stock d'ouverture.
         $pointDeVenteId = $this->siteDuStock($entreprise)?->id;
 
-        foreach ($donnees['articles'] ?? [] as $ligne) {
-            // `Appartenance` a déjà écarté les produits d'une autre entreprise ;
-            // la condition ci-dessous est la ceinture après les bretelles.
-            $produit = Produit::where('id', $ligne['id'])
-                ->where('entreprise_id', $entreprise->id)
-                ->first();
+        $idsArticlesEnvoyes = collect($donnees['articles'] ?? [])->pluck('id')->filter()->map(fn ($id) => (int) $id)->all();
+        $produitsExistants = Produit::with('categorieRelation')
+            ->where('entreprise_id', $entreprise->id)
+            ->whereIn('categorie_id', $idsCategoriesCourantes)
+            ->whereIn('id', $idsArticlesEnvoyes)
+            ->get()->keyBy('id');
+        $idsCreesDansCeParcours = array_filter((array) session("souscription_articles.{$entreprise->id}", []));
+        foreach ($donnees['articles_supprimer'] ?? [] as $idASupprimer) {
+            if (in_array((int) $idASupprimer, $idsCreesDansCeParcours, true)) {
+                Produit::where('entreprise_id', $entreprise->id)->whereKey($idASupprimer)->delete();
+            }
+        }
 
-            if (!$produit) {
-                continue;
+        foreach ($donnees['articles'] ?? [] as $ligne) {
+            $produit = !empty($ligne['id'])
+                ? $produitsExistants->get((int) $ligne['id'])
+                : null;
+
+            // Une ligne ajoutée dans le tableau devient un article seulement
+            // si son nom, sa catégorie et son type ont été renseignés.
+            $categorie = \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->findOrFail((int) $ligne['categorie_id']);
+
+            if (!$produit && !empty($ligne['nouveau']) && filled($ligne['nom'] ?? null)
+                && filled($ligne['type'] ?? null)) {
+                $produit = Produit::create([
+                    'entreprise_id' => $entreprise->id,
+                    'nom' => trim($ligne['nom']),
+                    'type' => $ligne['type'],
+                    'categorie_id' => $categorie->id,
+                    'prix_achat' => $ligne['prix_achat'] ?? 0,
+                    'prix_vente' => $ligne['prix_vente'] ?? 0,
+                ]);
+                $produit->setRelation('categorieRelation', $categorie);
+                $idsCreesDansCeParcours[] = $produit->id;
+                session(["souscription_articles.{$entreprise->id}" => array_values(array_unique($idsCreesDansCeParcours))]);
             }
 
-            // Chaque clé est facultative : le corps de la requête n'est pas le
-            // formulaire, et une ligne partielle ne doit pas faire tomber
-            // l'écran. Une valeur absente laisse l'existante en place.
+            if (!$produit) continue;
+
+            // La catégorie est un choix explicite : elle ne se crée ni ne se
+            // renomme à cette étape. Une catégorie absente se crée à l'étape 4.
             $produit->update(array_filter([
-                'nom'        => ($ligne['nom'] ?? null) ?: null,
-                'prix_achat' => $ligne['prix_achat'] ?? null,
-                'prix_vente' => $ligne['prix_vente'] ?? null,
+                'nom'          => ($ligne['nom'] ?? null) ?: null,
+                'categorie_id' => $categorie->id,
+                'prix_achat'   => $ligne['prix_achat'] ?? null,
+                'prix_vente'   => $ligne['prix_vente'] ?? null,
             ], fn ($v) => $v !== null));
 
-            $this->poserStockInitial($produit, $pointDeVenteId, $ligne['stock_initial'] ?? null);
+            $siteArticleId = isset($ligne['point_de_vente_id']) && $ligne['point_de_vente_id'] !== ''
+                ? PointDeVente::where('entreprise_id', $entreprise->id)->whereKey($ligne['point_de_vente_id'])->value('id')
+                : $pointDeVenteId;
+            if ($siteArticleId && $produit->estStockable()) {
+                \App\Modules\Admin\Modeles\Stock::firstOrCreate(
+                    ['produit_id' => $produit->id, 'point_de_vente_id' => $siteArticleId],
+                    ['quantite_disponible' => 0, 'stock_minimum' => 5, 'stock_maximum' => 100, 'reference' => true]
+                );
+            }
+            $this->poserStockInitial($produit, $siteArticleId, $ligne['stock_initial'] ?? null);
         }
 
         $entreprise->update([
@@ -438,18 +737,48 @@ class SouscriptionControleur
      */
     private function choixDejaRetenus(Entreprise $entreprise): array
     {
-        $profils = $entreprise->profils()->get();
+        $choix = [];
 
-        if ($profils->isEmpty()) {
-            return [];
+        // Reprendre uniquement les métiers du dernier domaine ouvert.
+        $domaines = (array) $entreprise->domaines_souscrits;
+        if ($domaines === []) {
+            $domaines = (array) $entreprise->secteur_activite;
+        }
+        $dernierDomaine = $domaines !== [] ? end($domaines) : null;
+        $categorieId = $dernierDomaine
+            ? Categorie::where('nom', $dernierDomaine)->value('id')
+            : null;
+
+        if ($categorieId) {
+            $choix['categorie_id'] = $categorieId;
+            $profils = $entreprise->profils()
+                ->where('referentiel_profils.categorie_id', $categorieId)->get();
+            $choix['profils'] = $profils->pluck('code')->all();
+        } elseif ($dernierDomaine && in_array($dernierDomaine, (array) $entreprise->domaines_personnalises, true)) {
+            $choix['domaine_personnalise'] = $dernierDomaine;
+            $choix['profils'] = [];
+
+            // Un secteur personnalisé choisi doit lui aussi survivre à la
+            // disparition de session : ses catégories et produits restent
+            // alors rattachés au bon contexte au retour dans le parcours.
+            $cleDomaine = 'personnalise:' . $dernierDomaine;
+            $secteursChoisis = (array) (($entreprise->secteurs_selectionnes_par_domaine ?? [])[$cleDomaine] ?? []);
+            if ($secteursChoisis !== []) {
+                $choix['secteurs_personnalises_selection'] = $secteursChoisis;
+            }
         }
 
-        $choix = ['profils' => $profils->pluck('code')->all()];
-
-        // Le domaine n'est pas stocké : il se relit du premier métier souscrit,
-        // puisque c'est lui qui l'a fait apparaître à l'étape 2.
-        if ($categorieId = $profils->first()->categorie_id) {
-            $choix['categorie_id'] = $categorieId;
+        // Restaurer tous les secteurs personnalisés cochés pour le domaine,
+        // qu'il soit standard ou personnalisé. Ne jamais réduire la sélection
+        // à un seul secteur lors d'une reprise sans session.
+        $cleDomaineActif = $categorieId
+            ? 'referentiel:' . $categorieId
+            : ($dernierDomaine ? 'personnalise:' . $dernierDomaine : null);
+        if ($cleDomaineActif) {
+            $secteursChoisis = (array) (($entreprise->secteurs_selectionnes_par_domaine ?? [])[$cleDomaineActif] ?? []);
+            if ($secteursChoisis !== []) {
+                $choix['secteurs_personnalises_selection'] = $secteursChoisis;
+            }
         }
 
         if (!empty($entreprise->modules_actifs)) {
@@ -477,10 +806,18 @@ class SouscriptionControleur
             1 => ['categories' => Categorie::withCount('profils')->orderBy('ordre')->get(),
                   'domainesDejaLa' => VerrouConfigurationService::domainesSouscrits($entreprise)],
 
-            2 => ['profils' => Profil::withCount(['familles', 'articles'])
-                    ->when(isset($choix['categorie_id']), fn ($q) => $q->where('categorie_id', $choix['categorie_id']))
-                    ->orderBy('nom')->get(),
-                  'profilsAcquis' => VerrouConfigurationService::profilsAcquis($entreprise)],
+            2 => ['secteursPersonnalises' => (array) (($entreprise->secteurs_personnalises_par_domaine ?? [])[
+                    !empty($choix['categorie_id']) ? 'referentiel:' . $choix['categorie_id'] : 'personnalise:' . (string) ($choix['domaine_personnalise'] ?? '')
+                ] ?? []),
+                  'profils' => !empty($choix['domaine_personnalise'])
+                    ? collect()
+                    : Profil::withCount(['familles', 'articles'])
+                        ->when(isset($choix['categorie_id']), fn ($q) => $q->where('categorie_id', $choix['categorie_id']))
+                        ->orderBy('nom')->get(),
+                  'profilsAcquis' => VerrouConfigurationService::profilsAcquis(
+                      $entreprise,
+                      isset($choix['categorie_id']) ? (int) $choix['categorie_id'] : null
+                  )],
 
             // Un module verrouillé rejoint la liste affichée même si aucun des
             // métiers choisis ne l'ouvre : l'enregistrement le rétablira de
@@ -499,14 +836,33 @@ class SouscriptionControleur
             // Le numéro de compte, lui, suit la case « Comptabilité » de
             // l'étape 3.
             4 => (function () use ($choix, $entreprise) {
-                $nouveaux = array_values(array_diff($choix['profils'] ?? [], VerrouConfigurationService::profilsAcquis($entreprise)));
+                $categorieCouranteId = isset($choix['categorie_id']) ? (int) $choix['categorie_id'] : null;
+                $profilsAcquisDuDomaine = VerrouConfigurationService::profilsAcquis($entreprise, $categorieCouranteId);
+                $nouveaux = array_values(array_diff($choix['profils'] ?? [], $profilsAcquisDuDomaine));
                 $modules = $choix['modules'] ?? $entreprise->modules_actifs ?? [];
+                $domaineCourant = !empty($choix['categorie_id'])
+                    ? Categorie::whereKey($choix['categorie_id'])->value('nom')
+                    : ($choix['domaine_personnalise'] ?? null);
 
                 return [
-                    'familles' => Famille::with(['typeArticle', 'profil'])
-                        ->whereHas('profil', fn ($q) => $q->whereIn('code', $nouveaux !== [] ? $nouveaux : ($choix['profils'] ?? [])))
-                        ->withCount('articles')
-                        ->orderBy('profil_id')->orderBy('code')->get(),
+                    'pointsDeVente' => PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('nom')->get(),
+                    'categoriesPersonnalisees' => \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                        ->where('domaine_configuration', $domaineCourant)
+                        ->whereIn('metier_configuration', array_values(array_unique(array_merge(
+                            Profil::whereIn('code', $choix['profils'] ?? [])->pluck('nom')->all(),
+                            (array) ($choix['secteurs_personnalises_selection'] ?? [])
+                        ))))
+                        ->orderBy('metier_configuration')->orderBy('nom')->get(),
+                    'metiersCourants' => array_values(array_unique(array_merge(
+                        Profil::whereIn('code', $choix['profils'] ?? [])->orderBy('nom')->pluck('nom')->all(),
+                        (array) ($choix['secteurs_personnalises_selection'] ?? [])
+                    ))),
+                    'familles' => !empty($choix['domaine_personnalise'])
+                        ? collect()
+                        : Famille::with(['typeArticle', 'profil'])
+                            ->whereHas('profil', fn ($q) => $q->whereIn('code', $nouveaux !== [] ? $nouveaux : ($choix['profils'] ?? [])))
+                            ->withCount('articles')
+                            ->orderBy('profil_id')->orderBy('code')->get(),
                     'seulementLesNouveaux' => $nouveaux !== [],
                     'comptaChoisie' => $entreprise->comptabiliteOuverte() && in_array('comptabilite', (array) $modules, true),
                 ];
@@ -517,11 +873,31 @@ class SouscriptionControleur
             // ne ferait qu'avaler la saisie. On la retire plutôt que de mentir.
             // Les articles qui viennent d'arriver, s'il y en a : les prix des
             // anciens se reprennent depuis le catalogue.
-            5 => ['articles' => Produit::with(['categorieRelation', 'stocks'])
+            5 => (function () use ($choix, $entreprise) {
+                $domaineCourant = !empty($choix['categorie_id'])
+                    ? Categorie::whereKey($choix['categorie_id'])->value('nom')
+                    : ($choix['domaine_personnalise'] ?? null);
+                $metiersCourants = array_values(array_unique(array_merge(
+                    Profil::whereIn('code', $choix['profils'] ?? [])->pluck('nom')->all(),
+                    (array) ($choix['secteurs_personnalises_selection'] ?? [])
+                )));
+                $categories = \App\Modules\Admin\Modeles\Categorie::with('pointsDeVente')
                     ->where('entreprise_id', $entreprise->id)
-                    ->when(session("souscription_articles.{$entreprise->id}"), fn ($q, $ids) => $q->whereIn('id', $ids))
+                    ->where('domaine_configuration', $domaineCourant)
+                    ->whereIn('metier_configuration', $metiersCourants)
+                    ->orderBy('nom')->get();
+                $idsCategories = $categories->pluck('id')->all();
+
+                return [
+                  'articles' => Produit::with(['categorieRelation', 'stocks'])
+                    ->where('entreprise_id', $entreprise->id)
+                    ->whereIn('categorie_id', $idsCategories)
                     ->orderBy('reference')->get(),
-                  'siteDuStock' => $this->siteDuStock($entreprise)],
+                  'categoriesEntreprise' => $categories,
+                  'pointsDeVente' => PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('nom')->get(),
+                  'siteDuStock' => $this->siteDuStock($entreprise),
+                ];
+            })(),
 
             default => [],
         };

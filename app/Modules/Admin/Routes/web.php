@@ -533,6 +533,8 @@ Route::prefix('admin')
         // ── Paramètres entreprise ──
         Route::get('/entreprise/parametres', [EntrepriseControleur::class, 'parametres'])->name('entreprise.parametres');
         Route::put('/entreprise/parametres', [EntrepriseControleur::class, 'enregistrerParametres'])->name('entreprise.parametres.enregistrer');
+        Route::put('/entreprise/categories/{categorie}', [EntrepriseControleur::class, 'modifierCategorieProduit'])->name('entreprise.categories.modifier');
+        Route::delete('/entreprise/categories/{categorie}', [EntrepriseControleur::class, 'supprimerCategorieProduit'])->name('entreprise.categories.supprimer');
         // Ces trois boutons appellent un service extérieur — la plateforme de
         // la DGI, puis Comptaflow. Les marteler use un quota qui n'est pas le
         // nôtre.
@@ -561,6 +563,7 @@ Route::prefix('admin')
         // ── Rapports ──
         Route::prefix('rapports')->name('rapports.')->group(function () {
             Route::get('/analyse-activite', [RapportControleur::class, 'analyseActivite'])->name('analyse_activite');
+            Route::get('/analyse-prix', [RapportControleur::class, 'analysePrix'])->name('analyse_prix');
         });
     });
 
@@ -632,6 +635,8 @@ Route::prefix('superadmin')
         Route::get('/entreprises/{entreprise}/parcours', [\App\Modules\Admin\Controleurs\SouscriptionControleur::class, 'indexPour'])->name('entreprises.parcours');
         Route::post('/entreprises/{entreprise}/parcours/{etape}', [\App\Modules\Admin\Controleurs\SouscriptionControleur::class, 'enregistrerPour'])
             ->whereNumber('etape')->name('entreprises.parcours.enregistrer');
+        Route::post('/entreprises/{entreprise}/valider-inscription', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'validerInscription'])->name('entreprises.valider_inscription');
+        Route::post('/entreprises/{entreprise}/refuser-inscription', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'refuserInscription'])->name('entreprises.refuser_inscription');
         Route::post('/entreprises/{entreprise}/toggle-status', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'toggleStatus'])->name('entreprises.toggle_status');
         Route::delete('/entreprises/{entreprise}', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'supprimer'])->name('entreprises.supprimer');
         // ── Maintenance & traçabilité (16/10/2026) ──

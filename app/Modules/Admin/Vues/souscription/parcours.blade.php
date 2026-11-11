@@ -96,7 +96,7 @@
 
 {{-- ── Le fil du parcours ── --}}
 @php
-    $titres = [1 => 'Domaine', 2 => 'Métier', 3 => 'Modules', 4 => 'Rayons', 5 => 'Prix'];
+    $titres = [1 => 'Domaine', 2 => 'Secteur précis', 3 => 'Modules', 4 => 'Catégories', 5 => 'Prix'];
 @endphp
 <div class="sous-fil">
     @foreach($titres as $numero => $titre)
@@ -146,23 +146,7 @@
             </p>
         @endif
 
-        {{-- Le référentiel absent laissait cette page muette : la question, le
-             bouton, et rien entre les deux. L'utilisateur n'avait aucun moyen
-             de savoir que le catalogue des domaines n'était pas chargé, ni que
-             continuer était impossible — le formulaire exige un domaine que
-             rien ne proposait. --}}
-        @if($categories->isEmpty())
-            <div class="referentiel-absent">
-                <i class="fas fa-triangle-exclamation"></i>
-                <div>
-                    <strong>Le catalogue des domaines d'activité n'est pas chargé.</strong>
-                    <p>La configuration ne peut pas commencer sans lui. Demandez à votre
-                       administrateur de charger le référentiel de préparamétrage
-                       (<code>php artisan db:seed --class=ReferentielSeeder</code>),
-                       puis revenez sur cette page.</p>
-                </div>
-            </div>
-        @else
+        @if($categories->isNotEmpty() || !empty($entreprise->domaines_personnalises))
         <div class="tuiles">
             @foreach($categories as $categorie)
             <label class="tuile">
@@ -170,25 +154,43 @@
                        {{ ($choix['categorie_id'] ?? null) == $categorie->id ? 'checked' : '' }}>
                 <div class="corps">
                     <div class="titre">{{ $categorie->nom }}</div>
-                    <div class="detail">{{ $categorie->profils_count }} métier{{ $categorie->profils_count > 1 ? 's' : '' }}</div>
+                    <div class="detail">{{ $categorie->profils_count }} secteur(s) précis</div>
                 </div>
             </label>
             @endforeach
+            @foreach((array) $entreprise->domaines_personnalises as $domaine)
+                <label class="tuile">
+                    <input type="radio" name="domaine_personnalise" data-etape-suivante value="{{ $domaine }}"
+                           {{ ($choix['domaine_personnalise'] ?? '') === $domaine ? 'checked' : '' }}>
+                    <div class="corps">
+                        <div class="titre">{{ $domaine }}</div>
+                        <div class="detail"><span class="badge-acquis">Créé</span></div>
+                    </div>
+                </label>
+            @endforeach
         </div>
+        @else
+            <p class="note-verrou">Aucun domaine du référentiel n'est disponible. Vous pouvez créer le vôtre ci-dessous.</p>
         @endif
+        <div class="autre" style="background:#f0fdf4;border-color:#86efac;">
+            <label for="domaine_personnalise" style="color:#166534;">Créer un domaine</label>
+            <input type="text" id="domaine_personnalise" name="nouveau_domaine" class="form-control"
+                   value="{{ old('nouveau_domaine') }}" list="domaines-personnalises-existants" maxlength="120" placeholder="Ex. : Services aux entreprises">
+            <datalist id="domaines-personnalises-existants">@foreach((array) $entreprise->domaines_personnalises as $domaine)<option value="{{ $domaine }}">@endforeach</datalist>
+            <button type="submit" class="btn btn-outline" style="margin-top:8px;"><i class="fas fa-plus"></i> Créer</button>
+        </div>
 
     {{-- ══ 2. Le métier ══ --}}
     @elseif($etape === 2)
         <div class="sous-tete">
-            <h2>Quel est votre métier ?</h2>
-            <p>Plusieurs réponses sont possibles : une quincaillerie qui livre des chantiers
-               coche les deux. Chaque métier apporte ses rayons, ses articles et ses comptes.</p>
+            <h2>Quel est votre secteur précis ?</h2>
+            <p>Sélectionnez un ou plusieurs secteurs précis. Vous pouvez aussi créer vos propres secteurs : ils auront les mêmes cases à cocher et resteront disponibles dans ce domaine.</p>
         </div>
 
         @if(!empty($profilsAcquis))
             <p class="note-verrou">
                 <i class="fas fa-circle-check"></i>
-                Les métiers marqués <strong>déjà en place</strong> vous appartiennent : leurs rayons,
+                Les secteurs précis marqués <strong>déjà en place</strong> vous appartiennent : leurs catégories,
                 leurs articles et leurs comptes sont chez vous. Ils ne se retirent pas d'ici — vous
                 pouvez en ajouter d'autres, ici ou dans un autre domaine.
             </p>
@@ -211,7 +213,7 @@
                     @if($acquis)
                         <span class="badge-acquis">déjà en place</span>
                     @else
-                        {{ $profil->familles_count }} rayons · {{ $profil->articles_count }} articles
+                        {{ $profil->familles_count }} catégories · {{ $profil->articles_count }} articles
                     @endif
                 </div>
             </label>
@@ -222,24 +224,39 @@
                 <input type="hidden" name="profils[]" value="{{ $profil->code }}">
             @endif
             @endforeach
+            @if(!empty($secteursPersonnalises))
+                @foreach($secteursPersonnalises as $secteur)
+                    <label class="ligne">
+                        <input type="checkbox" name="secteurs_personnalises_selection[]" value="{{ $secteur }}"
+                               {{ in_array($secteur, $choix['secteurs_personnalises_selection'] ?? [], true) ? 'checked' : '' }}>
+                        <div style="flex:1;">
+                            <div class="nom">{{ $secteur }}</div>
+                            <div class="sous">Secteur personnalisé · disponible uniquement dans ce domaine</div>
+                        </div>
+                        <div class="droite"><span class="badge-acquis">Créé</span></div>
+                    </label>
+                @endforeach
+            @endif
         </div>
-
         <div class="autre">
-            <label for="activite_autre">Aucun ne correspond ?</label>
-            <p>Décrivez votre activité en quelques mots. Nous la prendrons en compte pour
-               enrichir la liste ; en attendant, vous partirez d'un catalogue vide que vous
-               remplirez à votre main.</p>
-            <input type="text" id="activite_autre" name="activite_autre" class="form-control"
-                   value="{{ old('activite_autre', $entreprise->activite_autre) }}"
-                   placeholder="Ex. : atelier de reliure et dorure" maxlength="150">
+            <label>Créer un secteur précis</label>
+            <div id="secteurs-personnalises">
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+                    <input type="text" name="secteurs_personnalises[]" class="form-control" maxlength="150" placeholder="Nom du secteur précis" data-nouveau-secteur>
+                    <button type="button" class="btn btn-outline-danger" data-retirer-saisie title="Retirer"><i class="fas fa-trash"></i></button>
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button type="button" class="btn btn-outline" id="ajouter-secteur"><i class="fas fa-plus"></i> Ajouter un autre secteur</button>
+                <button type="submit" name="action_secteur" value="creer" class="btn btn-primary"><i class="fas fa-check"></i> Créer les secteurs</button>
+            </div>
         </div>
 
     {{-- ══ 3. Les modules ══ --}}
     @elseif($etape === 3)
         <div class="sous-tete">
             <h2>Ce que votre métier demande</h2>
-            <p>Voici les modules que vos choix ouvrent. Décochez ce dont vous n'avez pas
-               l'usage — vous pourrez les rouvrir à tout moment depuis vos paramètres.</p>
+            <p>Voici les modules correspondant à votre activité. Ils sont affichés à titre informatif et sont gérés automatiquement.</p>
         </div>
 
         @php
@@ -280,79 +297,70 @@
 
         <div class="liste">
             @foreach($modulesProposes as $module)
-            @php
-                $estStructurel = in_array($module, $structurels, true);
-                $verrou        = $modulesVerrouilles[$module] ?? null;
-                $dejaOuvert    = in_array($module, $dejaOuverts, true);
-                $fige          = $estStructurel || $verrou !== null || $dejaOuvert;
-            @endphp
-            <label class="ligne {{ $verrou || $dejaOuvert ? 'acquise' : '' }}">
-                <input type="checkbox" name="modules[]" value="{{ $module }}"
-                       {{ $fige || in_array($module, $choix['modules'] ?? $modulesProposes, true) ? 'checked' : '' }}
-                       {{ $fige ? 'disabled' : '' }}>
-                <div>
-                    {{-- Le nom de la barre latérale, pas le code : la case
-                         « Fne » commandait la section « Fiscalité & DGI », et
-                         rien ne le disait. --}}
-                    <div class="nom">{{ \App\Modules\Admin\Modeles\Entreprise::libelleModule($module) }}</div>
-                    @if($verrou)
-                        <div class="sous">{{ $verrou }}</div>
-                    @elseif(isset($raisons[$module]))
-                        <div class="sous">{{ $raisons[$module] }}</div>
+                <div class="ligne">
+                    <div>
+                        <div class="nom">{{ \App\Modules\Admin\Modeles\Entreprise::libelleModule($module) }}</div>
+                    </div>
+                    @if(in_array($module, $dejaOuverts, true))
+                        <div class="droite"><span class="badge-acquis">déjà ouvert</span></div>
                     @endif
                 </div>
-                @if($verrou)
-                    <div class="droite"><span class="badge-acquis">en service</span></div>
-                @elseif($dejaOuvert && !$estStructurel)
-                    <div class="droite"><span class="badge-acquis">déjà ouvert</span></div>
-                @endif
-            </label>
-            {{-- Une case désactivée n'est pas transmise : sans ce relais, valider
-                 l'étape retirerait le module qu'on vient de dire indéracinable. --}}
-            @if($fige)
-                <input type="hidden" name="modules[]" value="{{ $module }}">
-            @endif
             @endforeach
         </div>
-
-    {{-- ══ 4. Les rayons ══ --}}
+    {{-- ══ 4. Les catégories ══ --}}
     @elseif($etape === 4)
-        @php $comptaOuverte = $comptaChoisie ?? $comptaOuverte; @endphp
         <div class="sous-tete">
-            <h2>Vos rayons</h2>
-            <p>Tout est coché : décochez ce que vous ne vendez pas. Chaque rayon apporte ses
-               articles{{ $comptaOuverte ? ' et ses comptes comptables' : '' }}. Rien n'est définitif — vous pourrez en
-               ajouter et en archiver ensuite.</p>
-            @if(!empty($seulementLesNouveaux))
-            <p style="margin-top:6px; font-size:12.5px; color:var(--text-3);">Seuls les rayons des métiers que vous venez d'ajouter sont proposés : ceux des métiers déjà en place sont dans votre catalogue.</p>
-            @endif
+            <h2>Les catégories de votre activité</h2>
+            <p>Seules les catégories du domaine et du secteur sélectionnés sont affichées. Chaque catégorie créée reste dans ce secteur et ne sera pas visible dans les autres.</p>
         </div>
-
-        <div class="liste">
+        <div class="tuiles" id="liste-categories-souscription">
             @foreach($familles as $famille)
-            <label class="ligne">
-                <input type="checkbox" name="familles[]" value="{{ $famille->code }}" checked>
-                <div>
-                    <div class="nom">{{ $famille->nom }}</div>
-                    <div class="sous">
-                        {{ $famille->profil->nom }} ·
-                        {{-- Le numéro de compte ne se montre qu'à qui tient ses
-                             livres (chantier 3.4). Le préparamétrage, lui, se
-                             pose en base dans tous les cas. --}}
-                        @if($comptaOuverte)
-                        <span class="cpt">{{ $famille->compte_vente ?? $famille->compte_achat ?? '—' }}</span>
-                        {{ $famille->intituleCompte('compte_vente') ?? $famille->typeArticle->libelle }}
-                        @else
-                        {{ $famille->typeArticle->libelle }}
-                        @endif
+                <label class="tuile">
+                    <input type="checkbox" name="familles[]" value="{{ $famille->code }}"
+                           {{ in_array($famille->code, $choix['familles'] ?? []) ? 'checked' : '' }}>
+                    <div class="corps">
+                        <div class="titre">{{ $famille->nom }}</div>
+                        <div class="detail">{{ $famille->profil->nom }} · {{ $famille->articles_count }} produit(s)</div>
                     </div>
+                </label>
+            @endforeach
+            @foreach($categoriesPersonnalisees ?? [] as $categoriePerso)
+                <div class="tuile" style="cursor:default;">
+                    <label style="display:block;cursor:pointer;margin:0;">
+                        <input type="checkbox" name="categories_personnalisees_selection[]" value="{{ $categoriePerso->id }}" checked>
+                        <div class="corps">
+                            <div class="titre">{{ $categoriePerso->nom }}</div>
+                            <div class="detail"><span class="badge-acquis">Créé</span></div>
+                        </div>
+                    </label>
+                    <button type="button" class="btn btn-outline-danger" data-supprimer-categorie="{{ $categoriePerso->id }}"
+                            title="Supprimer cette catégorie" style="position:absolute;right:12px;top:12px;z-index:2;">
+                        <i class="fas fa-trash"></i>
+                    </button>
                 </div>
-                <div class="droite">{{ $famille->articles_count }} articles</div>
-            </label>
             @endforeach
         </div>
+        <div class="autre" style="background:#f0fdf4;border-color:#86efac;">
+            <label style="color:#166534;">Créer une catégorie dans un secteur sélectionné</label>
+            <p style="color:#166534;margin:0 0 12px;">Chaque secteur possède sa propre liste. Saisissez la catégorie directement sous le secteur concerné ; aucun rattachement supplémentaire n'est nécessaire.</p>
+            @forelse($metiersCourants ?? [] as $indexMetier => $metier)
+                <div class="bloc-categories-secteur" style="background:#fff;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:10px;">
+                    <div style="font-weight:700;color:#166534;margin-bottom:8px;">{{ $metier }}</div>
+                    <div class="nouvelles-categories-secteur" data-metier="{{ $metier }}" data-index="{{ $indexMetier }}">
+                        <div class="ligne-saisie" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+                            <input type="text" name="categories_personnalisees[{{ $indexMetier }}][nom]" class="form-control" maxlength="120" placeholder="Nom de la catégorie">
+                            <input type="hidden" name="categories_personnalisees[{{ $indexMetier }}][metier_configuration]" value="{{ $metier }}">
+                            <button type="button" class="btn btn-outline-danger" data-retirer-saisie title="Retirer"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline" data-ajouter-categorie="{{ $metier }}"><i class="fas fa-plus"></i> Ajouter une catégorie à ce secteur</button>
+                </div>
+            @empty
+                <p style="color:#92400e;margin:0;">Sélectionnez au moins un secteur à l'étape précédente pour créer ses catégories.</p>
+            @endforelse
+        </div>
 
-    {{-- ══ 5. Prix et stock ══ --}}
+{{-- ══ 5. Prix et stock ══ --}}
     @elseif($etape === 5)
         @php
             // La colonne de stock n'a de sens que si le module est ouvert, qu'un
@@ -360,14 +368,14 @@
             // pour un cabinet comptable, dont tous les articles sont des
             // missions, elle serait une colonne de tirets.
             $avecStock = $siteDuStock && $articles->contains(fn ($a) => $a->estStockable());
-            $colonnes  = $avecStock ? 6 : 5;
+            $colonnes  = $avecStock ? 7 : 6;
         @endphp
 
         <div class="sous-tete">
             <h2>Vos prix{{ $avecStock ? ' et votre stock de départ' : '' }}</h2>
             <p>Le catalogue livré ne porte aucun prix : ils varient selon la zone et la
-               période. Renommez ce qui doit l'être et saisissez vos montants — vous pouvez
-               aussi passer et les compléter article par article plus tard.
+               période. Choisissez la catégorie de chaque article dans la liste, puis saisissez
+               vos montants. Une catégorie manquante se crée à l'étape précédente.
                @if($avecStock)
                    La dernière colonne reçoit les quantités comptées aujourd'hui
                    à « {{ $siteDuStock->nom }} » : c'est votre inventaire d'ouverture.
@@ -375,23 +383,39 @@
             </p>
         </div>
 
+        @if($categoriesEntreprise->isEmpty())
+            <div class="alert alert-warning" style="margin-bottom:16px;">
+                Aucune catégorie n'est encore disponible dans votre entreprise.
+                <a href="{{ $routeEtape(4) }}" style="font-weight:700;text-decoration:underline;">Retourner à l'étape 4 pour créer une catégorie</a>.
+            </div>
+        @endif
+
         <div class="cadre-defilant">
             <table class="tableau-prix">
                 <thead>
-                    <tr><th>Référence</th><th>Article</th><th>Rayon</th>
+                    <tr><th>Référence</th><th>Article</th><th>Catégorie</th><th>Point de vente</th>
                         <th style="width:130px;">Prix d'achat</th><th style="width:130px;">Prix de vente</th>
                         @if($avecStock)<th style="width:130px;">Stock de départ</th>@endif
+                        <th style="width:48px;"></th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($articles as $i => $article)
                     <tr>
-                        <td><span class="cpt">{{ $article->reference }}</span></td>
+                        <td><span class="cpt" data-reference>{{ $article->reference }}</span></td>
                         <td>
                             <input type="hidden" name="articles[{{ $i }}][id]" value="{{ $article->id }}">
                             <input type="text" name="articles[{{ $i }}][nom]" value="{{ $article->nom }}" maxlength="255">
                         </td>
-                        <td>{{ $article->categorieRelation->nom ?? '—' }}</td>
+                        <td>
+                            <select required name="articles[{{ $i }}][categorie_id]" class="form-control">
+                                <option value="">Choisir une catégorie</option>
+                                @foreach($categoriesEntreprise as $categorie)
+                                    <option value="{{ $categorie->id }}" {{ (int) $article->categorie_id === (int) $categorie->id ? 'selected' : '' }}>{{ $categorie->nom }}{{ $categorie->domaine_configuration ? ' — ' . $categorie->domaine_configuration : '' }}</option>
+                                @endforeach
+                            </select>
+                        </td>
+                        <td><select name="articles[{{ $i }}][point_de_vente_id]" class="form-control"><option value="">Tous</option>@foreach($pointsDeVente as $site)<option value="{{ $site->id }}" {{ $article->stocks->contains('point_de_vente_id', $site->id) ? 'selected' : '' }}>{{ $site->nom }}</option>@endforeach</select></td>
                         <td><input type="number" name="articles[{{ $i }}][prix_achat]" min="0" step="1"
                                    value="{{ $article->prix_achat > 0 ? (int) $article->prix_achat : '' }}"></td>
                         <td><input type="number" name="articles[{{ $i }}][prix_vente]" min="0" step="1"
@@ -407,21 +431,23 @@
                             @endif
                         </td>
                         @endif
+                        <td><button type="button" class="btn btn-outline-danger" data-retirer-article title="Retirer cette ligne"><i class="fas fa-trash"></i></button></td>
                     </tr>
                     @empty
-                    <tr><td colspan="{{ $colonnes }}" style="text-align:center; padding:26px; color:var(--text-3);">
-                        Votre catalogue est vide — vous le remplirez depuis l'écran des produits.
+                    <tr data-catalogue-vide><td colspan="{{ $colonnes + 1 }}" style="text-align:center; padding:26px; color:var(--text-3);">
+                        Votre catalogue est vide — ajoutez votre premier article avec le bouton ci-dessous.
                     </td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+        <button type="button" class="btn btn-outline" id="ajouter-article" {{ $categoriesEntreprise->isEmpty() ? 'disabled' : '' }}><i class="fas fa-plus"></i> Ajouter un article</button>
     @endif
 
     <div class="pieds">
         {{-- Un bouton qui ne peut mener nulle part vaut mieux caché : sans
              domaine à choisir, le formulaire revient sur lui-même. --}}
-        @unless($etape === 1 && $categories->isEmpty())
+        
         <button type="submit" class="btn btn-primary">
             @if($etape === $derniere)
                 <i class="fas fa-check"></i> Terminer
@@ -429,7 +455,7 @@
                 Continuer <i class="fas fa-arrow-right"></i>
             @endif
         </button>
-        @endunless
+        
 
         @if($etape > 1)
             <a href="{{ $routeEtape($etape - 1) }}" class="btn btn-outline">
@@ -465,6 +491,21 @@ document.querySelectorAll('[data-etape-suivante]').forEach(function (radio) {
     // déclenche pas `change`, et le clic resterait sans effet.
     radio.addEventListener('click', function () {
         var form = document.getElementById('form-souscription');
+
+        // Les deux types de domaines doivent se comporter comme un seul
+        // groupe radio. Sans cela, un ancien domaine personnalisé peut rester
+        // coché en même temps que le nouveau domaine du référentiel ; les deux
+        // valeurs partent au serveur et l'ancien domaine est repris.
+        if (radio.name === 'categorie_id') {
+            form.querySelectorAll('input[name="domaine_personnalise"]').forEach(function (autre) {
+                autre.checked = false;
+            });
+        } else if (radio.name === 'domaine_personnalise') {
+            form.querySelectorAll('input[name="categorie_id"]').forEach(function (autre) {
+                autre.checked = false;
+            });
+        }
+
         if (form.dataset.envoye) return;
         form.dataset.envoye = '1';
         form.submit();
@@ -475,9 +516,84 @@ document.querySelectorAll('[data-etape-suivante]').forEach(function (radio) {
 // quittée, drapeau « déjà envoyé » compris : revenu à l'étape 1, le clic sur
 // le domaine ne menait plus nulle part (retest du 14/10/2026). La page
 // rendue par le cache repart de zéro.
-window.addEventListener('pageshow', function () {
-    var form = document.getElementById('form-souscription');
-    if (form) { delete form.dataset.envoye; }
-});
+// Création simple de catégories à l'étape 4.
+// Création de secteurs personnalisés : la saisie est conservée et peut être sélectionnée.
+(function(){
+    var zone=document.getElementById('secteurs-personnalises');
+    var bouton=document.getElementById('ajouter-secteur');
+    if(!zone||!bouton)return;
+    bouton.addEventListener('click',function(){
+        var ligne=document.createElement('div');ligne.style.cssText='display:flex;gap:8px;align-items:center;margin-bottom:6px;';
+        var input=document.createElement('input');input.type='text';input.name='secteurs_personnalises[]';input.maxLength=150;input.className='form-control';input.placeholder='Nom du secteur précis';
+        var del=document.createElement('button');del.type='button';del.className='btn btn-outline-danger';del.setAttribute('data-retirer-saisie','');del.innerHTML='<i class="fas fa-trash"></i>';
+        ligne.appendChild(input);ligne.appendChild(del);zone.appendChild(ligne);
+    });
+})();
+
+(function () {
+    var prochainIndexCategorie=@json(count($metiersCourants ?? []));
+    document.querySelectorAll('[data-ajouter-categorie]').forEach(function(bouton){
+        bouton.addEventListener('click',function(){
+            var bloc=bouton.closest('.bloc-categories-secteur');
+            var zone=bloc.querySelector('.nouvelles-categories-secteur');
+            var index=prochainIndexCategorie++;
+            var metier=zone.dataset.metier;
+            var ligne=document.createElement('div');ligne.className='ligne-saisie';ligne.style.cssText='display:flex;gap:8px;align-items:center;margin-bottom:6px;';
+            var input=document.createElement('input');input.type='text';input.maxLength=120;input.name='categories_personnalisees['+index+'][nom]';input.className='form-control';input.placeholder='Nom de la catégorie';
+            var hidden=document.createElement('input');hidden.type='hidden';hidden.name='categories_personnalisees['+index+'][metier_configuration]';hidden.value=metier;
+            var del=document.createElement('button');del.type='button';del.className='btn btn-outline-danger';del.setAttribute('data-retirer-saisie','');del.innerHTML='<i class="fas fa-trash"></i>';
+            ligne.appendChild(input);ligne.appendChild(hidden);ligne.appendChild(del);zone.appendChild(ligne);
+            zone.dataset.index=String(index+1);
+        });
+    });
+    document.addEventListener('click',function(e){
+        var del=e.target.closest('[data-retirer-saisie]');
+        if(del){del.parentElement.remove();return;}
+        var supprimerCategorie=e.target.closest('[data-supprimer-categorie]');
+        if(supprimerCategorie){
+            var form=document.getElementById('form-souscription');
+            var champ=document.createElement('input');
+            champ.type='hidden';
+            champ.name='supprimer_categorie_personnalisee';
+            champ.value=supprimerCategorie.getAttribute('data-supprimer-categorie');
+            form.appendChild(champ);
+            form.submit();
+        }
+    });
+})();
+(function () {
+    var table=document.querySelector('.tableau-prix tbody');
+    var bouton=document.getElementById('ajouter-article');
+    if(!table||!bouton)return;
+    var index=table.querySelectorAll('tr').length;
+    var types=@json(\App\Modules\Admin\Modeles\Produit::TYPES);
+    var sites=@json(isset($pointsDeVente) ? $pointsDeVente->map(fn($site)=>['id'=>$site->id,'nom'=>$site->nom])->values() : []);
+    var categories=@json(isset($categoriesEntreprise) ? $categoriesEntreprise->map(fn($categorie)=>['id'=>$categorie->id,'nom'=>$categorie->nom,'domaine'=>$categorie->domaine_configuration])->values() : []);
+    var avecStock=@json(isset($avecStock) && (bool) $avecStock);
+    table.addEventListener('click',function(e){
+        var del=e.target.closest('[data-retirer-article]');if(!del)return;
+        var row=del.closest('tr');var id=row.querySelector('input[name$="[id]"]');
+        if(id){var hidden=document.createElement('input');hidden.type='hidden';hidden.name='articles_supprimer[]';hidden.value=id.value;document.getElementById('form-souscription').appendChild(hidden);}
+        row.remove();
+    });
+    bouton.addEventListener('click',function(){
+        var vide=table.querySelector('[data-catalogue-vide]');
+        if(vide) vide.remove();
+        var i=index++;
+        var tr=document.createElement('tr');
+        var siteOptions='<option value="">Tous</option>'+sites.map(s=>'<option value="'+s.id+'">'+String(s.nom).replace(/[&<>"']/g,'')+'</option>').join('');
+        var typeOptions='<option value="">Type d’article</option>'+Object.entries(types).map(([k,label])=>'<option value="'+k+'">'+label+'</option>').join('');
+        var categorieOptions='<option value="">Choisir une catégorie</option>'+categories.map(c=>'<option value="'+c.id+'">'+String(c.nom).replace(/[&<>"']/g,'')+(c.domaine?' — '+String(c.domaine).replace(/[&<>"']/g,''):'')+'</option>').join('');
+        tr.innerHTML='<td><span class="cpt" data-reference>ARTICLE</span></td>'+
+          '<td><input required type="text" name="articles['+i+'][nom]" maxlength="255" placeholder="Nom de l’article"><input type="hidden" name="articles['+i+'][nouveau]" value="1"><select required class="form-control" name="articles['+i+'][type]">'+typeOptions+'</select></td>'+
+          '<td><select required class="form-control" name="articles['+i+'][categorie_id]">'+categorieOptions+'</select></td>'+
+          '<td><select name="articles['+i+'][point_de_vente_id]" class="form-control">'+siteOptions+'</select></td>'+
+          '<td><input type="number" name="articles['+i+'][prix_achat]" min="0" step="1"></td>'+
+          '<td><input type="number" name="articles['+i+'][prix_vente]" min="0" step="1"></td>'+
+          '<td><button type="button" class="btn btn-outline-danger" data-retirer-article title="Retirer cette ligne"><i class="fas fa-trash"></i></button></td>';
+        if(avecStock){var td=document.createElement('td');td.innerHTML='<input type="number" name="articles['+i+'][stock_initial]" min="0" step="1" placeholder="0">';tr.insertBefore(td,tr.lastElementChild);}
+        table.appendChild(tr);
+    });
+})();
 </script>
 @endsection

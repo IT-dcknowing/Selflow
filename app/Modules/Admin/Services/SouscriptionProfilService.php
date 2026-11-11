@@ -168,8 +168,18 @@ class SouscriptionProfilService
      */
     private static function categoriePour(Entreprise $entreprise, Famille $famille): array
     {
+        $profil = $famille->profil;
+        $domaine = $profil?->categorie?->nom;
+        $metier = $profil?->nom;
+
+        // Le nom d'un rayon n'est pas une identité : deux métiers peuvent
+        // employer le même libellé. Seul le triplet entreprise/domaine/métier
+        // autorise une réutilisation. Les anciennes catégories sans contexte
+        // restent intactes mais ne sont jamais absorbées par un nouveau secteur.
         $existante = Categorie::where('entreprise_id', $entreprise->id)
             ->where('nom', $famille->nom)
+            ->where('domaine_configuration', $domaine)
+            ->where('metier_configuration', $metier)
             ->first();
 
         if ($existante) {
@@ -179,14 +189,17 @@ class SouscriptionProfilService
         // Les quatre comptes de la famille suivent le rayon, et non chaque
         // article : c'est le rayon qui porte la regle, et un article cree a la
         // main apres la souscription en herite sans qu'on ait rien a redire.
+        $profil = $famille->profil;
         return [Categorie::create([
-            'entreprise_id'    => $entreprise->id,
-            'nom'              => $famille->nom,
-            'prefixe'          => self::prefixeLibre($entreprise, $famille->code),
-            'compte_vente'     => $famille->compte_vente,
-            'compte_achat'     => $famille->compte_achat,
-            'compte_stock'     => $famille->compte_stock,
-            'compte_variation' => $famille->compte_variation,
+            'entreprise_id'       => $entreprise->id,
+            'nom'                 => $famille->nom,
+            'prefixe'             => self::prefixeLibre($entreprise, $famille->code),
+            'domaine_configuration' => $profil?->categorie?->nom,
+            'metier_configuration'  => $profil?->nom,
+            'compte_vente'        => $famille->compte_vente,
+            'compte_achat'        => $famille->compte_achat,
+            'compte_stock'        => $famille->compte_stock,
+            'compte_variation'    => $famille->compte_variation,
         ]), true];
     }
 
@@ -258,12 +271,26 @@ class SouscriptionProfilService
     {
         $reference = $article->code;
 
-        $existe = Produit::where('entreprise_id', $entreprise->id)
+        // Un même article du référentiel peut être proposé dans deux métiers.
+        // Il doit alors exister deux fiches, chacune dans son rayon : la
+        // référence reste unique dans l'entreprise, mais sa variante est
+        // suffixée par le préfixe de la catégorie lorsqu'elle est déjà prise.
+        $existeDansCetteCategorie = Produit::where('entreprise_id', $entreprise->id)
             ->where('reference', $reference)
+            ->where('categorie_id', $categorie?->id)
             ->exists();
 
-        if ($existe) {
+        if ($existeDansCetteCategorie) {
             return false;
+        }
+
+        if (Produit::where('entreprise_id', $entreprise->id)->where('reference', $reference)->exists()) {
+            $base = Str::substr($reference, 0, 70) . '-' . Str::substr($categorie?->prefixe ?? 'CAT', 0, 12);
+            $reference = $base;
+            $suffixe = 2;
+            while (Produit::where('entreprise_id', $entreprise->id)->where('reference', $reference)->exists()) {
+                $reference = $base . '-' . $suffixe++;
+            }
         }
 
         Produit::create([

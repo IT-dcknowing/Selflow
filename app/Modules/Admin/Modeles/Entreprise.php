@@ -48,6 +48,12 @@ class Entreprise extends Model
         'souscription_etape',
         'souscription_terminee_le',
         'activite_autre',
+        'domaines_personnalises',
+        'domaines_souscrits',
+        'secteurs_personnalises',
+        'secteurs_personnalises_par_domaine',
+        'secteurs_selectionnes_par_domaine',
+        'modules_personnalises',
         // La clé de liaison Comptaflow ne figure PAS ici, et c'est délibéré :
         // elle était un champ du formulaire des paramètres, et coller celle
         // d'une autre entreprise ouvrait la liaison vers ses livres. Elle
@@ -99,6 +105,12 @@ class Entreprise extends Model
     protected $casts = [
         'corbeille_le'       => 'datetime',
         'secteur_activite'   => 'array',
+        'domaines_personnalises' => 'array',
+        'domaines_souscrits' => 'array',
+        'secteurs_personnalises' => 'array',
+        'secteurs_personnalises_par_domaine' => 'array',
+        'secteurs_selectionnes_par_domaine' => 'array',
+        'modules_personnalises' => 'array',
         'modules_actifs'     => 'array',
         'modules_autorises'  => 'array',
         'comptabilite_activee' => 'boolean',
@@ -507,6 +519,26 @@ class Entreprise extends Model
      * @return array{code: string, libelle: string, detail: string, couleur: string, a_saisir: bool}
      */
     public function etatConnexionFne(): array
+    {
+        try {
+            return $this->calculerEtatConnexionFne();
+        } catch (\Illuminate\Contracts\Encryption\DecryptException $exception) {
+            \Illuminate\Support\Facades\Log::warning(
+                'Accès FNE illisible pour l’entreprise #' . $this->getKey(),
+                ['exception' => $exception::class]
+            );
+
+            return [
+                'code' => 'acces_a_verifier',
+                'libelle' => 'Accès FNE à vérifier',
+                'detail' => 'Une ancienne donnée chiffrée est illisible. Les accès doivent être renseignés à nouveau.',
+                'couleur' => 'orange',
+                'a_saisir' => true,
+            ];
+        }
+    }
+
+    private function calculerEtatConnexionFne(): array
     {
         $acces = $this->fneCredential;
 

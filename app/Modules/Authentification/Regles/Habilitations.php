@@ -590,6 +590,7 @@ class Habilitations
         'admin.fournisseurs.supprimer' => 'tiers_fournisseurs',
 
         'admin.rapports.analyse_activite' => 'rapports_analyse',
+        'admin.rapports.analyse_prix'     => 'rapports_analyse',
 
         // ── Import ──
         // **L'import ne figurait nulle part.** Il crée des comptes
@@ -604,6 +605,8 @@ class Habilitations
         // Ils portent le NCC, le RCCM et le régime d'imposition : ce que la
         // plateforme lit sur chaque facture.
         'admin.entreprise.parametres'             => 'parametres_entreprise',
+        'admin.entreprise.categories.modifier'    => 'parametres_entreprise',
+        'admin.entreprise.categories.supprimer'   => 'parametres_entreprise',
         'admin.entreprise.parametres.enregistrer' => 'parametres_entreprise',
         'admin.entreprise.periodes.creer'         => 'comptabilite_globale',
         'admin.entreprise.periodes.cloturer'      => 'comptabilite_globale',
