@@ -51,6 +51,13 @@ class VenteControleur
                 ?? Auth::user()->pointDeVenteDOuverture()
                 ?? PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('nom')->value('id'));
         $clients = Client::obtenirClientsPrioritaires($entreprise->id, (int) $pointDeVenteId ?: null);
+        $gestionApporteurs = $entreprise->aAttribution('apporteurs');
+        $apporteurs = $gestionApporteurs
+            ? Client::where('entreprise_id', $entreprise->id)->where('est_apporteur', true)->duSite((int) $pointDeVenteId ?: null)->orderBy('nom')->get()
+            : collect();
+        if ($gestionApporteurs) {
+            $clients = $clients->where('est_apporteur', false)->values();
+        }
         // Archiver un article, c'est dire qu'on ne le vend plus. La caisse le
         // proposait quand même : le filtre ne vivait que sur l'écran du
         // catalogue.
@@ -68,12 +75,13 @@ class VenteControleur
         $categories = $produits->pluck('categorie')->unique()->sort()->values();
         $banques = CodeJournal::banques()->where('entreprise_id', $entreprise->id)->orderBy('intitule')->get();
 
-        return view('admin::ventes.nouvelle', compact('clients', 'produits', 'categories', 'pointDeVenteId', 'banques'));
+        return view('admin::ventes.nouvelle', compact('clients', 'apporteurs', 'gestionApporteurs', 'produits', 'categories', 'pointDeVenteId', 'banques'));
     }
 
     public function enregistrer(Request $request): RedirectResponse
     {
         $entreprise = Auth::user()->entreprise;
+        $gestionApporteurs = $entreprise->aAttribution('apporteurs');
         $pointDeVenteId = Auth::user()->estCaissier()
             ? Auth::user()->point_de_vente_id
             // La caisse creait un point de vente « Siege » a Abidjan, commune
@@ -89,6 +97,7 @@ class VenteControleur
 
         $request->validate(array_merge([
             'client_id' => ['nullable', 'integer', Appartenance::a('clients', 'id')],
+            'apporteur_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('clients', 'id')->where('entreprise_id', $entreprise->id)->where('est_apporteur', true)],
             'mode_paiement' => ['required', 'string'],
             'articles' => ['required', 'array', 'min:1'],
             'articles.*.produit_id' => ['nullable', 'integer', Appartenance::a('produits', 'id')],
@@ -202,7 +211,7 @@ class VenteControleur
 
         $normalisationEcartee = false;
         try {
-        DB::transaction(function () use ($request, $pointDeVenteId, &$venteId, $entreprise, &$normalisationEcartee, $produitDe) {
+        DB::transaction(function () use ($request, $pointDeVenteId, &$venteId, $entreprise, &$normalisationEcartee, $produitDe, $gestionApporteurs) {
             $montantHt = 0;
             $remiseTaux = self::tauxBorne($request->input('remise_taux', 0));
             $etape = $request->input('etape', 'Facture');
@@ -319,7 +328,9 @@ class VenteControleur
 
             $vente = Vente::create([
                 'point_de_vente_id' => $pointDeVenteId,
-                'client_id' => $request->client_id ?: null,
+                'client_id' => $gestionApporteurs && $request->filled('apporteur_id') ? (int) $request->input('apporteur_id') : ($request->client_id ?: null), // le tiers payeur
+                'apporteur_id' => $gestionApporteurs && $request->filled('apporteur_id') ? (int) $request->input('apporteur_id') : null,
+                'beneficiaire_id' => $gestionApporteurs && $request->filled('apporteur_id') ? ($request->client_id ?: null) : null,
                 'numero_facture' => $numero,
                 'date_vente' => $request->date('date_vente')->toDateString(),
                 // Un devis sans terme engage indéfiniment celui qui l'a fait :
@@ -699,6 +710,9 @@ class VenteControleur
             if (request()->filled('statut_filtre')) {
                 $baseQuery->where('statut', request('statut_filtre'));
             }
+            if (request()->filled('apporteur_filtre') && Auth::user()->entreprise?->aAttribution('apporteurs')) {
+                $baseQuery->where('apporteur_id', (int) request('apporteur_filtre'));
+            }
             if (request()->filled('dgi_filtre')) {
                 $dgiFiltre = request('dgi_filtre');
                 $baseQuery->where('normalise', $dgiFiltre === 'oui');
@@ -724,13 +738,15 @@ class VenteControleur
             $facturesDispo = $facturesDispoQuery->latest()->get();
         }
 
+        $gestionApporteurs = $entreprise->aAttribution('apporteurs');
+        $apporteurs = $gestionApporteurs ? Client::where('entreprise_id', $entreprise->id)->where('est_apporteur', true)->orderBy('nom')->get() : collect();
         $banques = \App\Modules\Admin\Modeles\CodeJournal::banques()->where('entreprise_id', $entreprise->id)->orderBy('intitule')->get();
 
         $kpiFactures = ($etapeActive === 'Facture' && $type !== 'avoir')
             ? self::kpiDesFactures($entreprise->id, $pointDeVenteId, $voirArchives)
             : [];
 
-        return view('admin::ventes.factures', compact('ventes', 'etapeActive', 'nbDV', 'nbBC', 'nbBL', 'nbFacture', 'type', 'voirArchives', 'facturesDispo', 'banques', 'kpiFactures'));
+        return view('admin::ventes.factures', compact('ventes', 'etapeActive', 'nbDV', 'nbBC', 'nbBL', 'nbFacture', 'type', 'voirArchives', 'facturesDispo', 'banques', 'kpiFactures', 'gestionApporteurs', 'apporteurs'));
     }
 
 
@@ -821,7 +837,7 @@ class VenteControleur
         $vendeur = $vente->utilisateur;
 
         // Le document affiche les taxes de chaque ligne et celles de la pièce
-        $vente->load(['details.produit', 'details.taxes', 'taxesPersonnalisees', 'client', 'pointDeVente.entreprise']);
+        $vente->load(['details.produit', 'details.taxes', 'taxesPersonnalisees', 'client', 'apporteur', 'beneficiaire', 'pointDeVente.entreprise']);
 
         // Calculer ce qui a été effectivement payé
         $dejaPaye = TresorerieJournal::where('reference_document', $vente->numero_facture)->sum('montant_entree');
@@ -847,7 +863,7 @@ class VenteControleur
     {
         self::verifierLAccesALaPiece($vente);
 
-        $vente->load(['details.produit', 'details.taxes', 'taxesPersonnalisees', 'client', 'pointDeVente.entreprise', 'parent']);
+        $vente->load(['details.produit', 'details.taxes', 'taxesPersonnalisees', 'client', 'apporteur', 'beneficiaire', 'pointDeVente.entreprise', 'parent']);
         $dejaPaye = TresorerieJournal::where('reference_document', $vente->numero_facture)->sum('montant_entree');
 
         // Le modele choisi a l'ecran suit la piece : on telechargeait
@@ -928,6 +944,9 @@ class VenteControleur
 
         $entreprise = Auth::user()->entreprise;
         $clients = Client::obtenirClientsPrioritaires($entreprise->id, (int) $vente->point_de_vente_id ?: null);
+        $gestionApporteurs = $entreprise->aAttribution('apporteurs');
+        $apporteurs = $gestionApporteurs ? Client::where('entreprise_id', $entreprise->id)->where('est_apporteur', true)->duSite((int) $vente->point_de_vente_id ?: null)->orderBy('nom')->get() : collect();
+        if ($gestionApporteurs) { $clients = $clients->where('est_apporteur', false)->values(); }
         // Load details with products
         $vente->load(['details.produit', 'client']);
 
@@ -944,7 +963,7 @@ class VenteControleur
         $categories = $produits->pluck('categorie')->unique()->sort()->values();
         $banques = CodeJournal::banques()->where('entreprise_id', $entreprise->id)->orderBy('intitule')->get();
 
-        return view('admin::ventes.modifier', compact('vente', 'clients', 'produits', 'categories', 'banques'));
+        return view('admin::ventes.modifier', compact('vente', 'clients', 'apporteurs', 'gestionApporteurs', 'produits', 'categories', 'banques'));
     }
 
     /**
@@ -952,6 +971,7 @@ class VenteControleur
      */
     public function enregistrerModification(Vente $vente, Request $request): RedirectResponse
     {
+        $gestionApporteurs = Auth::user()->entreprise?->aAttribution('apporteurs') ?? false;
         abort_unless(
             $vente->pointDeVente->entreprise_id === Auth::user()->entreprise_id,
             404
@@ -973,6 +993,7 @@ class VenteControleur
 
         $request->validate(array_merge([
             'client_id' => ['nullable', 'integer', Appartenance::a('clients', 'id')],
+            'apporteur_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('clients', 'id')->where('entreprise_id', Auth::user()->entreprise_id)->where('est_apporteur', true)],
             'mode_paiement' => ['required', 'string'],
             'articles' => ['required', 'array', 'min:1'],
             'articles.*.produit_id' => ['nullable', 'integer', Appartenance::a('produits', 'id')],
@@ -1008,7 +1029,7 @@ class VenteControleur
             ]);
         }
 
-        DB::transaction(function () use ($vente, $request) {
+        DB::transaction(function () use ($vente, $request, $gestionApporteurs) {
             $pointDeVenteId = $vente->point_de_vente_id;
 
             $etaitFacturee = $vente->etape === 'Facture';
@@ -1108,7 +1129,9 @@ class VenteControleur
 
             // Mettre à jour la vente
             $vente->update([
-                'client_id' => $request->client_id ?: null,
+                'client_id' => $gestionApporteurs ? ($request->input('apporteur_id') ?: ($request->client_id ?: null)) : $vente->client_id,
+                'apporteur_id' => $gestionApporteurs ? ($request->filled('apporteur_id') ? (int) $request->input('apporteur_id') : null) : $vente->apporteur_id,
+                'beneficiaire_id' => $gestionApporteurs ? ($request->filled('apporteur_id') ? ($request->client_id ?: null) : null) : $vente->beneficiaire_id,
                 'mode_paiement' => $modePaiementFinal,
                 'moyen_bancaire' => $request->mode_paiement === 'Banque' ? $request->moyen_bancaire : null,
                 'reference_paiement' => $request->mode_paiement === 'Banque' ? $request->reference_paiement : null,
