@@ -2,9 +2,8 @@
 
 namespace App\Modules\Admin\Services;
 
-use App\Jobs\DeverserOperationComptaflow;
+use App\Jobs\MettreEnFileDeversementComptaflow;
 use App\Modules\Admin\Modeles\DemandeExercicesAnterieurs;
-use App\Modules\Admin\Modeles\EcritureComptable;
 use App\Modules\Admin\Modeles\Entreprise;
 use App\Modules\Admin\Modeles\Operation;
 
@@ -43,12 +42,13 @@ class DeversementHistoriqueService
         // L'exercice en cours part sans rien demander ; un exercice antérieur
         // seulement s'il a été accordé (propriétaire, 08/10/2026).
         $aEnvoyer = self::nonDeversees($entreprise)
-            ->where(fn ($q) => self::exercicesPermis($q, $entreprise))
-            ->orderBy('id')
-            ->pluck('id');
+            ->where(fn ($q) => self::exercicesPermis($q, $entreprise));
+        $nombreAEnvoyer = (clone $aEnvoyer)->count();
 
-        foreach ($aEnvoyer as $operationId) {
-            DeverserOperationComptaflow::dispatch($operationId);
+        // Un seul travail part de la requête HTTP. La préparation est elle-même
+        // asynchrone et met les opérations en file par lots de 100.
+        if ($nombreAEnvoyer > 0) {
+            MettreEnFileDeversementComptaflow::dispatch($entreprise->id);
         }
 
         // Ce qui ne partira pas, et pourquoi : une opération déséquilibrée
@@ -58,11 +58,11 @@ class DeversementHistoriqueService
             ->where('est_equilibree', false)
             ->count();
 
-        $message = $aEnvoyer->isEmpty()
-            ? "Toutes les opérations étaient déjà déversées."
+        $message = $nombreAEnvoyer === 0
+            ? "Aucune nouvelle opération à mettre en file."
             : sprintf(
-                "%d opération(s) sont en cours de déversement ; le planificateur les envoie dans la minute.",
-                $aEnvoyer->count()
+                "%d opération(s) sont à transférer. Leur mise en file et leur transfert se font en arrière-plan ; vous pouvez poursuivre votre travail.",
+                $nombreAEnvoyer
             );
 
         $retenues = self::anneesAnterieuresNonDeversees($entreprise);
@@ -82,7 +82,43 @@ class DeversementHistoriqueService
         return [
             'success'    => true,
             'message'    => $message,
-            'operations' => $aEnvoyer->count(),
+            'operations' => $nombreAEnvoyer,
+            'etat' => self::etat($entreprise),
+        ];
+    }
+
+    /**
+     * Relance les opérations en échec. Les clés SELFLOW-* restent inchangées :
+     * une écriture déjà reçue est reconnue par Comptaflow et n'est pas dupliquée.
+     */
+    public static function relancerEchecs(Entreprise $entreprise): array
+    {
+        if ($entreprise->comptaflow_sync_status !== 'active' || !$entreprise->comptaflow_sync_key) {
+            return [
+                'success' => false,
+                'message' => "La liaison Comptaflow n'est pas active. Réactivez-la avant de relancer les opérations.",
+                'operations' => 0,
+            ];
+        }
+
+        $echecs = Operation::where('entreprise_id', $entreprise->id)
+            ->where('est_equilibree', true)
+            ->where(fn ($q) => self::exercicesPermis($q, $entreprise))
+            ->whereHas('ecritures', fn ($q) => $q->withoutGlobalScopes()
+                ->where('comptaflow_sync_status', 'failed'));
+        $nombreEchecs = (clone $echecs)->count();
+
+        if ($nombreEchecs > 0) {
+            MettreEnFileDeversementComptaflow::dispatch($entreprise->id, 0, true);
+        }
+
+        return [
+            'success' => true,
+            'message' => $nombreEchecs === 0
+                ? 'Aucune opération en échec à relancer.'
+                : $nombreEchecs . ' opération(s) en échec identifiées. Leur relance est mise en file en arrière-plan.',
+            'operations' => $nombreEchecs,
+            'etat' => self::etat($entreprise),
         ];
     }
 
@@ -131,6 +167,62 @@ class DeversementHistoriqueService
     }
 
     /**
+     * État réel du transfert, calculé depuis les statuts des écritures.
+     * Une opération est reçue uniquement lorsque toutes ses lignes sont synced.
+     *
+     * @return array{total:int, recues:int, restantes:int, en_cours:int, en_echec:int, progression:int, erreurs:array}
+     */
+    public static function etat(Entreprise $entreprise): array
+    {
+        $operations = Operation::where('entreprise_id', $entreprise->id)
+            ->where('est_equilibree', true)
+            ->where(fn ($q) => self::exercicesPermis($q, $entreprise))
+            ->whereHas('ecritures', fn ($q) => $q->withoutGlobalScopes());
+
+        $total = (clone $operations)->count();
+
+        $recues = (clone $operations)->whereDoesntHave('ecritures', function ($q) {
+            $q->withoutGlobalScopes()->where(function ($qs) {
+                $qs->whereNull('comptaflow_sync_status')
+                   ->orWhere('comptaflow_sync_status', '!=', 'synced');
+            });
+        })->count();
+
+        $enEchec = (clone $operations)->whereHas('ecritures', fn ($q) =>
+            $q->withoutGlobalScopes()->where('comptaflow_sync_status', 'failed')
+        )->count();
+
+        $enCours = (clone $operations)->whereHas('ecritures', fn ($q) =>
+            $q->withoutGlobalScopes()->whereIn('comptaflow_sync_status', ['pending', 'sending'])
+        )->count();
+
+        $restantes = max(0, $total - $recues);
+        $erreurs = EcritureComptable::withoutGlobalScopes()
+            ->where('entreprise_id', $entreprise->id)
+            ->where('comptaflow_sync_status', 'failed')
+            ->whereIn('operation_id', (clone $operations)->select('id'))
+            ->orderByDesc('updated_at')
+            ->get(['operation_id', 'comptaflow_sync_error'])
+            ->groupBy('operation_id')
+            ->take(10)
+            ->map(fn ($lignes, $operationId) => [
+                'operation_id' => (int) $operationId,
+                'motif' => $lignes->pluck('comptaflow_sync_error')->filter()->unique()->implode(' ; ')
+                    ?: 'Échec signalé sans détail par Comptaflow.',
+            ])->values()->all();
+
+        return [
+            'total' => $total,
+            'recues' => $recues,
+            'restantes' => $restantes,
+            'en_cours' => $enCours,
+            'en_echec' => $enEchec,
+            'progression' => $total > 0 ? (int) floor(($recues / $total) * 100) : 100,
+            'erreurs' => $erreurs,
+        ];
+    }
+
+    /**
      * Ce qui reste à déverser, pour l'écran.
      *
      * @return array{operations: int, lignes: int, en_echec: int}
@@ -143,11 +235,12 @@ class DeversementHistoriqueService
                   ->orWhere('comptaflow_sync_status', '!=', 'synced');
             });
 
+        $etat = self::etat($entreprise);
+
         return [
-            'operations' => (clone $lignes)->distinct('operation_id')->count('operation_id'),
+            'operations' => $etat['restantes'],
             'lignes'     => (clone $lignes)->count(),
-            'en_echec'   => EcritureComptable::withoutGlobalScopes()->where('entreprise_id', $entreprise->id)
-                ->where('comptaflow_sync_status', 'failed')->count(),
+            'en_echec'   => $etat['en_echec'],
         ];
     }
 }

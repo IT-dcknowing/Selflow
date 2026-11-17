@@ -549,6 +549,8 @@ Route::prefix('admin')
         // un ecran -- une entreprise reliee apres six mois d'activite gardait
         // ses six mois.
         Route::post('/entreprise/comptaflow/deverser', [EntrepriseControleur::class, 'lancerLeDeversement'])->middleware('throttle:plateforme')->name('entreprise.comptaflow.deverser');
+        Route::get('/entreprise/comptaflow/deversement/etat', [EntrepriseControleur::class, 'etatDuDeversementComptaflow'])->name('entreprise.comptaflow.deversement.etat');
+        Route::post('/entreprise/comptaflow/deversement/reessayer', [EntrepriseControleur::class, 'relancerEchecsComptaflow'])->middleware('throttle:plateforme')->name('entreprise.comptaflow.deversement.reessayer');
         // Les exercices antérieurs se demandent ; le superadministrateur les accorde (08/10/2026).
         Route::post('/entreprise/comptaflow/exercices-anterieurs', [EntrepriseControleur::class, 'demanderExercicesAnterieurs'])->name('entreprise.comptaflow.exercices_anterieurs');
         Route::post('/entreprise/onboarding/entreprise-nom', [EntrepriseControleur::class, 'enregistrerNomOnboarding'])->name('onboarding.entreprise_nom');
@@ -637,6 +639,7 @@ Route::prefix('superadmin')
             ->whereNumber('etape')->name('entreprises.parcours.enregistrer');
         Route::post('/entreprises/{entreprise}/valider-inscription', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'validerInscription'])->name('entreprises.valider_inscription');
         Route::post('/entreprises/{entreprise}/refuser-inscription', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'refuserInscription'])->name('entreprises.refuser_inscription');
+        Route::post('/entreprises/{entreprise}/reactiver-abonnement', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'reactiver'])->name('entreprises.reactiver_abonnement');
         Route::post('/entreprises/{entreprise}/toggle-status', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'toggleStatus'])->name('entreprises.toggle_status');
         Route::delete('/entreprises/{entreprise}', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'supprimer'])->name('entreprises.supprimer');
         // ── Maintenance & traçabilité (16/10/2026) ──
