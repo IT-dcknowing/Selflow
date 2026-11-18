@@ -12,6 +12,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Prépare le transfert par lots hors de la requête web.
@@ -25,7 +26,7 @@ class MettreEnFileDeversementComptaflow implements ShouldQueue, ShouldBeUnique
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
-    public int $timeout = 60;
+    public int $timeout = 80;
     public int $uniqueFor = 3600;
 
     public function __construct(
@@ -46,6 +47,31 @@ class MettreEnFileDeversementComptaflow implements ShouldQueue, ShouldBeUnique
 
         if (!$entreprise || $entreprise->comptaflow_sync_status !== 'active' || !$entreprise->comptaflow_sync_key) {
             return;
+        }
+
+        // Le référentiel est transmis une seule fois, au début du traitement,
+        // dans le worker. L'utilisateur n'attend pas l'import des comptes,
+        // journaux et tiers dans sa requête HTTP.
+        if ($this->apresId === 0) {
+            $referentiel = \App\Modules\Admin\Services\DeverserReferentielComptaflowService::synchroniser($entreprise);
+            if (!$referentiel['success']) {
+                EcritureComptable::withoutGlobalScopes()
+                    ->where('entreprise_id', $entreprise->id)
+                    ->where(function ($q) {
+                        $q->whereNull('comptaflow_sync_status')
+                            ->orWhere('comptaflow_sync_status', '!=', 'synced');
+                    })
+                    ->update([
+                        'comptaflow_sync_status' => 'failed',
+                        'comptaflow_sync_error' => 'Référentiel non synchronisé : ' . $referentiel['message'],
+                    ]);
+
+                Log::warning('Déversement des écritures suspendu : référentiel Comptaflow incomplet', [
+                    'entreprise_id' => $entreprise->id,
+                    'motif' => $referentiel['message'],
+                ]);
+                return;
+            }
         }
 
         $annees = DemandeExercicesAnterieurs::anneesAccordees($entreprise->id);
