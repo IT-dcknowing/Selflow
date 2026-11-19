@@ -471,7 +471,7 @@ class AchatControleur
          * deux tiers d'entre elles.
          */
         $section = request('section', 'enregistrees');
-        if (!in_array($section, ['enregistrees', 'bapa', 'dgi'], true)) {
+        if (!in_array($section, ['enregistrees', 'bapa', 'dgi', 'avoirs_fournisseur'], true)) {
             $section = 'enregistrees';
         }
 
@@ -495,7 +495,7 @@ class AchatControleur
                 // Deux chemins mènent au bordereau, et un seul se lit dans
                 // `type_facture` — voir `Achat::scopeBordereaux()`.
                 $baseQuery->bordereaux();
-            } elseif ($section === 'dgi') {
+            } elseif (in_array($section, ['dgi', 'avoirs_fournisseur'], true)) {
                 // Aucune pièce de Selflow ici : cette section ne montre que ce
                 // que le portail a rapporté.
                 $baseQuery->whereRaw('1 = 0');
@@ -554,9 +554,23 @@ class AchatControleur
         // Le compteur de l'onglet dit ce qu'il y a à regarder, donc sans les
         // écartées : les compter ferait un nombre qui ne baisse jamais.
         $nbDgi = PortailFneFactureRecue::recues()->where('entreprise_id', $entreprise->id)
+            ->where('subtype', '!=', 'refund')
             ->where('statut_rapprochement', '!=', PortailFneFactureRecue::ECARTEE)
             ->count();
+        $nbAvoirsFournisseurs = PortailFneFactureRecue::query()
+            ->where('entreprise_id', $entreprise->id)
+            ->where('liste_portail', 'received')
+            ->where('subtype', 'refund')
+            ->where('statut_rapprochement', '!=', PortailFneFactureRecue::ECARTEE)
+            ->count();
+        $nbAvoirsFournisseursEcartees = PortailFneFactureRecue::query()
+            ->where('entreprise_id', $entreprise->id)
+            ->where('liste_portail', 'received')
+            ->where('subtype', 'refund')
+            ->where('statut_rapprochement', PortailFneFactureRecue::ECARTEE)
+            ->count();
         $nbEcartees = PortailFneFactureRecue::recues()->where('entreprise_id', $entreprise->id)
+            ->where('subtype', '!=', 'refund')
             ->where('statut_rapprochement', PortailFneFactureRecue::ECARTEE)
             ->count();
 
@@ -586,7 +600,7 @@ class AchatControleur
         // donc aucun cumul, contrairement à l'écran FNE qui, lui, les écarte
         // dès qu'un site précis est demandé.
         $facturesPortail = collect();
-        if ($etapeActive === 'Facture' && $section === 'dgi') {
+        if ($etapeActive === 'Facture' && in_array($section, ['dgi', 'avoirs_fournisseur'], true)) {
             // **Toutes**, et non les seules non rattachées. L'écran séparé
             // `/admin/achats/factures-recues` était jusqu'ici le seul endroit
             // où revoir une facture déjà rapprochée ou écartée, et donc le seul
@@ -604,6 +618,11 @@ class AchatControleur
             $ecarteesSeules = request('statut') === 'ecartees';
 
             $facturesPortail = PortailFneFactureRecue::recues()->where('entreprise_id', $entreprise->id)
+                ->when(
+                    $section === 'avoirs_fournisseur',
+                    fn ($q) => $q->where('liste_portail', 'received')->where('subtype', 'refund'),
+                    fn ($q) => $q->where('subtype', '!=', 'refund')
+                )
                 ->when(
                     $ecarteesSeules,
                     fn ($q) => $q->where('statut_rapprochement', PortailFneFactureRecue::ECARTEE),
@@ -643,6 +662,32 @@ class AchatControleur
             : \App\Modules\Admin\Modeles\PointDeVente::where('entreprise_id', $entreprise->id)
                 ->orderBy('nom')->get();
 
+        // Pour les avoirs fournisseurs, la référence de la facture d'origine
+        // n'est pas toujours fournie par l'API FNE. On présente alors les achats
+        // du même fournisseur afin que l'utilisateur choisisse explicitement
+        // la pièce à laquelle rattacher l'avoir — sans rapprochement hasardeux.
+        $achatsCandidatsParFournisseur = collect();
+        if ($section === 'avoirs_fournisseur' && $facturesPortail->isNotEmpty()) {
+            $fournisseursIds = $facturesPortail
+                ->map(fn (PortailFneFactureRecue $piece) => $piece->fournisseurProbable()?->id)
+                ->filter()
+                ->unique()
+                ->values();
+
+            if ($fournisseursIds->isNotEmpty()) {
+                $achatsCandidatsParFournisseur = Achat::query()
+                    ->with('fournisseur')
+                    ->whereIn('fournisseur_id', $fournisseursIds)
+                    ->where('etape', 'Facture')
+                    ->where(fn ($q) => $q->whereNull('type_facture')->orWhereNotIn('type_facture', ['avoir', 'bapa']))
+                    ->where(fn ($q) => $q->whereNull('statut')->orWhereNotIn('statut', ['Annulée', 'Annulé']))
+                    ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
+                    ->orderByDesc('date_achat')
+                    ->get()
+                    ->groupBy('fournisseur_id');
+            }
+        }
+
         // Les KPI des factures d'achat (19/10/2026), sur le site et les dates
         // affichés. Seul le bordereau se normalise : « non normalisées » ne
         // compte donc que les bordereaux en attente.
@@ -671,8 +716,8 @@ class AchatControleur
         return view('admin::achats.factures', compact(
             'kpiFactures',
             'achats', 'etapeActive', 'section', 'nbDP', 'nbBC', 'nbFacture',
-            'nbBapa', 'nbEnregistrees', 'nbDgi', 'nbEcartees',
-            'facturesPortail', 'sitesDisponibles', 'entreprise'
+            'nbBapa', 'nbEnregistrees', 'nbDgi', 'nbAvoirsFournisseurs', 'nbAvoirsFournisseursEcartees', 'nbEcartees',
+            'facturesPortail', 'sitesDisponibles', 'achatsCandidatsParFournisseur', 'entreprise'
         ));
     }
 

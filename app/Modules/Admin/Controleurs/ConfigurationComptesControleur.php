@@ -6,10 +6,13 @@ use App\Modules\Admin\Modeles\Categorie;
 use App\Modules\Admin\Modeles\ConfigurationCompte;
 use App\Modules\Admin\Modeles\PlanComptable;
 use App\Modules\Admin\Modeles\Produit;
+use App\Modules\Admin\Services\PropagationComptesService;
+use App\Jobs\PropagerComptesComptaflow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -59,7 +62,7 @@ class ConfigurationComptesControleur
                 ->where('entreprise_id', $entreprise->id)
                 ->orderBy('nom')
                 ->get(['id', 'nom', 'reference', 'type', 'categorie_id', 'entreprise_id', 'compte_vente', 'compte_achat', 'compte_variation']),
-            'comptes'    => PlanComptable::obtenirComptesPrioritaires($entreprise->id),
+            'comptes'    => PlanComptable::obtenirComptesPrioritaires($entreprise->id)->whereNull('archive_le')->values(),
             'defauts'    => [
                 'compte_vente' => config('selflow.plan_comptable_defaut.vente_defaut'),
                 'compte_achat' => config('selflow.plan_comptable_defaut.achat_defaut'),
@@ -94,14 +97,52 @@ class ConfigurationComptesControleur
             'stock.*.compte_variation.regex' => 'Un compte de variation est un 603x (achats) ou un 73x (production).',
         ]);
 
+        // Un compte affecté à une opération doit exister dans le plan de
+        // cette entreprise (référentiel COMPTAFLOW), jamais dans un autre dossier.
+        $comptesSaisis = collect([
+            ...collect($request->input('config', []))->flatMap(fn ($v) => [
+                $v['compte_vente'] ?? null,
+                $v['compte_achat'] ?? null,
+                $v['compte_variation'] ?? null,
+            ])->all(),
+            ...collect($request->input('stock', []))->flatMap(fn ($v) => [
+                $v['compte_stock'] ?? null,
+                $v['compte_variation'] ?? null,
+            ])->all(),
+            ...collect($request->input('article', []))->flatMap(fn ($v) => [
+                $v['compte_vente'] ?? null,
+                $v['compte_achat'] ?? null,
+                $v['compte_variation'] ?? null,
+            ])->all(),
+        ])->filter(fn ($v) => filled($v))->map(fn ($v) => trim((string) $v))->unique()->values();
+
+        if ($comptesSaisis->isNotEmpty()) {
+            $comptesDisponibles = PlanComptable::obtenirComptesPrioritaires($entreprise->id)
+                ->whereNull('archive_le')
+                ->whereIn('numero', $comptesSaisis)
+                ->pluck('numero')
+                ->map(fn ($numero) => (string) $numero);
+
+            $comptesManquants = $comptesSaisis->diff($comptesDisponibles)->values();
+            if ($comptesManquants->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'config' => 'Ces comptes ne figurent pas dans le plan de cette entreprise : '
+                        . $comptesManquants->implode(', ')
+                        . '. Importez-les depuis COMPTAFLOW avant de les affecter.',
+                ]);
+            }
+        }
+
         // Les catégories de l'entreprise, et elles seules : un identifiant
         // forgé rangerait la configuration d'une autre entreprise.
         $categories = Categorie::where('entreprise_id', $entreprise->id)->pluck('id')->map(fn ($id) => (string) $id)->all();
         $types = array_keys(Produit::TYPES);
 
         $variationEnPlace = ConfigurationCompte::porteLaVariation();
+        $avant = PropagationComptesService::capturer($entreprise->id);
+        $propagationComptes = ['lignes' => 0, 'remplacements' => []];
 
-        DB::transaction(function () use ($request, $entreprise, $categories, $types, $variationEnPlace) {
+        DB::transaction(function () use ($request, $entreprise, $categories, $types, $variationEnPlace, $avant, &$propagationComptes) {
             foreach ((array) $request->input('config', []) as $cleComplete => $valeurs) {
                 [$portee, $cle] = array_pad(explode(':', (string) $cleComplete, 2), 2, '');
 
@@ -167,6 +208,12 @@ class ConfigurationComptesControleur
                 }
             }
 
+            // Les fiches produits héritent maintenant de la configuration mise à jour.
+            // Les champs article envoyés ci-dessous restent les seules exceptions
+            // explicitement resaisies pendant cette sauvegarde.
+            ConfigurationCompte::oublier();
+            PropagationComptesService::synchroniserProduits($entreprise->id);
+
             // L'exception d'un article : le compte saisi devient le sien, et
             // passe devant tout. Vide, l'article retourne à ce qui s'hérite.
             // Seuls les champs modifiés arrivent (la page désactive les autres
@@ -194,10 +241,44 @@ class ConfigurationComptesControleur
                     $produit->save();
                 }
             }
+
+            // Répercuter les numéros sur toutes les écritures historiques.
+            // La mise à jour SQL ne touche qu'aux comptes, jamais aux montants.
+            $propagationComptes = PropagationComptesService::propagerEcritures($entreprise->id, $avant);
         });
 
         ConfigurationCompte::oublier();
 
-        return back()->with('succes', 'Configuration des comptes enregistrée.');
+        $messageComptaflow = '';
+        $remplacements = $propagationComptes['remplacements'] ?? [];
+        if ($entreprise->liaisonComptaflowActive() && $remplacements !== []) {
+            foreach ($remplacements as $remplacement) {
+                DB::table('comptaflow_comptes_propagations')->updateOrInsert(
+                    [
+                        'entreprise_id' => $entreprise->id,
+                        'ancien_numero' => $remplacement['ancien_numero'],
+                        'nouveau_numero' => $remplacement['nouveau_numero'],
+                    ],
+                    [
+                        'statut' => 'en_attente',
+                        'tentatives' => 0,
+                        'dernier_message' => null,
+                        'resultat' => null,
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
+            }
+
+            PropagerComptesComptaflow::dispatch($entreprise->id);
+            $messageComptaflow = ' La propagation des anciens déversements vers COMPTAFLOW a été mise en file.';
+        }
+
+        return back()->with(
+            'succes',
+            'Configuration enregistrée. ' . ($propagationComptes['lignes'] ?? 0)
+                . ' ligne(s) historique(s) Selflow mise(s) à jour ; les montants sont inchangés.'
+                . $messageComptaflow
+        );
     }
 }

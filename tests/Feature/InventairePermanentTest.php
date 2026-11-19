@@ -11,6 +11,7 @@ use App\Modules\Admin\Modeles\PointDeVente;
 use App\Modules\Admin\Modeles\Produit;
 use App\Modules\Admin\Modeles\Stock;
 use App\Modules\Admin\Services\StockService;
+use App\Modules\Admin\Services\InventairePeriodiqueService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -22,11 +23,11 @@ use Tests\TestCase;
  * - **`produits.prix_achat` tenait lieu de coût** — un prix de catalogue, figé,
  *   saisi une fois. La marge affichée était donc fausse dès que le fournisseur
  *   changeait ses prix.
- * - **Aucun compte de classe 3 n'était mouvementé.** Le stock existait en
- *   quantité, pas en valeur : la balance n'en portait pas trace, et aucun bilan
- *   ne pouvait être établi.
+ * - **La valorisation du stock est désormais comptabilisée périodiquement.**
+ *   Les mouvements sont agrégés par site et par période, avec une activation
+ *   par défaut tous les trois mois ; aucune écriture immédiate n'est créée.
  */
-class InventairePermanentTest extends TestCase
+class ComptabilisationStockPeriodiqueTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -182,56 +183,63 @@ class InventairePermanentTest extends TestCase
         $this->assertSame(270000.0, StockService::valeurDuStock($this->riz, $this->magasin->id));
     }
 
-    // ══════════════ Les écritures d'inventaire permanent ══════════════
+    // ══════════════ La comptabilisation différée du stock ══════════════
 
-    public function test_une_entree_debite_le_stock_et_credite_la_variation(): void
+    public function test_une_entree_de_stock_ne_genere_pas_d_ecriture_immediate(): void
     {
-        // **Deux lignes, et non une seule portant les deux comptes.** C'est la
-        // convention de tout le projet, et celle de Comptaflow. Une ligne
-        // portant les deux se deverserait de travers : Comptaflow retient
-        // `compte_debit` s'il est present et ignore `compte_credit`.
+        // Le stock est actif par défaut, mais l'écriture attend l'échéance périodique.
         $this->entree(10, 12000);
 
-        $this->assertSame(2, EcritureComptable::count());
-
-        $debit = EcritureComptable::whereNotNull('compte_debit')->firstOrFail();
-        $credit = EcritureComptable::whereNotNull('compte_credit')->firstOrFail();
-
-        $this->assertSame('311000', $debit->compte_debit);
-        $this->assertNull($debit->compte_credit);
-        $this->assertEquals(120000, $debit->debit);
-        $this->assertEquals(0, $debit->credit);
-
-        $this->assertSame('603100', $credit->compte_credit);
-        $this->assertNull($credit->compte_debit);
-        $this->assertEquals(120000, $credit->credit);
-        $this->assertEquals(0, $credit->debit);
+        $this->assertSame(0, EcritureComptable::withoutGlobalScopes()->count());
     }
 
-    public function test_une_sortie_inverse_les_deux_comptes(): void
+    public function test_la_configuration_par_defaut_active_le_stock_tous_les_trois_mois(): void
+    {
+        $this->assertTrue((bool) $this->entreprise->comptabilite_stock_active);
+        $this->assertFalse((bool) $this->entreprise->comptabilite_stock_quotidienne);
+        $this->assertSame(3, (int) $this->entreprise->comptabilite_stock_periode_mois);
+        $this->assertNotNull($this->entreprise->comptabilite_stock_date_debut);
+        $this->assertNull($this->entreprise->comptabilite_stock_date_fin);
+    }
+
+    public function test_une_periode_trimestrielle_sans_date_de_fin_est_comptabilisee(): void
+    {
+        $this->entreprise->update([
+            'comptabilite_stock_active' => true,
+            'comptabilite_stock_quotidienne' => false,
+            'comptabilite_stock_periode_mois' => 3,
+            'comptabilite_stock_date_debut' => '2026-01-01',
+            'comptabilite_stock_date_fin' => null,
+        ]);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-01 10:00'));
+        $this->entree(10, 12000);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-04-01 00:10'));
+
+        $bilan = InventairePeriodiqueService::traiterEntreprise($this->entreprise->fresh());
+
+        $this->assertSame(1, $bilan['periodes']);
+        $this->assertSame(1, $bilan['operations']);
+        $this->assertSame('2026-03-31', \Illuminate\Support\Facades\DB::table('stock_comptabilites_periodiques')
+            ->where('entreprise_id', $this->entreprise->id)->value('date_fin'));
+
+        $this->travelBack();
+    }
+
+    public function test_une_sortie_de_stock_ne_genere_pas_d_ecriture_immediate(): void
     {
         $this->entree(10, 12000);
         StockService::sortie($this->riz, $this->magasin->id, 4, MouvementStock::LIVRAISON);
 
-        $sortie = EcritureComptable::where('reference_document', 'like', 'MVT-%')
-            ->orderByDesc('id')->take(2)->get();
-
-        $this->assertSame('603100', $sortie->firstWhere('compte_debit', '!=', null)?->compte_debit);
-        $this->assertSame('311000', $sortie->firstWhere('compte_credit', '!=', null)?->compte_credit);
-        $this->assertEquals(48000, $sortie->sum('debit'));
+        $this->assertSame(0, EcritureComptable::withoutGlobalScopes()->count());
     }
 
-    public function test_l_ecriture_dit_pourquoi_le_stock_a_bouge(): void
+    public function test_le_journal_de_stock_reste_independant_de_la_comptabilisation(): void
     {
-        // C'est ce qui permet de retrouver, au grand livre, la raison du
-        // mouvement sans revenir au journal de stock.
         $this->entree(10, 12000);
         StockService::sortie($this->riz, $this->magasin->id, 2, MouvementStock::REBUT);
 
-        $this->assertStringContainsString(
-            'Mise au rebut',
-            EcritureComptable::latest('id')->value('libelle')
-        );
+        $this->assertSame(0, EcritureComptable::withoutGlobalScopes()->count());
     }
 
     public function test_un_article_sans_compte_de_stock_n_ecrit_rien(): void
@@ -274,26 +282,16 @@ class InventairePermanentTest extends TestCase
         $this->assertSame(0, EcritureComptable::count());
     }
 
-    public function test_l_ecriture_est_equilibree(): void
+    public function test_aucune_operation_comptable_n_est_creee_par_defaut(): void
     {
-        // Le debit et le credit portent la meme valeur : c'est ce que la
-        // balance verifiera, et une ecriture qui ne l'est pas ne se rattrape
-        // pas apres coup.
         $this->entree(10, 12000);
         StockService::sortie($this->riz, $this->magasin->id, 3, MouvementStock::LIVRAISON);
 
-        $this->assertEqualsWithDelta(
-            EcritureComptable::sum('debit'),
-            EcritureComptable::sum('credit'),
-            0.01
-        );
+        $this->assertSame(0, EcritureComptable::withoutGlobalScopes()->count());
     }
 
-    public function test_l_entree_d_un_achat_antidate_prend_la_date_de_l_achat(): void
+    public function test_un_mouvement_lie_a_un_achat_ne_genere_pas_d_ecriture_par_defaut(): void
     {
-        // La facture du 2 saisie le 8 : l'écriture d'achat partait au 2,
-        // l'entrée en stock au 8. Les deux moitiés d'une même opération
-        // doivent tomber le même jour.
         $fournisseur = \App\Modules\Admin\Modeles\Fournisseur::create([
             'entreprise_id' => $this->entreprise->id, 'nom' => 'Grossiste du port',
         ]);
@@ -314,16 +312,11 @@ class InventairePermanentTest extends TestCase
             'cout_unitaire' => 12000, 'piece' => $achat,
         ]);
 
-        $ecriture = EcritureComptable::withoutGlobalScopes()->where('compte_debit', '311000')->firstOrFail();
-
-        $this->assertSame(now()->subDays(6)->toDateString(), \Illuminate\Support\Carbon::parse($ecriture->date_ecriture)->toDateString());
+        $this->assertSame(0, EcritureComptable::withoutGlobalScopes()->count());
     }
 
-    public function test_la_reception_tardive_d_une_commande_garde_le_jour_de_la_reception(): void
+    public function test_une_reception_de_commande_ne_genere_pas_d_ecriture_par_defaut(): void
     {
-        // La commande du 3, réceptionnée aujourd'hui : la marchandise entre
-        // aujourd'hui. Seule la pièce saisie en même temps que le mouvement
-        // lui donne sa date.
         $fournisseur = \App\Modules\Admin\Modeles\Fournisseur::create([
             'entreprise_id' => $this->entreprise->id, 'nom' => 'Grossiste du port',
         ]);
@@ -346,8 +339,62 @@ class InventairePermanentTest extends TestCase
             'cout_unitaire' => 12000, 'piece' => $commande,
         ]);
 
-        $ecriture = EcritureComptable::withoutGlobalScopes()->where('compte_debit', '311000')->firstOrFail();
+        $this->assertSame(0, EcritureComptable::withoutGlobalScopes()->count());
+    }
 
-        $this->assertSame(now()->toDateString(), \Illuminate\Support\Carbon::parse($ecriture->date_ecriture)->toDateString());
+
+    public function test_la_comptabilisation_quotidienne_est_agregee_et_idempotente(): void
+    {
+        $journee = now()->subDay()->toDateString();
+
+        $this->entreprise->update([
+            'comptabilite_stock_active' => true,
+            'comptabilite_stock_quotidienne' => true,
+            'comptabilite_stock_periode_mois' => 1,
+            'comptabilite_stock_date_debut' => $journee,
+            'comptabilite_stock_date_fin' => $journee,
+        ]);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse($journee . ' 23:50'));
+        $this->entree(10, 12000);
+        $this->travelTo(\Illuminate\Support\Carbon::parse($journee)->addDay()->setTime(0, 10));
+
+        $premier = InventairePeriodiqueService::traiterEntreprise($this->entreprise->fresh());
+        $second = InventairePeriodiqueService::traiterEntreprise($this->entreprise->fresh());
+
+        $this->assertSame(1, $premier['periodes']);
+        $this->assertSame(1, $premier['operations']);
+        $this->assertSame(0, $second['periodes']);
+        $this->assertSame(2, EcritureComptable::withoutGlobalScopes()->count());
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('stock_comptabilites_periodiques')
+            ->where('entreprise_id', $this->entreprise->id)->count());
+
+        $this->travelBack();
+    }
+
+    public function test_la_comptabilisation_mensuelle_attend_la_fin_des_trois_mois(): void
+    {
+        $this->entreprise->update([
+            'comptabilite_stock_active' => true,
+            'comptabilite_stock_quotidienne' => false,
+            'comptabilite_stock_periode_mois' => 3,
+            'comptabilite_stock_date_debut' => '2026-01-01',
+            'comptabilite_stock_date_fin' => '2026-03-31',
+        ]);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-03-31 23:50'));
+        $this->entree(10, 12000);
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-04-01 00:10'));
+
+        $bilan = InventairePeriodiqueService::traiterEntreprise($this->entreprise->fresh());
+
+        $this->assertSame(1, $bilan['periodes']);
+        $this->assertSame(1, $bilan['operations']);
+        $this->assertSame(2, EcritureComptable::withoutGlobalScopes()->count());
+        $this->assertSame('2026-03-31', \Illuminate\Support\Facades\DB::table('stock_comptabilites_periodiques')
+            ->where('entreprise_id', $this->entreprise->id)->value('date_fin'));
+
+        $this->travelBack();
     }
 }
+

@@ -46,6 +46,7 @@ class ScraperPortailFneService
      * Le préfixe du verrou du relevé des avoirs.
      */
     public const VERROU_AVOIRS = 'portail_fne_releve_avoirs_';
+    public const VERROU_VENTES = 'portail_fne_releve_ventes_';
 
     /** La clé du verrou pour ce login, ou pour le passage complet. */
     public static function verrouAchats(?string $login = null): string
@@ -57,6 +58,12 @@ class ScraperPortailFneService
     public static function verrouAvoirs(?string $login = null): string
     {
         return self::VERROU_AVOIRS . (trim((string) $login) ?: 'tous');
+    }
+
+    /** Le verrou du relevé des factures de vente. */
+    public static function verrouVentes(?string $login = null): string
+    {
+        return self::VERROU_VENTES . (trim((string) $login) ?: 'tous');
     }
 
     /**
@@ -356,10 +363,15 @@ class ScraperPortailFneService
      *
      * @return bool vrai si le lancement a été tenté, faux s'il a été écarté ou a échoué.
      */
-    public static function lancerAvoirs(?string $login = null): bool
+    public static function lancerAvoirs(?string $login = null, string $listing = 'tous'): bool
     {
         $login = trim((string) $login);
         $cible = $login ?: 'tous les logins';
+
+        if (!in_array($listing, ['issued', 'received', 'tous'], true)) {
+            self::tracer('warning', "avoirs[{$cible}] : listing invalide — {$listing}.");
+            return false;
+        }
 
         if (!config('selflow.portail_fne.scraper.actif')) {
             self::tracer('notice', "avoirs[{$cible}] : rien lancé — le scraper est éteint (PORTAIL_FNE_SCRAPER_ACTIF).");
@@ -385,7 +397,11 @@ class ScraperPortailFneService
         $script = (string) config('selflow.portail_fne.scraper.script_avoirs', base_path('SCRAPER-PORTAIL-FNE/avoirs.js'));
 
         try {
-            self::detacher([$node, $script, $login ?: '--tous'], self::sorties());
+            $arguments = [$node, $script, $login ?: '--tous'];
+            if ($listing !== 'tous') {
+                $arguments[] = '--listing=' . $listing;
+            }
+            self::detacher($arguments, self::sorties());
 
             self::tracer('info', "avoirs[{$cible}] : relevé lancé en arrière-plan.", [
                 'node'           => $node,
@@ -401,6 +417,56 @@ class ScraperPortailFneService
                 'script' => $script,
             ]);
 
+            return false;
+        }
+    }
+
+    /**
+     * Relever les factures de vente déjà émises et certifiées par la DGI.
+     * Le scraper est distinct de celui des avoirs et ne normalise aucun document.
+     */
+    public static function lancerVentes(?string $login = null): bool
+    {
+        $login = trim((string) $login);
+        $cible = $login ?: 'tous les logins';
+
+        if (!config('selflow.portail_fne.scraper.actif')) {
+            self::tracer('notice', "ventes[{$cible}] : rien lancé — le scraper FNE est éteint.");
+            return false;
+        }
+
+        if (!config('selflow.portail_fne.scraper.ventes_actif', true)) {
+            self::tracer('notice', "ventes[{$cible}] : rien lancé — le relevé des ventes est éteint.");
+            return false;
+        }
+
+        $minutes = max(1, (int) config('selflow.portail_fne.scraper.ventes_minutes', 5));
+        if (!Cache::add(self::verrouVentes($login), true, now()->addMinutes($minutes))) {
+            self::tracer('info', "ventes[{$cible}] : rien lancé — un relevé est déjà en route.");
+            return false;
+        }
+
+        $node = (string) config('selflow.portail_fne.scraper.node');
+        $script = (string) config('selflow.portail_fne.scraper.script_ventes', base_path('SCRAPER-PORTAIL-FNE/ventes.js'));
+
+        try {
+            // La fenêtre est imposée ici : une variable d'environnement
+            // VENTES_DEPUIS ne doit jamais réduire le relevé demandé à l'année
+            // civile en cours.
+            $depuis = now()->startOfYear()->toDateString();
+            self::detacher([$node, $script, $login ?: '--tous', '--depuis=' . $depuis], self::sorties());
+            self::tracer('info', "ventes[{$cible}] : relevé FNE lancé en arrière-plan.", [
+                'node' => $node,
+                'script' => $script,
+                'argument' => $login ?: '--tous',
+                'periode_depuis' => now()->startOfYear()->toDateString(),
+            ]);
+            return true;
+        } catch (\Throwable $e) {
+            self::tracer('error', "ventes[{$cible}] : lancement impossible — " . $e->getMessage(), [
+                'node' => $node,
+                'script' => $script,
+            ]);
             return false;
         }
     }

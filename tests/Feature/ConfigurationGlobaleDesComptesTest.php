@@ -5,11 +5,14 @@ namespace Tests\Feature;
 use App\Modules\Admin\Modeles\Categorie;
 use App\Modules\Admin\Modeles\ConfigurationCompte;
 use App\Modules\Admin\Modeles\Entreprise;
+use App\Modules\Admin\Modeles\EcritureComptable;
 use App\Modules\Admin\Modeles\PointDeVente;
+use App\Modules\Admin\Modeles\PlanComptable;
 use App\Modules\Admin\Modeles\Produit;
 use App\Modules\Admin\Services\ImputationService;
 use App\Modules\Authentification\Modeles\Utilisateur;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -44,6 +47,17 @@ class ConfigurationGlobaleDesComptesTest extends TestCase
             'entreprise_id' => $this->entreprise->id, 'nom' => 'Boissons', 'prefixe' => 'BOI',
             'compte_vente' => '701000', 'compte_achat' => '601000', 'compte_stock' => '311000', 'compte_variation' => '603100',
         ]);
+
+        // Référentiel de comptes de l'entreprise, tel qu'il est reçu de COMPTAFLOW.
+        foreach (["701000","601000","311000","603100","706000","702000","602000","701200","707100","321000","311200","707200","707900","736000","603110","603120","603190"] as $numero) {
+            PlanComptable::create([
+                'entreprise_id' => $this->entreprise->id,
+                'numero' => $numero,
+                'numero_original' => $numero,
+                'libelle' => 'Compte ' . $numero,
+                'source' => 'comptaflow',
+            ]);
+        }
         $this->actingAs($this->admin)->withSession(['point_de_vente_actif_id' => $site->id]);
     }
 
@@ -89,6 +103,59 @@ class ConfigurationGlobaleDesComptesTest extends TestCase
         $this->assertSame('706000', ImputationService::compteVente($this->article(['type' => 'service'])));
         // Une exception portée par l'article lui-même.
         $this->assertSame('707100', ImputationService::compteVente($this->article(['compte_vente' => '707100'])));
+    }
+
+    public function test_un_changement_de_compte_propage_les_fiches_et_les_ecritures_sans_changer_les_montants(): void
+    {
+        $article = $this->article(['compte_vente' => '701000']);
+        $ecriture = EcritureComptable::create([
+            'entreprise_id' => $this->entreprise->id,
+            'point_de_vente_id' => $this->admin->point_de_vente_id,
+            'date_ecriture' => now()->toDateString(),
+            'libelle' => 'Vente antérieure',
+            'reference_document' => 'VTE-ANT-001',
+            'code_journal' => 'VTE',
+            'compte_debit' => '411000',
+            'compte_credit' => '701000',
+            'debit' => 125000,
+            'credit' => 125000,
+        ]);
+
+        $this->configurer([
+            'general:' => ['compte_vente' => '702000'],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('702000', $article->fresh()->compte_vente);
+        $ligne = DB::table('ecritures_comptables')->where('id', $ecriture->id)->first();
+        $this->assertSame('702000', $ligne->compte_credit);
+        $this->assertSame('411000', $ligne->compte_debit);
+        $this->assertEquals(125000, (float) $ligne->debit);
+        $this->assertEquals(125000, (float) $ligne->credit);
+    }
+
+    public function test_un_compte_article_personnalise_est_aligne_sur_le_nouveau_compte_global(): void
+    {
+        $article = $this->article(['compte_vente' => '707100']);
+        $ecriture = EcritureComptable::create([
+            'entreprise_id' => $this->entreprise->id,
+            'point_de_vente_id' => $this->admin->point_de_vente_id,
+            'date_ecriture' => now()->toDateString(),
+            'libelle' => 'Vente avec ancien compte article',
+            'reference_document' => 'VTE-ANT-002',
+            'code_journal' => 'VTE',
+            'compte_debit' => '411000',
+            'compte_credit' => '707100',
+            'debit' => 85000,
+            'credit' => 85000,
+        ]);
+
+        $this->configurer([
+            'general:' => ['compte_vente' => '702000'],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('702000', $article->fresh()->compte_vente);
+        $this->assertSame('702000', DB::table('ecritures_comptables')
+            ->where('id', $ecriture->id)->value('compte_credit'));
     }
 
     public function test_une_categorie_d_une_autre_entreprise_est_ignoree(): void

@@ -14,6 +14,12 @@ class Entreprise extends Model
 
     protected $table = 'entreprises';
 
+    // Toute nouvelle entreprise démarre sur le régime TEE si aucun régime
+    // n'est fourni ; les entreprises existantes conservent leur valeur.
+    protected $attributes = [
+        'regime_imposition' => 'TEE',
+    ];
+
     protected $fillable = [
         'nom',
         'forme_juridique',
@@ -62,6 +68,13 @@ class Entreprise extends Model
         // `liaison_comptaflow_delivree_et_non_saisie`.
         'comptaflow_sync_status',
         'comptaflow_mode_deversement',
+        // Comptabilisation du stock : active par défaut, par périodes de trois mois.
+        // Le quotidien reste une option explicite.
+        'comptabilite_stock_active',
+        'comptabilite_stock_quotidienne',
+        'comptabilite_stock_periode_mois',
+        'comptabilite_stock_date_debut',
+        'comptabilite_stock_date_fin',
         'comptaflow_last_sync_at',
         'comptaflow_company_id',
         'comptaflow_demande_statut',
@@ -114,6 +127,11 @@ class Entreprise extends Model
         'modules_actifs'     => 'array',
         'modules_autorises'  => 'array',
         'comptabilite_activee' => 'boolean',
+        'comptabilite_stock_active' => 'boolean',
+        'comptabilite_stock_quotidienne' => 'boolean',
+        'comptabilite_stock_periode_mois' => 'integer',
+        'comptabilite_stock_date_debut' => 'date',
+        'comptabilite_stock_date_fin' => 'date',
         'masquer_ruptures_vente' => 'boolean',
         'afficher_solde_client_facture' => 'boolean',
         'attributions'       => 'array',
@@ -152,6 +170,13 @@ class Entreprise extends Model
      */
     protected static function booted(): void
     {
+        static::creating(function (self $entreprise): void {
+            $entreprise->comptabilite_stock_active ??= true;
+            $entreprise->comptabilite_stock_quotidienne ??= false;
+            $entreprise->comptabilite_stock_periode_mois ??= 3;
+            $entreprise->comptabilite_stock_date_debut ??= now()->toDateString();
+        });
+
         static::saving(function (self $entreprise): void {
             $nom = preg_replace('/\s+/u', ' ', trim((string) $entreprise->nom));
             $entreprise->nom_normalise = $nom !== ''

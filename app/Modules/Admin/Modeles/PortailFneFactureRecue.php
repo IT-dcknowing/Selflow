@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Une facture que le portail FNE dit avoir reçue pour le compte de l'entreprise.
+ * Une pièce FNE relevée au portail pour le compte de l'entreprise : facture reçue d'un fournisseur ou document émis par l'entreprise.
  *
  * Ce n'est pas un achat : rien ici ne mouvemente un stock. Mais c'est une
  * **pièce comptable** depuis le 06/10/2026 — décision du propriétaire : une
@@ -307,12 +307,37 @@ class PortailFneFactureRecue extends Model
     {
         $fournisseur = $this->fournisseurProbable();
 
-        $achat = $fournisseur
-            ? Achat::query()
+        $achat = null;
+
+        if ($fournisseur && $this->subtype === 'refund') {
+            // Un avoir fournisseur corrige une facture antérieure : sa date
+            // n'est pas celle de la facture d'origine. parentReference prime.
+            $contenu = is_array($this->contenu_brut) ? $this->contenu_brut : [];
+            $referenceOrigine = trim((string) (
+                $contenu['parentReference']
+                ?? $contenu['numero_facture_initiale']
+                ?? ($contenu['invoice']['parentReference'] ?? '')
+            ));
+
+            if ($referenceOrigine !== '') {
+                $achat = Achat::query()
+                    ->where('fournisseur_id', $fournisseur->id)
+                    ->where(function ($q) {
+                        $q->whereNull('type_facture')
+                          ->orWhereNotIn('type_facture', ['avoir', 'bapa']);
+                    })
+                    ->where(function ($q) use ($referenceOrigine) {
+                        $q->where('numero_fne', $referenceOrigine)
+                          ->orWhere('numero_facture', $referenceOrigine);
+                    })
+                    ->first();
+            }
+        } elseif ($fournisseur) {
+            $achat = Achat::query()
                 ->where('fournisseur_id', $fournisseur->id)
                 ->whereDate('date_achat', $this->date_facture?->toDateString() ?? '1970-01-01')
-                ->first()
-            : null;
+                ->first();
+        }
 
         return [
             'fournisseur' => $fournisseur,
@@ -327,12 +352,12 @@ class PortailFneFactureRecue extends Model
         return preg_replace('/[^0-9A-Z]/', '', strtoupper((string) $ncc));
     }
 
-    /** La liste « émises » du portail : un avoir que l'entreprise a établi à son client. */
+    /** La liste « émises » du portail : factures et avoirs établis par l'entreprise. */
     public const LISTE_EMISES = 'issued';
 
     /**
-     * Les pièces reçues de fournisseurs, sans les avoirs que l'entreprise a
-     * émis à ses clients (le relevé des avoirs les range dans la même table).
+     * Les pièces reçues de fournisseurs. Tous les documents du listing
+     * `issued` (factures et avoirs émis) restent hors de cette liste.
      */
     public function scopeRecues($requete)
     {
@@ -341,6 +366,7 @@ class PortailFneFactureRecue extends Model
 
     public function estUnAvoirEmis(): bool
     {
-        return $this->liste_portail === self::LISTE_EMISES;
+        return $this->liste_portail === self::LISTE_EMISES
+            && $this->subtype === 'refund';
     }
 }

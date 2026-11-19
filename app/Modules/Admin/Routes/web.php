@@ -39,6 +39,8 @@ Route::prefix('admin')
             Route::post('/enregistrer', [VenteControleur::class, 'enregistrer'])->name('enregistrer');
             Route::get('/factures', [VenteControleur::class, 'factures'])->name('factures');
             Route::get('/factures/rechercher', [VenteControleur::class, 'rechercherFacturesPourAvoir'])->name('factures.rechercher');
+            Route::post('/factures/fne/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserVentes'])->name('factures.fne.actualiser');
+            Route::get('/factures/fne/actualiser/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationVentes'])->name('factures.fne.actualiser.statut');
             Route::get('/facture-details/{vente}', [VenteControleur::class, 'detailsFacturePourAvoir'])->name('factures.details');
             Route::get('/factures/produits-categories', [VenteControleur::class, 'produitsParCategorie'])->name('factures.produits_categories');
             Route::post('/avoir/creer-nouveau', [VenteControleur::class, 'creerAvoirNouveau'])->name('avoir.creer_nouveau');
@@ -82,6 +84,10 @@ Route::prefix('admin')
             Route::get('/nouveau', [AchatControleur::class, 'nouveau'])->name('nouveau');
             Route::post('/enregistrer', [AchatControleur::class, 'enregistrer'])->name('enregistrer');
             Route::get('/factures', [AchatControleur::class, 'factures'])->name('factures');
+            Route::post('/factures/fne/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserAchats'])->name('factures.fne.actualiser');
+            Route::get('/factures/fne/actualiser/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationAchats'])->name('factures.fne.actualiser.statut');
+            Route::post('/avoirs-fournisseurs/fne/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserAvoirsFournisseurs'])->name('avoirs_fournisseurs.fne.actualiser');
+            Route::get('/avoirs-fournisseurs/fne/actualiser/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationAvoirs'])->name('avoirs_fournisseurs.fne.actualiser.statut');
             // Les trois adresses de l'avoir fournisseur ont été retirées le
             // 25/09/2026 : la DGI ne prévoit pas qu'un acheteur établisse
             // l'avoir de son fournisseur, et la plateforme ne certifie l'avoir
@@ -310,6 +316,8 @@ Route::prefix('admin')
             Route::get('/situation/donnees', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'situationJson'])->name('situation.donnees');
             Route::get('/factures', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'factures'])->name('factures');
             Route::get('/factures/donnees', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'facturesJson'])->name('factures.donnees');
+            Route::post('/avoirs/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserAvoirs'])->name('avoirs.actualiser');
+            Route::get('/avoirs/actualiser/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationAvoirs'])->name('avoirs.actualiser.statut');
             // L'ecran des stickers a ete retire le 25/09/2026, a la demande du
             // proprietaire : « Gestion FNE » porte deja le solde, la provision
             // et les alertes, et « Factures & Recus emis/recus » porte le reste.
@@ -800,6 +808,9 @@ Route::prefix('caissier')
             Route::get('/derniere-facture', [VenteControleur::class, 'derniereFacture'])->name('derniere');
             Route::post('/enregistrer', [VenteControleur::class, 'enregistrer'])->name('enregistrer');
             Route::get('/factures', [VenteControleur::class, 'factures'])->name('factures');
+            // Le relevé FNE est aussi accessible au caissier habilité.
+            Route::post('/factures/fne/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserVentes'])->name('factures.fne.actualiser');
+            Route::get('/factures/fne/actualiser/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationVentes'])->name('factures.fne.actualiser.statut');
 
             Route::get('/facture/{vente}', [VenteControleur::class, 'imprimer'])->name('imprimer');
             Route::get('/facture/{vente}/ticket', [VenteControleur::class, 'imprimerTicket'])->name('ticket');

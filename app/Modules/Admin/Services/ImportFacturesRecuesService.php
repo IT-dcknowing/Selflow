@@ -131,9 +131,10 @@ class ImportFacturesRecuesService
      *
      * @return array{dossier: string, importes: int, ignores: int, inchanges: int, erreurs: int, details: array<int, array<string, mixed>>}
      */
-    public function importerDossier(?string $dossier = null): array
+    public function importerDossier(?string $dossier = null, ?string $login = null): array
     {
         $dossier = $dossier ?: $this->dossierParDefaut();
+        $login = trim((string) $login);
 
         $rapport = [
             'dossier'   => $dossier,
@@ -156,7 +157,10 @@ class ImportFacturesRecuesService
             return $rapport;
         }
 
-        $fichiers = glob(rtrim($dossier, '/\\') . DIRECTORY_SEPARATOR . '*.json') ?: [];
+        $motif = $login !== ''
+            ? rtrim($dossier, '/\\') . DIRECTORY_SEPARATOR . $login . '_*.json'
+            : rtrim($dossier, '/\\') . DIRECTORY_SEPARATOR . '*.json';
+        $fichiers = glob($motif) ?: [];
 
         // Les plus anciens d'abord : le dernier relevé lu doit être le plus
         // récent, sinon l'ordre des lignes en base ment sur l'ordre des faits.
@@ -424,6 +428,15 @@ class ImportFacturesRecuesService
         }
 
         foreach ($factures as $brute) {
+            // Le dossier achats ne reçoit que les pièces du listing received
+            // qui ne sont pas des avoirs. Les anciens exports sans
+            // listing_source restent acceptés, mais jamais un refund.
+            if (!is_array($brute)
+                || ($brute['subtype'] ?? null) === 'refund'
+                || (isset($brute['listing_source']) && $brute['listing_source'] !== 'received')) {
+                continue;
+            }
+
             $reference = trim((string) ($brute['reference'] ?? ''));
 
             // Une pièce sans numéro FNE n'a pas d'identité : on ne peut ni la

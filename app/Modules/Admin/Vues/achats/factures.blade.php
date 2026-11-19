@@ -8,9 +8,17 @@
         <h1><i class="fas fa-file-invoice-dollar"></i> Cycles d'achat</h1>
         <p>Suivi complet des demandes de prix, bons de commande et factures</p>
     </div>
-    <a href="{{ route('admin.achats.nouveau') }}" class="btn btn-primary">
-        <i class="fas fa-plus"></i> Nouvel achat
-    </a>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        @if($etapeActive === 'Facture')
+            <button type="button" id="btn-actualiser-fne-achats" class="btn btn-outline" onclick="actualiserFacturesFneAchats()">
+                <i class="fas fa-rotate"></i> Actualiser les factures FNE
+            </button>
+            <span id="statut-actualiser-fne-achats" style="font-size:12px; color:var(--text-2);" aria-live="polite"></span>
+        @endif
+        <a href="{{ route('admin.achats.nouveau') }}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> Nouvel achat
+        </a>
+    </div>
 </div>
 
 @include('admin::partials.kpi-factures', ['kpiFactures' => $kpiFactures ?? []])
@@ -69,6 +77,7 @@
         $sections['bapa'] = ['BAPA (archives)', 'fa-box-archive', $nbBapa];
     }
     $sections['dgi'] = ['Factures achat DGI', 'fa-cloud-arrow-down', $nbDgi];
+    $sections['avoirs_fournisseur'] = ['Avoirs fournisseurs FNE', 'fa-file-circle-minus', $nbAvoirsFournisseurs];
 @endphp
 
 
@@ -86,8 +95,8 @@
 </div>
 
 <div style="margin-bottom:16px; padding:10px 14px; border-radius:8px; font-size:12px; line-height:1.5;
-            background:{{ $section === 'bapa' ? '#fff7ed' : ($section === 'dgi' ? '#eff6ff' : '#f8fafc') }};
-            border:1px solid {{ $section === 'bapa' ? '#fed7aa' : ($section === 'dgi' ? '#bfdbfe' : 'var(--border)') }};
+            background:{{ $section === 'bapa' ? '#fff7ed' : (in_array($section, ['dgi', 'avoirs_fournisseur'], true) ? '#eff6ff' : '#f8fafc') }};
+            border:1px solid {{ $section === 'bapa' ? '#fed7aa' : (in_array($section, ['dgi', 'avoirs_fournisseur'], true) ? '#bfdbfe' : 'var(--border)') }};
             color:var(--text-2);">
     @if($section === 'bapa')
         <i class="fas fa-circle-info" style="color:#c2410c;"></i>
@@ -103,16 +112,35 @@
         {{-- Écarter n'est pas supprimer : la pièce reste, et le portail la
              redéposera. Ce qu'on a mis de côté doit pouvoir revenir, sinon
              l'écartement serait une suppression déguisée. --}}
-        @if($nbEcartees > 0 || request('statut') === 'ecartees')
+        @if(($section === 'avoirs_fournisseur' ? $nbAvoirsFournisseursEcartees : $nbEcartees) > 0 || request('statut') === 'ecartees')
             <div style="margin-top:6px;">
                 @if(request('statut') === 'ecartees')
-                    <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => 'dgi']) }}" style="font-weight:700;">
+                    <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => $section]) }}" style="font-weight:700;">
                         &larr; Revenir aux factures à rapprocher
                     </a>
                 @else
-                    <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => 'dgi', 'statut' => 'ecartees']) }}" style="font-weight:700;">
-                        Voir les {{ $nbEcartees }} facture(s) écartée(s)
+                    <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => $section, 'statut' => 'ecartees']) }}" style="font-weight:700;">
+                        Voir les {{ $section === 'avoirs_fournisseur' ? $nbAvoirsFournisseursEcartees : $nbEcartees }} pièce(s) écartée(s)
                     </a>
+                @endif
+            </div>
+        @endif
+    @elseif($section === 'avoirs_fournisseur')
+        <i class="fas fa-circle-info" style="color:#1d4ed8;"></i>
+        <strong>Ces avoirs ont été émis et certifiés par vos fournisseurs sur la FNE.</strong>
+        Ils sont déjà normalisés par la DGI : Selflow les récupère, les affiche et permet de les rapprocher de la facture d'achat d'origine. Aucun avoir n'est normalisé ni aucune écriture créée par ce relevé.
+        <div style="margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" id="btn-actualiser-fne-avoirs-fournisseurs" class="btn btn-primary btn-sm" onclick="actualiserAvoirsFournisseursFne()">
+                <i class="fas fa-rotate"></i> Actualiser les avoirs fournisseurs
+            </button>
+            <span id="statut-actualiser-fne-avoirs-fournisseurs" style="font-size:12px; color:var(--text-2);" aria-live="polite"></span>
+        </div>
+        @if($nbAvoirsFournisseursEcartees > 0 || request('statut') === 'ecartees')
+            <div style="margin-top:6px;">
+                @if(request('statut') === 'ecartees')
+                    <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => $section]) }}" style="font-weight:700;">&larr; Revenir aux avoirs fournisseurs à rapprocher</a>
+                @else
+                    <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => $section, 'statut' => 'ecartees']) }}" style="font-weight:700;">Voir les {{ $nbAvoirsFournisseursEcartees }} avoir(s) fournisseur écarté(s)</a>
                 @endif
             </div>
         @endif
@@ -251,6 +279,8 @@
             @elseif($section === 'bapa')
                 Aucun bordereau d'achat. Vous en établirez un depuis
                 « Nouvel achat », en choisissant <strong>BAPA (DGI)</strong>.
+            @elseif($section === 'avoirs_fournisseur')
+                Aucun avoir fournisseur FNE récupéré pour le moment.
             @elseif($section === 'dgi')
                 {{-- Le message disait « lancer node achats.js <NCC> ». C'est la
                      commande du relevé, qui n'a rien à faire sous les yeux d'un
@@ -419,7 +449,42 @@
                                 </a>
                             @endif
 
-                            @if($propose['achat'])
+                            @if($recue->achat_id)
+                                <span style="display:inline-flex; align-items:center; gap:5px; color:#047857; font-size:11px; font-weight:800;">
+                                    <i class="fas fa-link"></i> Rapproché à l'achat {{ $recue->achat?->numero_facture ?? 'associé' }}
+                                </span>
+                                <form method="POST" action="{{ route('admin.achats.factures_recues.detacher', $recue) }}" style="display:inline; margin:0;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;"
+                                            onclick="return confirm('Détacher cette pièce de son achat ?');">
+                                        <i class="fas fa-link-slash"></i> Détacher
+                                    </button>
+                                </form>
+                            @elseif($recue->subtype === 'refund' && $propose['fournisseur'])
+                                @php
+                                    $candidatsAvoir = $achatsCandidatsParFournisseur->get($propose['fournisseur']->id, collect());
+                                @endphp
+                                @if($candidatsAvoir->isNotEmpty())
+                                    <form method="POST" action="{{ route('admin.achats.factures_recues.rattacher', $recue) }}" style="display:flex; gap:5px; align-items:center; margin:0;">
+                                        @csrf
+                                        <select name="achat_id" required style="max-width:260px; font-size:11px; padding:5px; border:1px solid #bfdbfe; border-radius:6px; background:#fff;">
+                                            <option value="">Choisir la facture d'achat d'origine…</option>
+                                            @foreach($candidatsAvoir as $candidatAvoir)
+                                                <option value="{{ $candidatAvoir->id }}" @selected($propose['achat']?->id === $candidatAvoir->id)>
+                                                    {{ $candidatAvoir->numero_facture }} · {{ $candidatAvoir->date_achat?->format('d/m/Y') ?? 'Date inconnue' }} · {{ number_format((float) $candidatAvoir->montant_ttc, 0, ',', ' ') }} F
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;">
+                                            <i class="fas fa-link"></i> Rapprocher
+                                        </button>
+                                    </form>
+                                @else
+                                    <a href="{{ route('admin.achats.nouveau') }}" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;">
+                                        <i class="fas fa-magnifying-glass"></i> Saisir l'achat d'origine
+                                    </a>
+                                @endif
+                            @elseif($propose['achat'])
                                 <form method="POST" action="{{ route('admin.achats.factures_recues.rattacher', $recue) }}" style="display:inline; margin:0;">
                                     @csrf
                                     <button type="submit" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;"
@@ -433,12 +498,7 @@
                                     </span>
                                 @endif
                             @elseif(!$propose['fournisseur'])
-                                {{-- Le NCC de l'emetteur ne designe aucun de vos
-                                     fournisseurs : il n'y a meme pas de qui
-                                     rapprocher. Le dire, plutot que de proposer
-                                     un geste qui ne menerait nulle part. --}}
-                                <span style="font-size:11px; color:var(--text-3);"
-                                      title="Creez d'abord la fiche de ce fournisseur, avec son NCC.">
+                                <span style="font-size:11px; color:var(--text-3);" title="Créez d'abord la fiche de ce fournisseur, avec son NCC.">
                                     <i class="fas fa-circle-question"></i> Aucun fournisseur ne porte ce NCC
                                 </span>
                             @else
@@ -961,4 +1021,103 @@ document.addEventListener('DOMContentLoaded', () => {
 }
 </style>
 @endif
+
+<script>
+async function actualiserFacturesFneAchats() {
+    const bouton = document.getElementById('btn-actualiser-fne-achats');
+    const statut = document.getElementById('statut-actualiser-fne-achats');
+    if (!bouton || bouton.disabled) return;
+
+    const urlLancement = @json(route('admin.achats.factures.fne.actualiser'));
+    const urlStatut = @json(route('admin.achats.factures.fne.actualiser.statut'));
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    bouton.disabled = true;
+    statut.textContent = 'Connexion au portail FNE…';
+
+    try {
+        const lancement = await fetch(urlLancement, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+        });
+        const resultat = await lancement.json();
+        if (!lancement.ok || resultat.status !== 'success') {
+            throw new Error(resultat.message || 'Le relevé FNE n’a pas pu démarrer.');
+        }
+
+        statut.textContent = resultat.message || 'Récupération en cours…';
+        const limite = Date.now() + 360000;
+        while (Date.now() < limite) {
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            const reponse = await fetch(urlStatut, { headers: { 'Accept': 'application/json' } });
+            const etat = await reponse.json();
+            if (!reponse.ok || etat.status !== 'success') {
+                throw new Error(etat.message || 'Impossible de vérifier le relevé.');
+            }
+            if (etat.termine) {
+                const n = etat.import || {};
+                statut.textContent = (n.importes || 0) + ' nouvelle(s) facture(s), '
+                    + (n.modifies || 0) + ' mise(s) à jour, '
+                    + (n.erreurs || 0) + ' erreur(s).';
+                window.location.reload();
+                return;
+            }
+            statut.textContent = 'Récupération des factures FNE en cours…';
+        }
+        throw new Error('Le relevé prend plus de temps que prévu. Rechargez cette page dans quelques instants.');
+    } catch (erreur) {
+        statut.textContent = erreur.message;
+        bouton.disabled = false;
+    }
+}
+</script>
+
+
+<script>
+async function actualiserAvoirsFournisseursFne() {
+    const bouton = document.getElementById('btn-actualiser-fne-avoirs-fournisseurs');
+    const statut = document.getElementById('statut-actualiser-fne-avoirs-fournisseurs');
+    if (!bouton || bouton.disabled) return;
+
+    const urlLancement = @json(route('admin.achats.avoirs_fournisseurs.fne.actualiser'));
+    const urlStatut = @json(route('admin.achats.avoirs_fournisseurs.fne.actualiser.statut'));
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    bouton.disabled = true;
+    statut.textContent = 'Connexion au portail FNE…';
+
+    try {
+        const lancement = await fetch(urlLancement, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
+        });
+        const resultat = await lancement.json();
+        if (!lancement.ok || resultat.status !== 'success') {
+            throw new Error(resultat.message || 'Le relevé des avoirs fournisseurs n’a pas pu démarrer.');
+        }
+
+        const limite = Date.now() + 360000;
+        while (Date.now() < limite) {
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            const reponse = await fetch(urlStatut, { headers: { 'Accept': 'application/json' } });
+            const etat = await reponse.json();
+            if (!reponse.ok || etat.status !== 'success') {
+                throw new Error(etat.message || 'Impossible de vérifier le relevé des avoirs.');
+            }
+            if (etat.termine) {
+                const n = etat.import || {};
+                statut.textContent = (n.importes || 0) + ' nouvel(aux) avoir(s), '
+                    + (n.modifies || 0) + ' mise(s) à jour, '
+                    + (n.erreurs || 0) + ' erreur(s).';
+                window.location.reload();
+                return;
+            }
+            statut.textContent = 'Récupération des avoirs fournisseurs en cours…';
+        }
+        throw new Error('Le relevé prend plus de temps que prévu. Rechargez cette page dans quelques instants.');
+    } catch (erreur) {
+        statut.textContent = erreur.message;
+        bouton.disabled = false;
+    }
+}
+</script>
+
 @endsection

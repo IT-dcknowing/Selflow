@@ -12,6 +12,12 @@ use App\Modules\Admin\Modeles\EcritureComptable;
 use App\Modules\Admin\Modeles\TaxConfiguration;
 use App\Modules\Admin\Modeles\PortailFneFactureRecue;
 use App\Modules\Admin\Services\FiltrePeriodeService;
+use App\Modules\Admin\Services\ImportAvoirsService;
+use App\Modules\Admin\Services\ImportFacturesRecuesService;
+use App\Modules\Admin\Services\ImportFacturesEmisesService;
+use App\Modules\Admin\Services\ScraperPortailFneService;
+use App\Modules\Admin\Modeles\PortailFneImport;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -483,6 +489,207 @@ class FneDashboardControleur
     // PAGE 3 — FACTURES & REÇUS (registre complet, normalisé ou non)
     // ─────────────────────────────────────────────────────────────────
 
+    /** Déclenche le relevé des factures d'achat reçues au portail FNE. */
+    public function actualiserAchats(): JsonResponse
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $login = trim((string) ($entreprise?->ncc ?? ''));
+
+        if ($login === '') {
+            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+        }
+
+        if (Cache::has(ScraperPortailFneService::verrouAchats($login))) {
+            return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Un relevé des achats est déjà en cours.']);
+        }
+
+        if (!ScraperPortailFneService::lancerAchats($login)) {
+            return response()->json(['status' => 'error', 'message' => 'Le relevé des factures d’achat n’a pas pu être lancé. Vérifiez la configuration du scraper FNE.'], 503);
+        }
+
+        return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Récupération des factures d’achat FNE lancée.']);
+    }
+
+    /** Attend le scraper puis importe uniquement les fichiers du NCC connecté. */
+    public function statutActualisationAchats(): JsonResponse
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $login = trim((string) ($entreprise?->ncc ?? ''));
+
+        if ($login === '') {
+            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+        }
+
+        if (Cache::has(ScraperPortailFneService::verrouAchats($login))) {
+            return response()->json(['status' => 'success', 'termine' => false]);
+        }
+
+        $rapport = app(ImportFacturesRecuesService::class)->importerDossier(null, $login);
+
+        if (empty($rapport['details'])) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Le scraper n'a déposé aucun relevé de factures d'achat pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.",
+            ], 502);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'termine' => true,
+            'import' => [
+                'importes' => $rapport['importes'] ?? 0,
+                'modifies' => $rapport['inchanges'] ?? 0,
+                'erreurs' => $rapport['erreurs'] ?? 0,
+            ],
+        ]);
+    }
+
+    /** Déclenche le relevé des factures de vente émises sur le portail FNE. */
+    public function actualiserVentes(): JsonResponse
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $login = trim((string) ($entreprise?->ncc ?? ''));
+
+        if ($login === '') {
+            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+        }
+
+        if (Cache::has(ScraperPortailFneService::verrouVentes($login))) {
+            return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Un relevé des ventes est déjà en cours.']);
+        }
+
+        if (!ScraperPortailFneService::lancerVentes($login)) {
+            return response()->json(['status' => 'error', 'message' => 'Le relevé des factures de vente FNE n’a pas pu être lancé. Vérifiez la configuration du scraper.'], 503);
+        }
+
+        return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Récupération des factures de vente FNE lancée.']);
+    }
+
+    /** Importe les factures de vente du seul NCC connecté après le passage du scraper. */
+    public function statutActualisationVentes(): JsonResponse
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $login = trim((string) ($entreprise?->ncc ?? ''));
+
+        if ($login === '') {
+            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+        }
+
+        if (Cache::has(ScraperPortailFneService::verrouVentes($login))) {
+            return response()->json(['status' => 'success', 'termine' => false]);
+        }
+
+        $rapport = app(ImportFacturesEmisesService::class)->importerDossier(null, $login);
+
+        if (empty($rapport['details'])) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Le scraper n'a déposé aucun relevé de ventes FNE pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.",
+            ], 502);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'termine' => true,
+            'import' => [
+                'importes' => $rapport['importes'] ?? 0,
+                'modifies' => $rapport['inchanges'] ?? 0,
+                'erreurs' => $rapport['erreurs'] ?? 0,
+            ],
+        ]);
+    }
+
+    /** Déclenche uniquement le relevé des avoirs fournisseurs reçus. */
+    public function actualiserAvoirsFournisseurs(): JsonResponse
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $login = trim((string) ($entreprise?->ncc ?? ''));
+
+        if ($login === '') {
+            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+        }
+
+        if (Cache::has(ScraperPortailFneService::verrouAvoirs($login))) {
+            return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Un relevé des avoirs est déjà en cours.']);
+        }
+
+        if (!ScraperPortailFneService::lancerAvoirs($login, 'received')) {
+            return response()->json(['status' => 'error', 'message' => 'Le relevé des avoirs fournisseurs n’a pas pu être lancé. Vérifiez la configuration du scraper FNE.'], 503);
+        }
+
+        return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Récupération des avoirs fournisseurs FNE lancée.']);
+    }
+
+    /**
+     * Déclenche le relevé des avoirs du portail pour l'entreprise connectée.
+     */
+    public function actualiserAvoirs(): JsonResponse
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $login = trim((string) ($entreprise?->ncc ?? ''));
+
+        if ($login === '') {
+            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+        }
+
+        if (Cache::has(ScraperPortailFneService::verrouAvoirs($login))) {
+            return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Un relevé est déjà en cours.']);
+        }
+
+        if (!ScraperPortailFneService::lancerAvoirs($login)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Le relevé n’a pas pu être lancé. Vérifiez que le scraper FNE est activé et configuré.',
+            ], 503);
+        }
+
+        return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Relevé des avoirs lancé.']);
+    }
+
+    /**
+     * Attend la fin du processus détaché, puis importe les fichiers déposés.
+     */
+    public function statutActualisationAvoirs(): JsonResponse
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $login = trim((string) ($entreprise?->ncc ?? ''));
+
+        if ($login === '') {
+            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+        }
+
+        if (Cache::has(ScraperPortailFneService::verrouAvoirs($login))) {
+            return response()->json(['status' => 'success', 'termine' => false]);
+        }
+
+        $rapport = app(ImportAvoirsService::class)->importerDossier(null, $login);
+
+        if (empty($rapport['details'])) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Le scraper n'a déposé aucun relevé d'avoirs FNE pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.",
+            ], 502);
+        }
+
+        $dernier = PortailFneImport::query()
+            ->where('login', $login)
+            ->where('type', ImportAvoirsService::TYPE)
+            ->latest('id')
+            ->first();
+
+        return response()->json([
+            'status' => 'success',
+            'termine' => true,
+            'import' => [
+                'importes' => $rapport['importes'] ?? 0,
+                'modifies' => $rapport['inchanges'] ?? 0,
+                'erreurs' => $rapport['erreurs'] ?? 0,
+                'dernier_releve' => $dernier?->date_scraping?->toDateString(),
+                'message' => $dernier?->message,
+            ],
+        ]);
+    }
+
     public function factures(Request $request): View
     {
         $entreprise = Auth::user()->entreprise;
@@ -593,7 +800,9 @@ class FneDashboardControleur
 
             // Les achats que le portail certifie : leur facture reçue leur est
             // rattachée. Lu avant le tri des onglets, qui s'en sert.
-            $certifiesParLePortail = PortailFneFactureRecue::where('entreprise_id', $entreprise->id)
+            $certifiesParLePortail = PortailFneFactureRecue::recues()
+                ->where('entreprise_id', $entreprise->id)
+                ->where('subtype', '!=', 'refund')
                 ->whereNotNull('achat_id')
                 ->pluck('achat_id');
 
@@ -604,7 +813,7 @@ class FneDashboardControleur
              * |---|---|
              * | Factures reçues | **uniquement ce que le relèvement rapporte** : des pièces certifiées par un fournisseur |
              * | BAPA | nos bordereaux, **normalisés seulement** — ce sont les seules pièces d'achat que nous déclarons |
-             * | Avoirs fournisseurs | les avoirs **normalisés** |
+             * | Avoirs fournisseurs | les avoirs **reçus et déjà certifiés par la FNE** |
              *
              * « Factures reçues » listait aussi les factures d'achat saisies
              * dans Selflow, qui ne partent jamais à la DGI : elles s'y
@@ -613,7 +822,7 @@ class FneDashboardControleur
              * une qui n'a rien à y faire.
              */
             $query = match ($categorie) {
-                'avoir_fournisseur' => $query->where('type_facture', 'avoir')->where('normalise', true),
+                'avoir_fournisseur' => $query->whereRaw('1 = 0'), // Les avoirs fournisseurs viennent du listing FNE reçu, jamais d'une normalisation Selflow.
                 'emis'              => $query->where('type_facture', 'bapa')->where('normalise', true),
                 /*
                  * Le relevé, et ce qu'il a déjà rapproché.
@@ -648,7 +857,9 @@ class FneDashboardControleur
             // achat saisi ici et retrouvé au portail n'est pas « non normalisé »,
             // il est certifié par le fournisseur. Chargé en une fois, et non par
             // ligne, pour ne pas rouvrir la table à chaque document affiché.
-            $certifiees = PortailFneFactureRecue::where('entreprise_id', $entreprise->id)
+            $certifiees = PortailFneFactureRecue::recues()
+                ->where('entreprise_id', $entreprise->id)
+                ->where('subtype', '!=', 'refund')
                 ->whereNotNull('achat_id')
                 ->pluck('reference', 'achat_id');
 
@@ -679,9 +890,8 @@ class FneDashboardControleur
                 ];
             };
 
-            // Les factures relevées au portail ne rejoignent que l'onglet
-            // « Factures Reçues » : ce sont des pièces qu'un fournisseur nous a
-            // adressées, ni des BAPA que nous émettons, ni des avoirs.
+            // Les factures reçues ordinaires et les avoirs fournisseurs ont
+            // chacun leur onglet ; les documents émis par nous restent exclus.
             $portail = $this->facturesDuPortail($entreprise->id, $categorie, $pdvId, $recherche, $request);
 
             if ($portail === null) {
@@ -756,8 +966,8 @@ class FneDashboardControleur
      * revient. Elle reste visible sur « Tous », et sur l'écran des achats qui,
      * lui, ne totalise pas et propose de l'affecter.
      *
-     * @return Collection<int, array<string, mixed>>|null  null hors de l'onglet
-     *         « Factures Reçues », où ces pièces n'ont rien à faire.
+     * @return Collection<int, array<string, mixed>>|null  pièces reçues pour
+     *         les onglets « Factures Reçues » et « Avoirs fournisseurs ».
      */
     private function facturesDuPortail(
         int $entrepriseId,
@@ -766,14 +976,30 @@ class FneDashboardControleur
         string $recherche,
         Request $request
     ): ?Collection {
-        if (in_array($categorie, ['emis', 'avoir_fournisseur'], true)) {
+        if ($categorie === 'emis') {
             return null;
         }
 
-        $query = PortailFneFactureRecue::where('entreprise_id', $entrepriseId)
-            ->whereNull('achat_id')
-            ->where('statut_rapprochement', '!=', PortailFneFactureRecue::ECARTEE)
-            ->with('pointDeVente');
+        if ($categorie === 'avoir_fournisseur') {
+            // Les avoirs reçus restent dans le registre même après leur
+            // rapprochement : achat_id désigne la facture d'origine, pas un
+            // document à retirer de l'onglet des avoirs fournisseurs.
+            $query = PortailFneFactureRecue::query()
+                ->where('entreprise_id', $entrepriseId)
+                ->where('liste_portail', 'received')
+                ->where('subtype', 'refund')
+                ->where('statut_rapprochement', '!=', PortailFneFactureRecue::ECARTEE)
+                ->with('pointDeVente');
+        } else {
+            // Les factures reçues ordinaires, sans les avoirs fournisseurs ni
+            // les pièces émises par l'entreprise.
+            $query = PortailFneFactureRecue::recues()
+                ->where('entreprise_id', $entrepriseId)
+                ->whereNull('achat_id')
+                ->where('subtype', '!=', 'refund')
+                ->where('statut_rapprochement', '!=', PortailFneFactureRecue::ECARTEE)
+                ->with('pointDeVente');
+        }
 
         // Un site précis ne montre que ce qui lui est affecté. Une facture que
         // personne n'a encore rangée n'appartient à aucun site : la verser dans
@@ -796,7 +1022,7 @@ class FneDashboardControleur
 
         return $query->orderByDesc('date_facture')->get()->map(fn (PortailFneFactureRecue $f) => [
             'id' => $f->id,
-            'type_doc' => $f->libelleDuSousType(),
+            'type_doc' => $f->subtype === 'refund' ? 'Avoir fournisseur' : $f->libelleDuSousType(),
             'is_recu' => (bool) $f->est_rne,
             // Aucun numéro de pièce interne : Selflow ne l'a pas saisie. Mettre
             // le numéro FNE dans les deux colonnes le ferait lire comme une
@@ -814,7 +1040,9 @@ class FneDashboardControleur
             // Le site que l'entreprise a affecté, et non un site déduit du
             // relevé : le portail n'en donne aucun qui nous concerne.
             'pdv' => $f->pointDeVente?->nom,
-            'facture_origine' => null,
+            'facture_origine' => $f->subtype === 'refund'
+                ? ($f->contenu_brut['parentReference'] ?? $f->contenu_brut['numero_facture_initiale'] ?? null)
+                : null,
             'recu_lie' => null,
             'recu_lie_url' => null,
             'fichier_recu_url' => null,
@@ -831,7 +1059,7 @@ class FneDashboardControleur
             'normaliser_url' => null,
             'origine' => 'portail',
             'statut_rapprochement' => $f->statut_rapprochement,
-            'rapprocher_url' => route('admin.achats.factures', ['etape' => 'Facture', 'section' => 'dgi']),
+            'rapprocher_url' => route('admin.achats.factures', ['etape' => 'Facture', 'section' => $f->subtype === 'refund' ? 'avoirs_fournisseur' : 'dgi']),
         ]);
     }
 
