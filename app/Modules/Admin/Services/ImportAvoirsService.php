@@ -164,6 +164,8 @@ class ImportAvoirsService
                 : $this->tracer('info', $bilan);
         }
 
+        PortailFneNotificationService::notifier($rapport, 'Avoirs clients et fournisseurs');
+
         return $rapport;
     }
 
@@ -648,7 +650,7 @@ class ImportAvoirsService
     private function tracer(string $niveau, string $message, array $contexte = []): void
     {
         try {
-            Log::channel('portail_fne')->{$niveau}($message, $contexte);
+            Log::channel('portail_fne_avoir')->{$niveau}($message, $contexte);
         } catch (\Throwable) {
             // Volontairement muet.
         }
