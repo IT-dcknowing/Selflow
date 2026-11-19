@@ -520,11 +520,29 @@ class FneDashboardControleur
             return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
         }
 
-        if (Cache::has(ScraperPortailFneService::verrouAchats($login))) {
-            return response()->json(['status' => 'success', 'termine' => false]);
+        $processus = ScraperPortailFneService::etatProcessus(ScraperPortailFneService::verrouAchats($login));
+        if ($processus && !array_key_exists('exit_code', $processus)) {
+            return response()->json(['status' => 'success', 'termine' => false, 'message' => 'Le relevé FNE est toujours en cours.']);
+        }
+        if ($processus && (int) $processus['exit_code'] !== 0) {
+            Cache::forget(ScraperPortailFneService::verrouAchats($login));
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Le scraper des factures d’achat s’est terminé en erreur (code ' . (int) $processus['exit_code'] . '). Consultez storage/logs/portail-fne-sorties.log.',
+            ], 502);
+        }
+        $verrou = ScraperPortailFneService::verrouAchats($login);
+        if ($processus) {
+            Cache::put($verrou, ['import_en_cours' => true], now()->addMinutes(5));
+        } elseif (!Cache::add($verrou, ['import_en_cours' => true], now()->addMinutes(5))) {
+            return response()->json(['status' => 'success', 'termine' => false, 'message' => 'Les relevés FNE sont en cours d’intégration.']);
         }
 
-        $rapport = app(ImportFacturesRecuesService::class)->importerDossier(null, $login);
+        try {
+            $rapport = app(ImportFacturesRecuesService::class)->importerDossier(null, $login);
+        } finally {
+            Cache::forget($verrou);
+        }
 
         if (empty($rapport['details'])) {
             return response()->json([
@@ -539,6 +557,7 @@ class FneDashboardControleur
             'import' => [
                 'importes' => $rapport['importes'] ?? 0,
                 'modifies' => $rapport['inchanges'] ?? 0,
+                'ignores' => $rapport['ignores'] ?? 0,
                 'erreurs' => $rapport['erreurs'] ?? 0,
             ],
         ]);
@@ -575,11 +594,29 @@ class FneDashboardControleur
             return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
         }
 
-        if (Cache::has(ScraperPortailFneService::verrouVentes($login))) {
-            return response()->json(['status' => 'success', 'termine' => false]);
+        $processus = ScraperPortailFneService::etatProcessus(ScraperPortailFneService::verrouVentes($login));
+        if ($processus && !array_key_exists('exit_code', $processus)) {
+            return response()->json(['status' => 'success', 'termine' => false, 'message' => 'Le relevé FNE est toujours en cours.']);
+        }
+        if ($processus && (int) $processus['exit_code'] !== 0) {
+            Cache::forget(ScraperPortailFneService::verrouVentes($login));
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Le scraper des factures de vente s’est terminé en erreur (code ' . (int) $processus['exit_code'] . '). Consultez storage/logs/portail-fne-sorties.log.',
+            ], 502);
+        }
+        $verrou = ScraperPortailFneService::verrouVentes($login);
+        if ($processus) {
+            Cache::put($verrou, ['import_en_cours' => true], now()->addMinutes(5));
+        } elseif (!Cache::add($verrou, ['import_en_cours' => true], now()->addMinutes(5))) {
+            return response()->json(['status' => 'success', 'termine' => false, 'message' => 'Les relevés FNE sont en cours d’intégration.']);
         }
 
-        $rapport = app(ImportFacturesEmisesService::class)->importerDossier(null, $login);
+        try {
+            $rapport = app(ImportFacturesEmisesService::class)->importerDossier(null, $login);
+        } finally {
+            Cache::forget($verrou);
+        }
 
         if (empty($rapport['details'])) {
             return response()->json([
@@ -594,6 +631,7 @@ class FneDashboardControleur
             'import' => [
                 'importes' => $rapport['importes'] ?? 0,
                 'modifies' => $rapport['inchanges'] ?? 0,
+                'ignores' => $rapport['ignores'] ?? 0,
                 'erreurs' => $rapport['erreurs'] ?? 0,
             ],
         ]);
@@ -658,11 +696,29 @@ class FneDashboardControleur
             return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
         }
 
-        if (Cache::has(ScraperPortailFneService::verrouAvoirs($login))) {
-            return response()->json(['status' => 'success', 'termine' => false]);
+        $processus = ScraperPortailFneService::etatProcessus(ScraperPortailFneService::verrouAvoirs($login));
+        if ($processus && !array_key_exists('exit_code', $processus)) {
+            return response()->json(['status' => 'success', 'termine' => false, 'message' => 'Le relevé FNE est toujours en cours.']);
+        }
+        if ($processus && (int) $processus['exit_code'] !== 0) {
+            Cache::forget(ScraperPortailFneService::verrouAvoirs($login));
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Le scraper des avoirs s’est terminé en erreur (code ' . (int) $processus['exit_code'] . '). Consultez storage/logs/portail-fne-sorties.log.',
+            ], 502);
+        }
+        $verrou = ScraperPortailFneService::verrouAvoirs($login);
+        if ($processus) {
+            Cache::put($verrou, ['import_en_cours' => true], now()->addMinutes(5));
+        } elseif (!Cache::add($verrou, ['import_en_cours' => true], now()->addMinutes(5))) {
+            return response()->json(['status' => 'success', 'termine' => false, 'message' => 'Les relevés FNE sont en cours d’intégration.']);
         }
 
-        $rapport = app(ImportAvoirsService::class)->importerDossier(null, $login);
+        try {
+            $rapport = app(ImportAvoirsService::class)->importerDossier(null, $login);
+        } finally {
+            Cache::forget($verrou);
+        }
 
         if (empty($rapport['details'])) {
             return response()->json([
@@ -683,6 +739,7 @@ class FneDashboardControleur
             'import' => [
                 'importes' => $rapport['importes'] ?? 0,
                 'modifies' => $rapport['inchanges'] ?? 0,
+                'ignores' => $rapport['ignores'] ?? 0,
                 'erreurs' => $rapport['erreurs'] ?? 0,
                 'dernier_releve' => $dernier?->date_scraping?->toDateString(),
                 'message' => $dernier?->message,
