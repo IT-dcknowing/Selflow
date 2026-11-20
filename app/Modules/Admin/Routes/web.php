@@ -765,6 +765,12 @@ Route::prefix('superadmin')
             Route::put('/{paiement}', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'traiter'])->name('traiter');
         });
 
+        // ── Configuration des passerelles de paiement ──
+        Route::prefix('integrations/paiements')->name('integrations.paiements.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\SuperadminIntegrationsPaiementControleur::class, 'index'])->name('index');
+            Route::post('/', [\App\Modules\Admin\Controleurs\SuperadminIntegrationsPaiementControleur::class, 'enregistrer'])->name('enregistrer');
+        });
+
         // ── Registre des pannes et contacts de l'assistance (15/10/2026) ──
         Route::prefix('pannes')->name('pannes.')->group(function () {
             Route::get('/', [\App\Modules\Admin\Controleurs\SuperadminPanneControleur::class, 'index'])->name('index');
@@ -873,6 +879,13 @@ Route::prefix('caissier')
         // ── Banques ──
         Route::post('/banques/creer', [TresorerieControleur::class, 'creerBanqueAjax'])->name('banques.creer');
     });
+
+// L'adresse peut aussi être ouverte directement depuis le bandeau ou les favoris.
+// Le GET ne fait que terminer une incarnation déjà ouverte : il ne permet jamais
+// d'entrer dans l'espace d'une entreprise. Le POST reste utilisé par le formulaire.
+Route::get('/assistance/quitter', [\App\Modules\Admin\Controleurs\SuperadminSwitchControleur::class, 'quitter'])
+    ->middleware('auth')
+    ->name('assistance.quitter.lien');
 
 // Revenir au superadmin après une assistance (19/10/2026). Hors du groupe
 // superadmin : on y arrive connecté sous le compte du client. Le contrôleur
