@@ -11388,6 +11388,90 @@ choix du superadmin par entreprise ; les DNS sont gérés par DC-Knowing ;
 - Test ajouté à `GroupesEntreprisesTest` (échoue sans le correctif). Suite : 213,
   identiques à `main`.
 
+
+### Lot 153 — Sur mesure pour FOR MEN (coiffure et beauté) — **TERMINÉ le 23/11/2026**
+
+- SF-261123-EED9CF confirmée par le détail de la panne : c'est bien le menu
+  « Changer d'entreprise » (LA GROIRE SARL, membre d'un groupe), corrigé au
+  lot 152.
+- **Adresses** : le domaine est `dc-knowing.com`, Selflow est servi à
+  `selflow.dc-knowing.com`. Racine par défaut `dc-knowing.com` (espace :
+  `formen.dc-knowing.com`), cible CNAME `selflow.dc-knowing.com`. Sous-domaines
+  réservés : selflow, comptaflow, www, mail, webmail, cpanel… La procédure
+  vise le dossier de selflow.dc-knowing.com, pas celui du site principal.
+- **Identité, zone par zone** : ① fond du menu, ② élément actif du menu (ces
+  deux-là réglables à part ou « automatiques », tirées de ③), ③ boutons et
+  liens, ④ titres des pages, ⑤ logo blanc, ⑥ logo couleur, ⑦ icône
+  d'onglet, ⑧ photo. Chaque réglage dit où il agit ; l'aperçu à droite porte
+  les mêmes numéros et suit les choix en direct (couleurs et images).
+- **Module « Fiche client enrichie »** : style habituel, type de cheveux ou de
+  peau, prestataire préféré, anniversaire, remarques (`clients.preferences`,
+  JSON). Visible dans les fenêtres d'ajout et de modification, le style et le
+  prestataire sous le nom dans la liste. Sans le module : rien n'apparaît,
+  rien n'est enregistré.
+- **Module « Facture envoyée au client par e-mail »** : PDF de la facture en
+  pièce jointe, courriel au nom et à la couleur de l'entreprise, à l'émission
+  ou après la certification DGI (au choix). Déclenché par des écouteurs
+  `Vente::created/updated` (AppServiceProvider), après la réponse ; une pièce
+  reprise du portail (née normalisée) ne part jamais. Bouton « E-mail » dans
+  la liste des factures, pour toute entreprise, dès que le client a une
+  adresse. Date d'envoi : `ventes.envoyee_au_client_le`. Aucun fichier du
+  périmètre FNE n'est modifié (ni `Vente.php`, ni le job de normalisation).
+- Le catalogue du salon vient du référentiel existant (profils
+  `barbershop`, `coiffure_dames`, `onglerie_beaute`).
+- Migration `2026_11_23_000006` (gardée). `SurMesureMetierBeauteTest` (6).
+  Suite : 213, identiques à `main`.
+
+
+### Lot 154 — Pages par entreprise, prestataires, facture en attente, exports, SEO, Comptaflow — **TERMINÉ le 23/11/2026**
+
+- **Factures FNE à intégrer** : « Tout intégrer » tourne sur le serveur
+  (`IntegrationPortailEnArrierePlan`, commande `portail-fne:integrer-demandes`
+  chaque minute) : on peut quitter la page, changer d'entreprise ou revenir au
+  superadmin, la barre de progression reprend au retour. Filet : si le
+  planificateur n'a pas touché la demande depuis 90 s, la page ouverte fait
+  avancer un lot. Une page au-delà de la dernière ramène à la dernière (« page
+  5 » vide alors que 84 pièces attendaient).
+- **Comptaflow** (diagnostic) : « Échec signalé sans détail par Comptaflow »
+  n'était pas une réponse de Comptaflow mais des échecs anciens (envoi ligne à
+  ligne) sans motif enregistré : message corrigé, « Relancer les échecs » les
+  renverra. Les 128 « en cours » attendent dans la file `jobs`, que seul
+  `schedule:run` (cron) traite : l'écran le dit désormais quand la file est
+  bloquée depuis 5 min. Corrigés : lignes au statut NULL oubliées par la mise
+  en file ; travail abandonné (délai, tentatives) qui laissait ses lignes « en
+  cours » pour toujours (`failed()` les passe en échec avec la raison).
+- **Paramètres** : raccourcis sur une seule barre collante qui défile de côté ;
+  « Votre configuration » tient sur une ligne, détail repliable.
+- **Sur mesure, onglet « Modules et pages »** : toutes les pages de Selflow par
+  module (catalogue des habilitations) ; décochée, une page disparaît du menu
+  et renvoie 403 pour tous les utilisateurs de l'entreprise, administrateur
+  compris (`pages_retirees`, `Utilisateur::aHabilitation`,
+  `Habilitations::ouvre`, `VerifierHabilitationRoute`).
+- **Adresse créée depuis le superadmin** : `CpanelService` (API cPanel, jeton
+  `CPANEL_*`) crée le sous-domaine ou le domaine propre et demande AutoSSL ;
+  sans jeton, la procédure manuelle reste affichée.
+- **Modules métier indépendants de l'adresse** : seuls l'accueil et la
+  connexion attendent « Espace actif » ; couleurs, fiche client, facture
+  par e-mail, prestataires, facture en attente s'appliquent dès qu'ils sont
+  cochés (`MODULES_D_ADRESSE`).
+- **Module « Prestataires »** (FOR MEN) : table `intervenants`,
+  `vente_details.intervenant_id` ; « Réalisé par » sur chaque ligne de la
+  nouvelle vente et de la modification ; page « Prestataires » (ajout,
+  retrait, prestations, clients et chiffre par période, dernières
+  prestations). Un prestataire d'une autre entreprise n'est jamais écrit.
+- **Module « Facture en attente de règlement »** : « Crédit » devient « En
+  attente » à la vente ; la liste affiche « En attente de règlement » et un
+  bouton « Encaisser » (règlement espèces ou Mobile Money par
+  `enregistrer_reglement`, la banque reste dans Créances & règlements).
+- **Superadmin, Entreprises** : export PDF (A4 paysage) et Excel, avec les
+  filtres de l'écran.
+- **Référencement** : titre et description orientés recherche (« logiciel de
+  facturation FNE Côte d'Ivoire »), mots-clés, canonique, Open Graph,
+  données structurées (Organization, SoftwareApplication avec offres,
+  FAQPage), `sitemap.xml`, `robots.txt` (espaces privés exclus).
+- Migrations `2026_11_23_000007` et `000008` (gardées).
+  `SurMesurePagesPrestatairesTest` (7). Suite : 213, identiques à `main`.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

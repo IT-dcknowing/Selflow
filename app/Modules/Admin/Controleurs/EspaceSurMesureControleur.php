@@ -53,6 +53,7 @@ class EspaceSurMesureControleur extends Controller
             'racine' => EspaceSurMesure::domaineRacine(),
             'ipServeur' => config('selflow.sur_mesure.ip_serveur'),
             'cibleCname' => config('selflow.sur_mesure.cible_cname'),
+            'cpanel' => \App\Modules\Admin\Services\CpanelService::configure(),
         ]);
     }
 
@@ -69,7 +70,7 @@ class EspaceSurMesureControleur extends Controller
         $donnees = $request->validate([
             'actif' => ['nullable', 'boolean'],
             'sous_domaine' => ['nullable', 'regex:/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/',
-                Rule::notIn(['www', 'mail', 'api', 'admin', 'cpanel', 'webmail', 'ftp', 'app']),
+                Rule::notIn(['www', 'mail', 'api', 'admin', 'cpanel', 'webmail', 'webdisk', 'ftp', 'app', 'selflow', 'comptaflow', 'autodiscover', 'autoconfig', 'cpcalendars', 'cpcontacts']),
                 Rule::unique('espaces_sur_mesure', 'sous_domaine')->ignore($espace->id)],
             'domaine' => ['nullable', 'max:190', 'regex:/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/',
                 Rule::unique('espaces_sur_mesure', 'domaine')->ignore($espace->id),
@@ -82,6 +83,11 @@ class EspaceSurMesureControleur extends Controller
             'modules.*' => [Rule::in(array_keys(EspaceSurMesure::MODULES))],
             'couleur_principale' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'couleur_secondaire' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'couleur_menu' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'couleur_menu_accent' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'menu_auto' => ['nullable', 'boolean'],
+            'accent_auto' => ['nullable', 'boolean'],
+            'facture_email_moment' => ['nullable', Rule::in(array_keys(EspaceSurMesure::MOMENTS_FACTURE_EMAIL))],
             'modele_accueil' => ['required', Rule::in(array_keys(EspaceSurMesure::MODELES_ACCUEIL))],
             'modele_connexion' => ['required', Rule::in(array_keys(EspaceSurMesure::MODELES_CONNEXION))],
             'titre_accueil' => ['nullable', 'string', 'max:255'],
@@ -143,6 +149,24 @@ class EspaceSurMesureControleur extends Controller
                 ->values()->all(),
         ]);
 
+        // Les pages retirées pour l'entreprise (onglet « Modules et pages »).
+        // Ce qui n'est pas coché est retiré ; rien n'est touché si l'onglet
+        // n'a pas été envoyé.
+        if ($request->boolean('pages_formulaire') && \Illuminate\Support\Facades\Schema::hasColumn('espaces_sur_mesure', 'pages_retirees')) {
+            $toutes = collect(\App\Modules\Authentification\Regles\Habilitations::CATALOGUE)
+                ->flatMap(fn ($groupes) => collect($groupes)->flatMap(fn ($droits) => array_keys($droits)))
+                ->unique()->values();
+            $gardees = collect((array) $request->input('pages_gardees', []))->filter(fn ($c) => is_string($c));
+            $espace->pages_retirees = $toutes->diff($gardees)->values()->all();
+        }
+
+        // Les colonnes du lot 153 : seulement si la migration est jouée.
+        if (\Illuminate\Support\Facades\Schema::hasColumn('espaces_sur_mesure', 'couleur_menu')) {
+            $espace->couleur_menu = $request->boolean('menu_auto') ? null : (isset($donnees['couleur_menu']) ? strtolower($donnees['couleur_menu']) : null);
+            $espace->couleur_menu_accent = $request->boolean('accent_auto') ? null : (isset($donnees['couleur_menu_accent']) ? strtolower($donnees['couleur_menu_accent']) : null);
+            $espace->facture_email_moment = $donnees['facture_email_moment'] ?? 'emission';
+        }
+
         foreach (self::IMAGES as $champ) {
             $ancien = $espace->{$champ};
             if ($request->hasFile($champ)) {
@@ -196,6 +220,28 @@ class EspaceSurMesureControleur extends Controller
         }
 
         return back()->with($toutBon ? 'success' : 'error', implode(' · ', $rapport));
+    }
+
+    /**
+     * Créer l'adresse sur le serveur, depuis le superadmin (23/11/2026) :
+     * le sous-domaine, le domaine propre, puis le certificat HTTPS.
+     */
+    public function serveur(Entreprise $entreprise, string $action, \App\Modules\Admin\Services\CpanelService $cpanel): RedirectResponse
+    {
+        abort_unless(\App\Modules\Admin\Services\CpanelService::configure(), 404);
+        $espace = EspaceSurMesure::where('entreprise_id', $entreprise->id)->firstOrFail();
+
+        [$ok, $message] = match ($action) {
+            'sous_domaine' => $espace->sous_domaine
+                ? $cpanel->creerSousDomaine($espace->sous_domaine, EspaceSurMesure::domaineRacine())
+                : [false, 'Saisissez et enregistrez d\'abord le sous-domaine.'],
+            'domaine' => $espace->domaine
+                ? $cpanel->ajouterDomaine($espace->domaine)
+                : [false, 'Saisissez et enregistrez d\'abord le domaine propre.'],
+            'ssl' => $cpanel->lancerAutoSsl(),
+        };
+
+        return back()->with($ok ? 'success' : 'error', $message);
     }
 
     /** Aperçu d'une page, même tant que l'espace n'est pas actif. */
