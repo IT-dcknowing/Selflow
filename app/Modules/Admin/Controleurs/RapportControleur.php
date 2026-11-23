@@ -123,6 +123,10 @@ class RapportControleur
 
         // ─── Liste des points de vente de l'entreprise (via cache Section 18.4) ─────────────────────
         $pointsDeVente = CacheService::pointsDeVente($entreprise->id);
+        // Un membre affecté ne voit que l'activité de son site (audit du 23/11/2026).
+        if ($site = \App\Modules\Admin\Services\SiteAutorise::siteImpose()) {
+            $pointsDeVente = $pointsDeVente->where('id', $site)->values();
+        }
         $pdvIds        = $pointsDeVente->pluck('id');
 
         // ─── VENTES (période active via PeriodeScope) ─────────────────────────
@@ -328,5 +332,28 @@ class RapportControleur
             'totalDecaissements',
             'soldeTresorerie'
         ));
+    }
+
+    /**
+     * Le rapport d'activité en PDF (23/11/2026) : les données de l'écran,
+     * rendues par la vue de l'écran puis mises en page pour l'impression.
+     */
+    public function exporterActivite(Request $request, \App\Modules\Admin\Services\DocumentPdfService $pdf): \Symfony\Component\HttpFoundation\Response
+    {
+        $donnees = $this->analyseActivite($request)->getData();
+
+        $periode = session('active_periode_id')
+            ? \App\Modules\Admin\Modeles\Periode::find(session('active_periode_id'))
+            : null;
+        $donnees['libellePeriode'] = $periode
+            ? 'Période : ' . $periode->nom
+            : 'Toutes périodes';
+
+        $nom = 'rapport-activite-' . \Illuminate\Support\Str::slug($donnees['entreprise']->nom) . '-' . now()->format('Ymd') . '.pdf';
+
+        return response($pdf->rapportActivite($donnees), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $nom . '"',
+        ]);
     }
 }
