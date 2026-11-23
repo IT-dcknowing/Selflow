@@ -173,9 +173,7 @@ class LiaisonComptaflowService
             $message = $reponse->json('message')
                 ?? 'Comptaflow a refusé le provisionnement (code ' . $reponse->status() . ').';
             $erreurs = $reponse->json('errors', []);
-            $details = is_array($erreurs)
-                ? collect($erreurs)->flatten()->filter()->implode(' ')
-                : '';
+            $details = is_array($erreurs) ? collect($erreurs)->flatten()->filter()->implode(' ') : '';
 
             return [
                 'success' => false,
