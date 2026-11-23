@@ -780,6 +780,7 @@ Route::prefix('superadmin')
         Route::prefix('paiements')->name('paiements.')->group(function () {
             Route::get('/', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'index'])->name('index');
             Route::put('/{paiement}', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'traiter'])->name('traiter');
+            Route::post('/entreprises/{entreprise}/prolonger', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'prolonger'])->name('prolonger');
         });
 
         // ── Configuration des passerelles de paiement ──
@@ -807,6 +808,17 @@ Route::prefix('superadmin')
             Route::post('/{groupe}', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'enregistrer'])->name('enregistrer');
             Route::post('/{groupe}/basculer', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'basculer'])->name('basculer');
             Route::delete('/{groupe}', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'supprimer'])->name('supprimer');
+        });
+
+        // ── Selflow sur mesure (23/11/2026) ──
+        Route::prefix('sur-mesure')->name('sur_mesure.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'index'])->name('index');
+            Route::get('/procedure', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'procedure'])->name('procedure');
+            Route::get('/{entreprise}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'modifier'])->name('modifier');
+            Route::post('/{entreprise}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'enregistrer'])->name('enregistrer');
+            Route::post('/{entreprise}/verifier', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'verifier'])->name('verifier');
+            Route::get('/{entreprise}/apercu/{page}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'apercu'])
+                ->whereIn('page', ['accueil', 'connexion'])->name('apercu');
         });
 
         // ── Demandes de démo de la page d'accueil (23/11/2026) ──
