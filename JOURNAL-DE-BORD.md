@@ -11595,6 +11595,64 @@ choix du superadmin par entreprise ; les DNS sont gérés par DC-Knowing ;
   défilent.
 - `JournauxEtDeversementTest` (2). Suite : 213, identiques à `main`.
 
+
+### Lot 161 — En-têtes compacts — **TERMINÉ le 24/11/2026**
+
+- « Factures FNE à intégrer » : titre, nombre en attente et boutons sur une
+  ligne ; l'explication se déplie (« De quoi s'agit-il ? »).
+- Bannière « Configurez votre métier » : une ligne, masquable (retenu par le
+  navigateur).
+- Proposition laboratoire (prestataire externe payeur + patients multiples)
+  envoyée au propriétaire, en attente de validation avant tout code.
+
+
+### Lot 162 — Déversement : justificatif sans risque, minuteur arrêté, journaux par entreprise — **TERMINÉ le 24/11/2026**
+
+- **« Le PDF source de la facture FNE reçue … est introuvable »** : les 4
+  opérations étaient reçues par Comptaflow ; le justificatif, envoyé après,
+  levait une erreur qui repassait les lignes en échec et relançait trois
+  fois. Le justificatif ne défait plus jamais l'opération (simple
+  avertissement au journal), et une facture reçue sans PDF relevé reçoit une
+  copie PDF établie d'après le relevé (`DocumentPdfService::factureRecue`,
+  vue `fne/facture-recue-pdf`, hors du dossier gelé). « Relancer les échecs »
+  remet les 4 en ordre (Comptaflow est idempotent).
+- « 6 » : c'est le total des opérations de l'entreprise à transférer, pas les
+  lignes validées dans Comptaflow.
+- Minuteur : s'arrête dès que plus rien n'est en cours.
+- Journaux du déversement par entreprise :
+  `storage/logs/comptaflow/<NCC>-<Nom>/JJMMAA-comptaflow-deversement.log`, et
+  chaque ligne du journal général porte « NCC · Nom (#id) »
+  (`Journaux::deversement`).
+- Le bloc « Déverser tout l'historique » est dans la carte « Liaison
+  Comptaflow » de la section Comptabilité.
+
+
+### Lot 163 — Laboratoire : prestataires externes et patients — **TERMINÉ le 24/11/2026**
+
+Validé par le propriétaire (choix : une facture par patient sans prestataire,
+option renommée « Prestataires », reprise des factures « apporteur »).
+- Option superadmin `apporteurs` renommée « Prestataires externes et
+  patients ».
+- **Vente** : « Prestataire externe (payeur) » (liste avec recherche, nom
+  nouveau créé comme prestataire) et « Patient(s) » (étiquettes ; nom
+  nouveau créé comme patient). Au moins l'un des deux. Prestataire choisi :
+  il est le payeur (client de la facture, FNE à son nom), les patients sont
+  rattachés (`vente_patients`). Sans prestataire : le patient paie ; plusieurs
+  patients = une facture par patient (`uneFactureParPatient`, chaque analyse
+  affectée par « Pour », jeton anti-double-envoi dérivé par patient).
+  Chaque ligne porte son patient (`vente_details.patient_id`).
+- **Documents** : bloc « Patients » (nom, nombre d'analyses, sous-total) sur
+  la facture écran et le PDF, à la place de « Bénéficiaire des soins », hors
+  du bloc de certification. FNE inchangée.
+- **Tiers** : onglets Tous / Patients / Prestataires externes ; la case
+  « apporteur » devient « Prestataire externe ».
+- **Page « Prestataires externes »** : factures, patients envoyés, chiffre
+  d'affaires, reste à encaisser, par période.
+- Migration `2026_11_24_000002` : `vente_patients`, `vente_details.patient_id`,
+  reprise des factures apporteur (bénéficiaire → patient). Modèle
+  `VentePatient` (le modèle `Vente`, du périmètre FNE, n'est pas touché).
+- `LaboratoirePrestatairesPatientsTest` (5). Suite : 213, identiques à `main`.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
