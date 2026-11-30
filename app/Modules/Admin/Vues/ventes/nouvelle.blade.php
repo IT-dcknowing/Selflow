@@ -281,10 +281,10 @@
              (retest d'octobre 2026). Le choix est retenu par le navigateur. --}}
         <div class="bascule-vue-vente" role="group" aria-label="Présentation de la vente">
             <button type="button" id="btn-vue-caisse" onclick="choisirVueVente('caisse')" title="Tout sur un écran">
-                <i class="fas fa-cash-register"></i> Caisse
+                <i class="fas fa-cash-register"></i> Comptoir
             </button>
             <button type="button" id="btn-vue-etapes" onclick="choisirVueVente('etapes')" title="Une étape après l'autre, jusqu'à la facturation">
-                <i class="fas fa-list-ol"></i> Pas à pas
+                <i class="fas fa-list-ol"></i> Guidée
             </button>
         </div>
         {{-- Sans la liste des ventes, la dernière facture (20/10/2026) : un

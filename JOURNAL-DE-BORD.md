@@ -12281,6 +12281,33 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   comme toute nouvelle facture. La migration `2026_11_30_000013` retire la
   mention des brouillons déjà créés.
 
+### Lot 194 — Urgence : tous les mois des libellés avancent — **TERMINÉ le 30/11/2026**
+
+- Retour du propriétaire (lot d'octobre exécuté le 30/11 : « octobre » restait).
+  Les mots-clés de mois sont élargis : noms complets avec ou sans accent
+  (« fevrier », « aout »), capitales (« OCTOBRE »), abréviations (« oct. »,
+  « sept », « déc »), formes chiffrées « 10/2026 », « 10-2026 », « 2026-10 »
+  (jamais une date complète « 15/10/2026 »). Abréviation et casse conservées.
+- Duplication en lot : un seul décalage pour tout le lot, du mois de la
+  période (« du ») à celui des brouillons (par défaut la date d'exécution).
+- Les brouillons déjà créés avant la mise à jour gardent leur ancien
+  libellé : les supprimer et relancer la duplication.
+- Test : `RecurrencesDeFacturesTest` (+1, le cas des captures).
+
+### Lot 195 — Brouillon modifiable, « Comptoir » et « Guidée », cPanel déjà en place — **TERMINÉ le 30/11/2026**
+
+- Brouillons (vente et achat) : bouton **Modifier** dans la liste et sur la
+  page « Voir » ; le brouillon rouvert se réenregistre en brouillon ou se
+  valide.
+- Écran de vente : les présentations s'appellent **Comptoir** (tout sur un
+  écran) et **Guidée** (une étape après l'autre).
+- Superadmin › Sur mesure : « A DNS entry … already exists » n'est plus une
+  erreur : le sous-domaine (ou domaine) déjà créé est signalé « déjà en
+  place », on passe au certificat.
+- FOR MEN : la page de connexion suit les couleurs de l'espace ; le logo, le
+  logo blanc, l'icône et la photo se déposent dans Superadmin › Sur mesure
+  (réglages 5 à 8). Sans module « accueil », l'adresse mène à la connexion.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

@@ -166,4 +166,22 @@ class RecurrencesDeFacturesTest extends TestCase
         ])->assertSessionHas('succes');
         $this->assertSame('Honoraires de décembre 2026', collect(BrouillonVente::latest('id')->first()->donnees['panier'])->first()['nom']);
     }
+
+    /** 30/11/2026 (capture) : factures d'octobre en lot, sans date des brouillons, exécutées le 30/11 : tous les mois avancent. */
+    public function test_le_lot_d_octobre_execute_en_novembre_avance_tous_les_libelles(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-30 18:40'));
+        foreach (["Honoraire d'assistance du mois d'octobre 2026", 'HONORAIRES OCTOBRE 2026', 'Loyer oct. 2026', 'Prestation 10/2026'] as $i => $libelle) {
+            $this->moi()->post(route('admin.ventes.enregistrer'), [
+                'client_id' => $this->client->id, 'date_vente' => '2026-10-' . (10 + $i), 'mode_paiement' => 'Virement', 'etape' => 'Facture',
+                'articles' => [['libelle_virtuel' => $libelle, 'quantite' => 1, 'prix_unitaire' => 1000, 'ajouter_catalogue' => '0']],
+            ]);
+        }
+        $this->moi()->post(route('admin.ventes.duplication_lot'), [
+            'du' => '2026-10-01', 'au' => '2026-10-31', 'executer_le' => '2026-11-30',
+        ])->assertSessionHas('succes');
+
+        $libelles = BrouillonVente::all()->map(fn ($b) => collect($b->donnees['panier'])->first()['nom'])->sort()->values()->all();
+        $this->assertSame(["HONORAIRES NOVEMBRE 2026", "Honoraire d'assistance du mois de novembre 2026", 'Loyer nov. 2026', 'Prestation 11/2026'], $libelles);
+    }
 }

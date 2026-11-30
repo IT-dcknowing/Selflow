@@ -82,12 +82,15 @@ class RecurrenceFactureService
     public static function executerLot(\App\Modules\Admin\Modeles\DuplicationLot $lot): int
     {
         $date = ($lot->date_brouillons ?? $lot->executer_le ?? now())->toDateString();
+        // Le même décalage pour tout le lot : du mois de la période à celui
+        // des brouillons (« les factures d'octobre » pour novembre : +1).
+        $decalage = DuplicationPieceService::decalageEnMois($lot->du, $date);
         $crees = 0;
         foreach (self::piecesDuLot($lot) as $piece) {
             try {
                 $piece instanceof Achat
-                    ? DuplicationPieceService::brouillonDAchat($piece, $lot->utilisateur_id, $date)
-                    : DuplicationPieceService::brouillonDeVente($piece, $lot->utilisateur_id, $date);
+                    ? DuplicationPieceService::brouillonDAchat($piece, $lot->utilisateur_id, $date, $decalage)
+                    : DuplicationPieceService::brouillonDeVente($piece, $lot->utilisateur_id, $date, $decalage);
                 $crees++;
             } catch (\Throwable $e) {
                 Log::warning('[duplication en lot] #' . $lot->id . ' pièce ' . $piece->numero_facture . ' : ' . $e->getMessage());

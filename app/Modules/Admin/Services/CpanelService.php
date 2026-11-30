@@ -68,6 +68,11 @@ class CpanelService
                 return [true, $succes];
             }
             $erreurs = implode(' ; ', (array) ($reponse->json('errors') ?? [])) ?: ('HTTP ' . $reponse->status());
+            // Déjà créé sur le serveur (30/11/2026, formen.dc-knowing.com) :
+            // ce n'est pas un échec, l'étape suivante peut suivre.
+            if (stripos($erreurs, 'already exists') !== false) {
+                return [true, 'Déjà en place sur le serveur : passez à l\'étape suivante (certificat HTTPS).'];
+            }
 
             return [false, 'cPanel a refusé : ' . $erreurs];
         } catch (\Throwable $e) {

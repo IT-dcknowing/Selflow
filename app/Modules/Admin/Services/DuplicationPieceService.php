@@ -31,36 +31,82 @@ class DuplicationPieceService
         if ($decalage === 0 || $texte === '') {
             return $texte;
         }
-        $motif = '/\b(d\'|de |du mois d\'|du mois de )?(' . implode('|', self::MOIS) . ')(\s+(\d{4}))?\b/iu';
 
-        return preg_replace_callback($motif, function ($m) use ($decalage) {
-            $i = array_search(mb_strtolower($m[2]), self::MOIS, true);
-            if ($i === false) {
+        // Les mots-clés de chaque mois : en entier, sans accent, abrégés
+        // (« oct. », « déc », « sept »), en minuscules comme en capitales.
+        $variantes = [
+            ['janvier', 'janv', 'jan'], ['février', 'fevrier', 'févr', 'fevr', 'fév', 'fev'], ['mars'], ['avril', 'avr'],
+            ['mai'], ['juin'], ['juillet', 'juil'], ['août', 'aout'], ['septembre', 'sept', 'sep'],
+            ['octobre', 'oct'], ['novembre', 'nov'], ['décembre', 'decembre', 'déc', 'dec'],
+        ];
+        $abreges = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+        $indice = [];
+        foreach ($variantes as $i => $liste) {
+            foreach ($liste as $v) {
+                $indice[$v] = $i;
+            }
+        }
+        $alternatives = array_keys($indice);
+        usort($alternatives, fn ($x, $y) => mb_strlen($y) <=> mb_strlen($x));
+        $motif = "/(?<![\p{L}])((?:du\s+mois\s+)?(?:d['’]|de\s+))?(" . implode('|', array_map(fn ($v) => preg_quote($v, '/'), $alternatives)) . ")(\.)?(?![\p{L}])(\s+(\d{4}))?/iu";
+
+        $texte = preg_replace_callback($motif, function ($m) use ($decalage, $indice, $abreges) {
+            $mot = $m[2];
+            $i = $indice[mb_strtolower($mot)] ?? null;
+            if ($i === null) {
                 return $m[0];
             }
             $total = $i + $decalage;
-            $annees = intdiv($total - (($total % 12 + 12) % 12), 12);
-            $nouveau = self::MOIS[($total % 12 + 12) % 12];
-            if (mb_substr($m[2], 0, 1) === mb_strtoupper(mb_substr($m[2], 0, 1))) {
+            $nouvelIndice = (($total % 12) + 12) % 12;
+            $annees = intdiv($total - $nouvelIndice, 12);
+            $estAbrege = ! in_array(mb_strtolower($mot), array_merge(self::MOIS, ['fevrier', 'aout', 'decembre']), true);
+            $nouveau = $estAbrege ? rtrim($abreges[$nouvelIndice], '.') : self::MOIS[$nouvelIndice];
+            $point = $estAbrege && str_ends_with($abreges[$nouvelIndice], '.') ? '.' : ($m[3] ?? '');
+            if ($mot === mb_strtoupper($mot)) {
+                $nouveau = mb_strtoupper($nouveau);
+            } elseif (mb_substr($mot, 0, 1) === mb_strtoupper(mb_substr($mot, 0, 1))) {
                 $nouveau = mb_strtoupper(mb_substr($nouveau, 0, 1)) . mb_substr($nouveau, 1);
             }
+
             $prefixe = $m[1] ?? '';
             if ($prefixe !== '') {
                 $voyelle = in_array(mb_strtolower(mb_substr($nouveau, 0, 1)), ['a', 'o'], true);
-                $base = str_starts_with(mb_strtolower($prefixe), 'du mois') ? 'du mois ' : '';
-                $estMaj = ctype_upper(mb_substr($prefixe, 0, 1));
-                $prefixe = $base . ($voyelle ? "d'" : 'de ');
-                if ($estMaj) {
-                    $prefixe = mb_strtoupper(mb_substr($prefixe, 0, 1)) . mb_substr($prefixe, 1);
+                $base = preg_match('/^du\s+mois/iu', $prefixe) ? mb_substr($prefixe, 0, (int) mb_strpos(mb_strtolower($prefixe), 'mois') + 5) : '';
+                $de = $voyelle ? "d'" : 'de ';
+                if ($base === '' && ctype_upper(mb_substr($prefixe, 0, 1))) {
+                    $de = mb_strtoupper(mb_substr($de, 0, 1)) . mb_substr($de, 1);
                 }
+                $prefixe = $base . $de;
             }
-            $annee = isset($m[4]) && $m[4] !== '' ? ' ' . ((int) $m[4] + $annees) : '';
+            $annee = '';
+            if (isset($m[5]) && $m[5] !== '') {
+                $annee = preg_replace('/\d{4}$/', (string) ((int) $m[5] + $annees), $m[4]);
+            }
 
-            return $prefixe . $nouveau . $annee;
+            return $prefixe . $nouveau . $point . $annee;
+        }, $texte) ?? $texte;
+
+        // Les mois chiffrés : « 10/2026 », « 10-2026 », « 2026-10 » (jamais une
+        // date complète comme « 15/10/2026 »).
+        $avance = function (int $mois, int $an) use ($decalage): array {
+            $total = $an * 12 + ($mois - 1) + $decalage;
+
+            return [($total % 12) + 1, intdiv($total, 12)];
+        };
+        $texte = preg_replace_callback('#(?<![\d/.\-])(0?[1-9]|1[0-2])([/\-.])(20\d{2})(?![\d/.\-])#', function ($m) use ($avance) {
+            [$mo, $an] = $avance((int) $m[1], (int) $m[3]);
+
+            return (strlen($m[1]) === 2 ? str_pad((string) $mo, 2, '0', STR_PAD_LEFT) : $mo) . $m[2] . $an;
+        }, $texte) ?? $texte;
+
+        return preg_replace_callback('#(?<![\d/.\-])(20\d{2})-(0[1-9]|1[0-2])(?![\d\-])#', function ($m) use ($avance) {
+            [$mo, $an] = $avance((int) $m[2], (int) $m[1]);
+
+            return $an . '-' . str_pad((string) $mo, 2, '0', STR_PAD_LEFT);
         }, $texte) ?? $texte;
     }
 
-    private static function decalageEnMois($source, string $cible): int
+    public static function decalageEnMois($source, string $cible): int
     {
         if (! $source) {
             return 0;
@@ -71,11 +117,11 @@ class DuplicationPieceService
         return ($b->year * 12 + $b->month) - ($a->year * 12 + $a->month);
     }
 
-    public static function brouillonDeVente(Vente $vente, ?int $utilisateurId = null, ?string $date = null): BrouillonVente
+    public static function brouillonDeVente(Vente $vente, ?int $utilisateurId = null, ?string $date = null, ?int $decalageImpose = null): BrouillonVente
     {
         $vente->loadMissing(['details.produit.taxes', 'details.taxes', 'taxesPersonnalisees', 'client:id,nom']);
         $pdv = $vente->point_de_vente_id;
-        $decalage = self::decalageEnMois($vente->date_vente, $date ?? now()->toDateString());
+        $decalage = $decalageImpose ?? self::decalageEnMois($vente->date_vente, $date ?? now()->toDateString());
         $panier = [];
 
         foreach ($vente->details as $d) {
@@ -146,10 +192,10 @@ class DuplicationPieceService
         ]);
     }
 
-    public static function brouillonDAchat(Achat $achat, ?int $utilisateurId = null, ?string $date = null): BrouillonAchat
+    public static function brouillonDAchat(Achat $achat, ?int $utilisateurId = null, ?string $date = null, ?int $decalageImpose = null): BrouillonAchat
     {
         $achat->loadMissing(['details.produit', 'fournisseur:id,nom']);
-        $decalage = self::decalageEnMois($achat->date_achat, $date ?? now()->toDateString());
+        $decalage = $decalageImpose ?? self::decalageEnMois($achat->date_achat, $date ?? now()->toDateString());
         $lignes = [];
         foreach ($achat->details as $d) {
             $libre = filled($d->libelle_virtuel) || ($d->produit && self::avancerLesMois($d->produit->nom, $decalage) !== $d->produit->nom);
