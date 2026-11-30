@@ -720,6 +720,17 @@ class IntegrationFacturePortailService
             return $deja;
         }
 
+        // Le type vient d'abord du système (30/11/2026) : les mots-clés et le
+        // référentiel désignent la famille, qui sait si l'article se stocke.
+        $famille = null;
+        try {
+            $famille = \App\Modules\Admin\Services\ClassementParReferentielService::familleDe($nom);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[portail FNE] classement impossible', ['nom' => $nom, 'erreur' => $e->getMessage()]);
+        }
+        $typeReferentiel = $famille ? \App\Modules\Admin\Services\ClassementParReferentielService::typeProduit($famille) : null;
+
+        // À défaut : le compte retenu et l'unité.
         $unite = Str::lower(Str::ascii((string) $ligne->unite));
         $prestation = $estAchat
             ? !in_array(substr($compte, 0, 3), ['601', '602', '603'], true)
@@ -738,7 +749,7 @@ class IntegrationFacturePortailService
             'entreprise_id'   => $entreprise->id,
             'reference'       => $referenceLibre ? $reference : null,
             'nom'             => mb_substr($nom, 0, 255),
-            'type'            => $prestation ? 'service' : 'marchandise',
+            'type'            => $typeReferentiel ?? ($prestation ? 'service' : 'marchandise'),
             'unite'           => $ligne->unite ?: 'Unité',
             'prix_vente'      => $estAchat ? 0 : $prix,
             'prix_achat'      => $estAchat ? $prix : 0,
@@ -752,7 +763,9 @@ class IntegrationFacturePortailService
         // Le domaine et le secteur se déduisent de l'article (25/11/2026) ;
         // un échec de classement n'empêche jamais l'intégration.
         try {
-            \App\Modules\Admin\Services\ClassementParReferentielService::rattacher($entreprise, $produit);
+            if ($famille) {
+                \App\Modules\Admin\Services\ClassementParReferentielService::rattacher($entreprise, $produit, $famille);
+            }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('[portail FNE] article non classé', ['produit' => $produit->id, 'erreur' => $e->getMessage()]);
         }

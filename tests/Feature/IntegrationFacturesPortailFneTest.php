@@ -193,6 +193,23 @@ class IntegrationFacturesPortailFneTest extends TestCase
         $this->assertContains($categorie->domaine_configuration, (array) $e->domaines_souscrits);
     }
 
+    public function test_le_type_vient_des_mots_cles_avant_le_compte(): void
+    {
+        $this->seed(\Database\Seeders\ReferentielSeeder::class);
+        \App\Modules\Admin\Services\ClassementParReferentielService::oublier();
+
+        // Entreprise de commerce : le compte proposé est 701, mais « honoraires » dit service.
+        $vente = $this->service->integrer($this->facture('REF-MOT-1', [], [
+            ['description' => 'Honoraires mission d\'accompagnement', 'quantity' => 1, 'amount' => 250000],
+            ['description' => 'Chemise homme manches longues', 'quantity' => 3, 'amount' => 8000],
+        ]), $this->entreprise, Auth::id());
+
+        [$honoraires, $chemise] = $vente->details->map->produit->all();
+        $this->assertSame('service', $honoraires->type);
+        $this->assertSame('marchandise', $chemise->type);
+        $this->assertNotNull($chemise->fresh()->categorie_id);
+    }
+
     public function test_un_article_que_le_referentiel_ne_connait_pas_reste_sans_categorie(): void
     {
         $this->seed(\Database\Seeders\ReferentielSeeder::class);

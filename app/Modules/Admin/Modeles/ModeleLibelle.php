@@ -50,13 +50,15 @@ class ModeleLibelle extends Model
      */
     public const DEFAUTS = [
         // 25/11/2026 (propriétaire) : « Fact n° {numéro FNE, sinon Selflow} /
-        // libellé de l'opération », et « Rglt/Fact n° … » pour le règlement.
+        // libellé de l'opération », « Rglt/Fact n° … / … / {référence du
+        // paiement} » pour le règlement, « Avoir n° … » pour l'avoir — pour
+        // les ventes comme pour les achats.
         'FactureVente'   => ['operation' => 'Fact n° {fact} / {nature}',      'ligne' => 'Fact n° {fact} / {role}'],
         'ReglementVente' => ['operation' => 'Rglt/Fact n° {fact} / {nature}', 'ligne' => 'Rglt/Fact n° {fact} / {nature} / {reference}'],
-        'AvoirVente'     => ['operation' => 'Avoir client',          'ligne' => '{piece} / {role}'],
-        'FactureAchat'   => ['operation' => '{nature}',              'ligne' => '{piece} / {role}'],
-        'ReglementAchat' => ['operation' => 'Règlement fournisseur', 'ligne' => 'Rglt/{piece}/{reference}/Achat {produits}'],
-        'AvoirAchat'     => ['operation' => 'Avoir fournisseur',     'ligne' => '{piece} / {role}'],
+        'AvoirVente'     => ['operation' => 'Avoir n° {fact} / {nature}',     'ligne' => 'Avoir n° {fact} / {role}'],
+        'FactureAchat'   => ['operation' => 'Fact n° {fact} / {nature}',      'ligne' => 'Fact n° {fact} / {role}'],
+        'ReglementAchat' => ['operation' => 'Rglt/Fact n° {fact} / {nature}', 'ligne' => 'Rglt/Fact n° {fact} / {nature} / {reference}'],
+        'AvoirAchat'     => ['operation' => 'Avoir n° {fact} / {nature}',     'ligne' => 'Avoir n° {fact} / {role}'],
     ];
 
     /**

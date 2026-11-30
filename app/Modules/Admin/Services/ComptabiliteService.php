@@ -469,7 +469,7 @@ class ComptabiliteService
         // gauche sur une clé déjà présente, et `reference` y vaut `null`. La
         // référence du règlement n'aurait jamais atteint le libellé.
         $jetons = array_merge(
-            self::jetonsAchat($achat, $refDoc, $codeJournal, $date),
+            self::jetonsAchat($achat, $refDoc, $codeJournal, $date, self::ventilationAchat($achat)),
             ['produits' => $libelleProduits, 'reference' => $refPaiement],
         );
         $libellePaiement = LibelleEcritureService::ligne($entrepriseId, 'ReglementAchat', '', $jetons);
@@ -820,7 +820,7 @@ class ComptabiliteService
     {
         $ventilation = self::ventilationAchat($achat);
         $libelleGeneral = self::libelleGeneralAchat($ventilation);
-        return $libelleGeneral . ' — ' . $achat->numero_facture;
+        return 'Fact n° ' . self::numeroDeFactureAchat($achat) . ' / ' . $libelleGeneral;
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -1244,6 +1244,21 @@ class ComptabiliteService
         return (string) $vente->numero_facture;
     }
 
+    /**
+     * Le numéro d'une facture d'achat dans les libellés (25/11/2026) : celui
+     * de la FNE porté par le fournisseur (sans son NCC) quand la pièce en a
+     * un, sinon le numéro du fournisseur, sinon celui de Selflow.
+     */
+    public static function numeroDeFactureAchat(Achat $achat): string
+    {
+        $fournisseur = trim((string) ($achat->numero_facture_fournisseur ?? ''));
+        if ($fournisseur !== '') {
+            return preg_replace('/^\d{7}[A-Z]/', '', $fournisseur) ?: $fournisseur;
+        }
+
+        return (string) $achat->numero_facture;
+    }
+
     private static function jetonsVente(Vente $vente, ?string $refDoc, string $codeJournal, string $date, ?array $ventilation = null): array
     {
         [$produits] = self::libelleEtDescriptionProduits($vente->loadMissing('details.produit')->details);
@@ -1271,6 +1286,7 @@ class ComptabiliteService
 
         return [
             'piece'          => $refDoc,
+            'fact'           => self::numeroDeFactureAchat($achat),
             'tiers'          => $achat->fournisseur?->nom,
             'produits'       => $produits,
             'point_de_vente' => $achat->pointDeVente?->nom,

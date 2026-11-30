@@ -2028,5 +2028,245 @@
   "compte_achat": null,
   "compte_stock": null,
   "compte_variation": null
+ },
+ {
+  "profil": "informatique_bureautique",
+  "code": "ORD",
+  "nom": "Matériel informatique",
+  "type_article": "MARCHANDISE",
+  "compte_vente": "701000",
+  "compte_achat": "601000",
+  "compte_stock": "311000",
+  "compte_variation": "603110"
+ },
+ {
+  "profil": "informatique_bureautique",
+  "code": "CSM",
+  "nom": "Consommables informatiques",
+  "type_article": "MARCHANDISE",
+  "compte_vente": "701000",
+  "compte_achat": "601000",
+  "compte_stock": "311000",
+  "compte_variation": "603110"
+ },
+ {
+  "profil": "informatique_bureautique",
+  "code": "SRV",
+  "nom": "Installation et maintenance",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "electromenager",
+  "code": "ELM",
+  "nom": "Électroménager",
+  "type_article": "MARCHANDISE",
+  "compte_vente": "701000",
+  "compte_achat": "601000",
+  "compte_stock": "311000",
+  "compte_variation": "603110"
+ },
+ {
+  "profil": "electromenager",
+  "code": "SAV",
+  "nom": "Installation et dépannage",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "negoce_general",
+  "code": "MAR",
+  "nom": "Marchandises",
+  "type_article": "MARCHANDISE",
+  "compte_vente": "701000",
+  "compte_achat": "601000",
+  "compte_stock": "311000",
+  "compte_variation": "603110"
+ },
+ {
+  "profil": "negoce_general",
+  "code": "LIV",
+  "nom": "Transport facturé",
+  "type_article": "ACCESSOIRE",
+  "compte_vente": "707000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "conseil_etudes",
+  "code": "MIS",
+  "nom": "Missions et honoraires",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "conseil_etudes",
+  "code": "FOR",
+  "nom": "Formations",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "conseil_etudes",
+  "code": "DEB",
+  "nom": "Débours refacturés",
+  "type_article": "ACCESSOIRE",
+  "compte_vente": "707000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "hse_sst",
+  "code": "MIS",
+  "nom": "Missions et audits SST",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "hse_sst",
+  "code": "FOR",
+  "nom": "Formations sécurité",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "hse_sst",
+  "code": "EPI",
+  "nom": "Équipements de protection",
+  "type_article": "MARCHANDISE",
+  "compte_vente": "701000",
+  "compte_achat": "601000",
+  "compte_stock": "311000",
+  "compte_variation": "603110"
+ },
+ {
+  "profil": "informatique_services",
+  "code": "DEV",
+  "nom": "Développement et intégration",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "informatique_services",
+  "code": "MNT",
+  "nom": "Support et hébergement",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "informatique_services",
+  "code": "LIC",
+  "nom": "Licences revendues",
+  "type_article": "MARCHANDISE",
+  "compte_vente": "701000",
+  "compte_achat": "601000",
+  "compte_stock": "311000",
+  "compte_variation": "603110"
+ },
+ {
+  "profil": "nettoyage",
+  "code": "PRE",
+  "nom": "Prestations de nettoyage",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "nettoyage",
+  "code": "CSM",
+  "nom": "Produits d'entretien",
+  "type_article": "CONSOMMABLE",
+  "compte_vente": null,
+  "compte_achat": "604000",
+  "compte_stock": "330000",
+  "compte_variation": "603300"
+ },
+ {
+  "profil": "gardiennage",
+  "code": "PRE",
+  "nom": "Prestations de gardiennage",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "gardiennage",
+  "code": "EQP",
+  "nom": "Équipements de sécurité",
+  "type_article": "CONSOMMABLE",
+  "compte_vente": null,
+  "compte_achat": "604000",
+  "compte_stock": "330000",
+  "compte_variation": "603300"
+ },
+ {
+  "profil": "communication_publicite",
+  "code": "PRE",
+  "nom": "Prestations de communication",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "communication_publicite",
+  "code": "IMP",
+  "nom": "Supports imprimés",
+  "type_article": "PRODUIT_FINI",
+  "compte_vente": "702000",
+  "compte_achat": null,
+  "compte_stock": "360000",
+  "compte_variation": "736000"
+ },
+ {
+  "profil": "transit_logistique",
+  "code": "PRE",
+  "nom": "Prestations de transit",
+  "type_article": "SERVICE",
+  "compte_vente": "706000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
+ },
+ {
+  "profil": "transit_logistique",
+  "code": "DEB",
+  "nom": "Débours refacturés",
+  "type_article": "ACCESSOIRE",
+  "compte_vente": "707000",
+  "compte_achat": null,
+  "compte_stock": null,
+  "compte_variation": null
  }
 ]

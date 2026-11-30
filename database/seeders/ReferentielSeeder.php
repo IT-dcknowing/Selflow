@@ -37,6 +37,7 @@ class ReferentielSeeder extends Seeder
             $profils    = $this->chargerProfils($categories);
             $familles   = $this->chargerFamilles($profils, $types);
             $this->chargerArticles($profils, $familles, $types);
+            $this->chargerMotsCles($familles);
         });
 
         $this->command?->info(sprintf(
@@ -224,6 +225,39 @@ class ReferentielSeeder extends Seeder
                     'compte_stock'    => $ligne['compte_stock'],
                 ]
             );
+        }
+    }
+
+    /**
+     * Les mots et libellés qui désignent une famille (30/11/2026). Ceux que le
+     * superadministrateur a ajoutés ne sont pas écrasés.
+     *
+     * @param  array<string, int>  $familles  « profil|famille » → id
+     */
+    private function chargerMotsCles(array $familles): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('referentiel_mots_cles') || !is_file(database_path('data/referentiel/mots_cles.json'))) {
+            return;
+        }
+
+        foreach ($this->lire('mots_cles') as $ligne) {
+            $cle = $ligne['profil'] . '|' . $ligne['famille'];
+            if (!isset($familles[$cle])) {
+                throw new \RuntimeException("Mots-clés : famille « {$cle} » inconnue.");
+            }
+            foreach ($ligne['mots'] as $mot) {
+                $mot = \App\Modules\Admin\Modeles\Referentiel\MotCle::normaliser($mot);
+                if ($mot === '') {
+                    continue;
+                }
+                $existant = \App\Modules\Admin\Modeles\Referentiel\MotCle::where('mot', $mot)->first();
+                if ($existant && $existant->source !== \App\Modules\Admin\Modeles\Referentiel\MotCle::REFERENTIEL) {
+                    continue;
+                }
+                \App\Modules\Admin\Modeles\Referentiel\MotCle::updateOrCreate(['mot' => $mot],
+                    ['famille_id' => $familles[$cle], 'source' => \App\Modules\Admin\Modeles\Referentiel\MotCle::REFERENTIEL,
+                     'poids' => !empty($ligne['generique']) ? \App\Modules\Admin\Modeles\Referentiel\MotCle::GENERIQUE : \App\Modules\Admin\Modeles\Referentiel\MotCle::PRECIS]);
+            }
         }
     }
 }

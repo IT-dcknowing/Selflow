@@ -27,7 +27,8 @@ class JournaliserVisite
         $reponse = $next($request);
 
         try {
-            if (!self::active() || $request->isMethod('OPTIONS')) {
+            // La mesure du temps d'affichage n'est pas une visite (25/11/2026).
+            if (!self::active() || $request->isMethod('OPTIONS') || $request->routeIs('mesure.affichage')) {
                 return $reponse;
             }
 
