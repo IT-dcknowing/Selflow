@@ -122,4 +122,29 @@ class RecurrencesDeFacturesTest extends TestCase
         $this->moi()->get(route('admin.ventes.recurrences'))->assertOk()->assertSee('3×');
         $this->moi()->get(route('admin.achats.recurrences'))->assertOk()->assertSee("Récurrences d'achat");
     }
+
+    /** 30/11/2026 : « duplique toutes les factures de novembre en brouillon », tout de suite ou programmé. */
+    public function test_dupliquer_toutes_les_factures_d_un_mois_en_brouillon(): void
+    {
+        foreach (['2026-11-03', '2026-11-20', '2026-10-15'] as $d) {
+            $this->facturer($d);
+        }
+
+        $this->moi()->post(route('admin.ventes.duplication_lot'), [
+            'du' => '2026-11-01', 'au' => '2026-11-30', 'executer_le' => now()->toDateString(), 'date_brouillons' => '2026-12-01',
+        ])->assertSessionHas('succes');
+        $this->assertSame(2, BrouillonVente::count(), 'Les deux factures de novembre, pas celle d\'octobre.');
+        $this->assertSame('2026-12-01', BrouillonVente::first()->donnees['date_vente']);
+
+        // Programmée : rien avant la date, tout à la date.
+        $this->moi()->post(route('admin.ventes.duplication_lot'), [
+            'du' => '2026-10-01', 'au' => '2026-10-31', 'executer_le' => now()->addDays(5)->toDateString(),
+        ])->assertSessionHas('succes');
+        $this->assertSame(2, BrouillonVente::count());
+        $this->travelTo(now()->addDays(5)->setTime(9, 0));
+        $this->artisan('selflow:recurrences')->assertSuccessful();
+        $this->assertSame(3, BrouillonVente::count());
+
+        $this->moi()->get(route('admin.ventes.recurrences'))->assertOk()->assertSee('brouillon(s) créé(s)');
+    }
 }

@@ -26,6 +26,72 @@
 @if(session('succes'))<div class="alert alert-success" style="margin-bottom:12px;"><i class="fas fa-circle-check"></i> {{ session('succes') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger" style="margin-bottom:12px;"><i class="fas fa-triangle-exclamation"></i> {{ $errors->first() }}</div>@endif
 
+{{-- Dupliquer en lot (30/11/2026) --}}
+<div class="card" style="padding:16px; margin-bottom:16px;" id="lot">
+    <h3 style="margin:0 0 4px; font-size:15px;"><i class="fas fa-copy"></i> Dupliquer toutes les factures d'une période</h3>
+    <p style="font-size:12.5px; color:var(--text-3); margin:0 0 10px;">Par exemple toutes les factures de novembre : chacune devient un brouillon, modifiable avant validation. Exécutée tout de suite si la date est aujourd'hui, sinon à la date choisie.</p>
+    <form method="POST" action="{{ route($prefixe . '.duplication_lot') }}" style="display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); align-items:end;">
+        @csrf
+        <div>
+            <label class="form-label">Mois (raccourci)</label>
+            <input type="month" class="form-control" value="{{ now()->subMonthNoOverflow()->format('Y-m') }}" onchange="moisDuLot(this.value)">
+        </div>
+        <div><label class="form-label">Du</label><input type="date" name="du" id="lotDu" class="form-control" required value="{{ old('du', now()->subMonthNoOverflow()->startOfMonth()->toDateString()) }}"></div>
+        <div><label class="form-label">Au</label><input type="date" name="au" id="lotAu" class="form-control" required value="{{ old('au', now()->subMonthNoOverflow()->endOfMonth()->toDateString()) }}"></div>
+        <div>
+            <label class="form-label">{{ $tiersLibelle }} (facultatif)</label>
+            <select name="tiers_id" class="form-control"><option value="">Tous</option>@foreach($tiers as $t)<option value="{{ $t->id }}">{{ $t->nom }}</option>@endforeach</select>
+        </div>
+        <div><label class="form-label">Exécuter le</label><input type="date" name="executer_le" class="form-control" required min="{{ now()->toDateString() }}" value="{{ old('executer_le', now()->toDateString()) }}"></div>
+        <div><label class="form-label">Date des brouillons</label><input type="date" name="date_brouillons" class="form-control" value="{{ old('date_brouillons') }}" title="Par défaut : la date d'exécution"></div>
+        <div><label class="form-label">Libellé (facultatif)</label><input type="text" name="libelle" class="form-control" maxlength="190" placeholder="Factures de décembre…"></div>
+        <div><button class="btn btn-primary"><i class="fas fa-copy"></i> Dupliquer en brouillon</button></div>
+    </form>
+    @if($lots->isNotEmpty())
+    <table class="table" style="width:100%; font-size:12.5px; margin-top:12px;">
+        <thead><tr><th>Période</th><th>Libellé</th><th>Exécution</th><th>Statut</th><th></th></tr></thead>
+        <tbody>
+        @foreach($lots as $lot)
+            <tr>
+                <td>{{ $lot->du->format('d/m/Y') }} → {{ $lot->au->format('d/m/Y') }}</td>
+                <td>{{ $lot->libelle ?: '—' }}</td>
+                <td>{{ $lot->executer_le->format('d/m/Y') }}</td>
+                <td>@if($lot->statut === 'faite')<span style="color:#047857; font-weight:700;">{{ $lot->crees }} brouillon(s) créé(s)</span>@else<span style="color:#b45309; font-weight:700;">Programmée</span>@endif</td>
+                <td style="text-align:right; white-space:nowrap;">
+                    @if($lot->statut === 'programmee')
+                    <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('lot-{{ $lot->id }}').toggleAttribute('hidden')"><i class="fas fa-pen"></i></button>
+                    @endif
+                    <form method="POST" action="{{ route($prefixe . '.duplication_lot.supprimer', $lot) }}" style="display:inline;" onsubmit="return confirm('Supprimer cette ligne ?');">@csrf @method('DELETE')<button class="btn btn-outline btn-sm" style="color:var(--danger);"><i class="fas fa-trash"></i></button></form>
+                </td>
+            </tr>
+            @if($lot->statut === 'programmee')
+            <tr id="lot-{{ $lot->id }}" hidden><td colspan="5" style="background:var(--bg3);">
+                <form method="POST" action="{{ route($prefixe . '.duplication_lot.modifier', $lot) }}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+                    @csrf @method('PUT')
+                    <label style="font-size:12px;">Du <input type="date" name="du" value="{{ $lot->du->toDateString() }}" class="form-control form-control-sm" required></label>
+                    <label style="font-size:12px;">Au <input type="date" name="au" value="{{ $lot->au->toDateString() }}" class="form-control form-control-sm" required></label>
+                    <label style="font-size:12px;">Exécuter le <input type="date" name="executer_le" min="{{ now()->toDateString() }}" value="{{ $lot->executer_le->toDateString() }}" class="form-control form-control-sm" required></label>
+                    <label style="font-size:12px;">Date des brouillons <input type="date" name="date_brouillons" value="{{ $lot->date_brouillons?->toDateString() }}" class="form-control form-control-sm"></label>
+                    <label style="font-size:12px;">Libellé <input type="text" name="libelle" value="{{ $lot->libelle }}" class="form-control form-control-sm"></label>
+                    <button class="btn btn-primary btn-sm">Enregistrer</button>
+                </form>
+            </td></tr>
+            @endif
+        @endforeach
+        </tbody>
+    </table>
+    @endif
+</div>
+<script>
+function moisDuLot(v) {
+    if (!v) return;
+    var p = v.split('-'), a = parseInt(p[0], 10), m = parseInt(p[1], 10);
+    var fin = new Date(a, m, 0).getDate();
+    document.getElementById('lotDu').value = v + '-01';
+    document.getElementById('lotAu').value = v + '-' + String(fin).padStart(2, '0');
+}
+</script>
+
 {{-- Programmer --}}
 <div class="card" style="padding:16px; margin-bottom:16px;" id="programmer">
     <h3 style="margin:0 0 10px; font-size:15px;"><i class="fas fa-calendar-plus"></i> Programmer une facture</h3>

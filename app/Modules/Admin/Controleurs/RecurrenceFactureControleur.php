@@ -58,7 +58,16 @@ class RecurrenceFactureControleur extends Controller
                 ->where('etape', 'Facture')->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))
                 ->latest('date_vente')->latest('id')->limit(300)->get();
 
+        $lots = \App\Support\Structure::aTable('duplications_lot')
+            ? \App\Modules\Admin\Modeles\DuplicationLot::where('entreprise_id', $eid)->where('nature', $nature)->latest('id')->limit(50)->get()
+            : collect();
+        $tiers = $nature === 'achat'
+            ? \App\Modules\Admin\Modeles\Fournisseur::where('entreprise_id', $eid)->orderBy('nom')->get(['id', 'nom'])
+            : \App\Modules\Admin\Modeles\Client::where('entreprise_id', $eid)->orderBy('nom')->get(['id', 'nom']);
+
         return view('admin::recurrences.index', [
+            'lots'           => $lots,
+            'tiers'          => $tiers,
             'nature'         => $nature,
             'programmations' => $programmations,
             'recurrentes'    => RecurrenceFactureService::lesPlusRecurrentes($eid, $nature),
@@ -116,6 +125,63 @@ class RecurrenceFactureControleur extends Controller
         RecurrenceFactureService::executer();
 
         return back()->with('succes', 'Récurrence modifiée.');
+    }
+
+    /**
+     * La duplication en lot (30/11/2026) : toutes les factures d'une période
+     * (d'un client ou fournisseur, au choix) en brouillon, tout de suite si la
+     * date d'exécution est aujourd'hui, sinon à cette date.
+     */
+    public function dupliquerLot(Request $request): RedirectResponse
+    {
+        $nature = $this->nature($request);
+        $donnees = $request->validate([
+            'du'              => ['required', 'date'],
+            'au'              => ['required', 'date', 'after_or_equal:du'],
+            'tiers_id'        => ['nullable', 'integer'],
+            'executer_le'     => ['required', 'date', 'after_or_equal:today'],
+            'date_brouillons' => ['nullable', 'date'],
+            'libelle'         => ['nullable', 'string', 'max:190'],
+        ], ['executer_le.after_or_equal' => 'La date d\'exécution doit être aujourd\'hui ou plus tard.']);
+
+        $lot = new \App\Modules\Admin\Modeles\DuplicationLot($donnees + [
+            'entreprise_id' => Auth::user()->entreprise_id, 'nature' => $nature, 'utilisateur_id' => Auth::id(), 'statut' => 'programmee',
+        ]);
+        $nombre = RecurrenceFactureService::piecesDuLot($lot)->count();
+        if ($nombre === 0) {
+            return back()->withInput()->withErrors(['du' => 'Aucune facture sur cette période.']);
+        }
+        $lot->save();
+
+        if ($lot->executer_le->lte(today())) {
+            $crees = RecurrenceFactureService::executerLot($lot);
+
+            return back()->with('succes', $crees . ' facture(s) dupliquée(s) en brouillon. Retrouvez-les dans les brouillons.');
+        }
+
+        return back()->with('succes', 'Duplication programmée : ' . $nombre . ' facture(s) seront dupliquées en brouillon le ' . $lot->executer_le->format('d/m/Y') . '.');
+    }
+
+    public function modifierLot(Request $request, \App\Modules\Admin\Modeles\DuplicationLot $lot): RedirectResponse
+    {
+        abort_unless((int) $lot->entreprise_id === (int) Auth::user()->entreprise_id && $lot->statut === 'programmee', 404);
+        $lot->update($request->validate([
+            'du'              => ['required', 'date'],
+            'au'              => ['required', 'date', 'after_or_equal:du'],
+            'executer_le'     => ['required', 'date', 'after_or_equal:today'],
+            'date_brouillons' => ['nullable', 'date'],
+            'libelle'         => ['nullable', 'string', 'max:190'],
+        ]));
+
+        return back()->with('succes', 'Duplication programmée modifiée.');
+    }
+
+    public function supprimerLot(\App\Modules\Admin\Modeles\DuplicationLot $lot): RedirectResponse
+    {
+        abort_unless((int) $lot->entreprise_id === (int) Auth::user()->entreprise_id, 404);
+        $lot->delete();
+
+        return back()->with('succes', 'Duplication programmée supprimée.');
     }
 
     public function supprimer(RecurrenceFacture $recurrence): RedirectResponse

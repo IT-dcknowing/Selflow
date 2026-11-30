@@ -69,6 +69,33 @@ class BrouillonVenteControleur extends Controller
             ->with('brouillon_enregistre', true);
     }
 
+    /** Voir le brouillon en entier : client, lignes, remises, totaux, paiement prévu (30/11/2026). */
+    public function voir(BrouillonVente $brouillon): View
+    {
+        abort_unless((int) $brouillon->entreprise_id === (int) Auth::user()->entreprise_id, 404);
+        $d = (array) $brouillon->donnees;
+        $lignes = collect((array) ($d['panier'] ?? []))->map(fn ($l) => [
+            'libelle' => (string) ($l['nom'] ?? 'Article'),
+            'quantite' => (float) ($l['qte'] ?? 0),
+            'unite' => (string) ($l['unite'] ?? 'Unité'),
+            'prix' => (float) ($l['prix'] ?? 0),
+            'remise' => (float) ($l['remise_taux'] ?? 0),
+            'tva' => (float) ($l['tva'] ?? 0),
+            'libre' => (bool) ($l['isVirtual'] ?? false),
+        ])->values();
+
+        return view('admin::brouillons.voir', [
+            'brouillon' => $brouillon,
+            'nature' => 'vente',
+            'tiers' => ! empty($d['client_id']) ? Client::where('entreprise_id', Auth::user()->entreprise_id)->find((int) $d['client_id'])?->nom : null,
+            'date' => $d['date_vente'] ?? null,
+            'donnees' => $d,
+            'lignes' => $lignes,
+            'lienFacture' => route((request()->routeIs('caissier.*') ? 'caissier' : 'admin') . '.ventes.nouvelle', ['brouillon' => $brouillon->id]),
+            'lienListe' => route((request()->routeIs('caissier.*') ? 'caissier' : 'admin') . '.ventes.brouillons'),
+        ]);
+    }
+
     public function supprimer(BrouillonVente $brouillon): RedirectResponse
     {
         abort_unless((int) $brouillon->entreprise_id === (int) Auth::user()->entreprise_id, 404);

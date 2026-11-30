@@ -27,6 +27,7 @@
                 <td style="text-align:right; font-weight:700;">{{ number_format($b->total, 0, ',', ' ') }} F</td>
                 <td>{{ trim(($b->utilisateur?->prenom ?? '') . ' ' . ($b->utilisateur?->nom ?? '')) }}</td>
                 <td style="text-align:right; white-space:nowrap;">
+                    <a href="{{ route('admin.achats.brouillons.voir', $b) }}" class="btn btn-outline btn-sm"><i class="fas fa-eye"></i> Voir</a>
                     <a href="{{ route('admin.achats.nouveau', ['brouillon' => $b->id]) }}" class="btn btn-primary btn-sm"><i class="fas fa-file-invoice"></i> Passer en facture</a>
                     <form method="POST" action="{{ route('admin.achats.brouillons.supprimer', $b) }}" style="display:inline;" onsubmit="return confirm('Supprimer ce brouillon ?');">
                         @csrf @method('DELETE')

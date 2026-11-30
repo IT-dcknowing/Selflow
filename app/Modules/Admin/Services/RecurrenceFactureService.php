@@ -59,6 +59,59 @@ class RecurrenceFactureService
         return $crees;
     }
 
+    /** Les factures d'une période (et d'un tiers) que la duplication en lot reprend. */
+    public static function piecesDuLot(\App\Modules\Admin\Modeles\DuplicationLot $lot): Collection
+    {
+        if ($lot->nature === 'achat') {
+            return Achat::whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $lot->entreprise_id))
+                ->where('etape', 'Facture')->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))
+                ->whereDate('date_achat', '>=', $lot->du)->whereDate('date_achat', '<=', $lot->au)
+                ->when($lot->tiers_id, fn ($q) => $q->where('fournisseur_id', $lot->tiers_id))
+                ->orderBy('date_achat')->orderBy('id')->get();
+        }
+
+        return Vente::whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $lot->entreprise_id))
+            ->where('etape', 'Facture')->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))
+            ->where(fn ($q) => $q->whereNull('statut')->orWhere('statut', '!=', Vente::STATUT_ANNULEE))
+            ->whereDate('date_vente', '>=', $lot->du)->whereDate('date_vente', '<=', $lot->au)
+            ->when($lot->tiers_id, fn ($q) => $q->where('client_id', $lot->tiers_id))
+            ->orderBy('date_vente')->orderBy('id')->get();
+    }
+
+    /** Exécute une duplication en lot : un brouillon par facture de la période. */
+    public static function executerLot(\App\Modules\Admin\Modeles\DuplicationLot $lot): int
+    {
+        $date = ($lot->date_brouillons ?? $lot->executer_le ?? now())->toDateString();
+        $crees = 0;
+        foreach (self::piecesDuLot($lot) as $piece) {
+            try {
+                $piece instanceof Achat
+                    ? DuplicationPieceService::brouillonDAchat($piece, $lot->utilisateur_id, $date)
+                    : DuplicationPieceService::brouillonDeVente($piece, $lot->utilisateur_id, $date);
+                $crees++;
+            } catch (\Throwable $e) {
+                Log::warning('[duplication en lot] #' . $lot->id . ' pièce ' . $piece->numero_facture . ' : ' . $e->getMessage());
+            }
+        }
+        $lot->update(['statut' => 'faite', 'crees' => $crees, 'faite_le' => now()]);
+
+        return $crees;
+    }
+
+    /** Les duplications en lot dont la date est arrivée. */
+    public static function executerLesLots(?\Illuminate\Support\Carbon $aujourdhui = null): int
+    {
+        if (! Structure::aTable('duplications_lot')) {
+            return 0;
+        }
+        $n = 0;
+        foreach (\App\Modules\Admin\Modeles\DuplicationLot::where('statut', 'programmee')->whereDate('executer_le', '<=', ($aujourdhui ?? now())->toDateString())->get() as $lot) {
+            $n += self::executerLot($lot);
+        }
+
+        return $n;
+    }
+
     /**
      * Les factures qui reviennent le plus : même client (ou fournisseur) et
      * mêmes articles, sur les douze derniers mois.

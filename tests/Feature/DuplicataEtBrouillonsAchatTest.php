@@ -69,6 +69,9 @@ class DuplicataEtBrouillonsAchatTest extends TestCase
         $this->assertEquals(10 - 3, Stock::where('produit_id', $this->riz->id)->value('quantite_disponible'), 'Le duplicata ne touche pas au stock.');
 
         $this->moi()->get(route('admin.ventes.nouvelle', ['brouillon' => $b->id]))->assertOk()->assertSee('Duplicata de', false);
+        // « Voir » : le brouillon en entier (30/11/2026).
+        $this->moi()->get(route('admin.ventes.brouillons'))->assertOk()->assertSee(route('admin.ventes.brouillons.voir', $b));
+        $this->moi()->get(route('admin.ventes.brouillons.voir', $b))->assertOk()->assertSee('Riz 25 kg')->assertSee('Kouassi')->assertSee('Passer en facture');
     }
 
     public function test_un_achat_se_met_en_brouillon_puis_se_duplique(): void
@@ -84,6 +87,7 @@ class DuplicataEtBrouillonsAchatTest extends TestCase
         $this->assertEquals(35000, $b->total);
         $this->moi()->get(route('admin.achats.brouillons'))->assertOk()->assertSee('Grossiste Abobo');
         $this->moi()->get(route('admin.achats.nouveau', ['brouillon' => $b->id]))->assertOk()->assertSee('Brouillon rouvert', false);
+        $this->moi()->get(route('admin.achats.brouillons.voir', $b))->assertOk()->assertSee('Riz 25 kg')->assertSee('Grossiste Abobo')->assertSee('35 000 F');
 
         // L'achat enregistré depuis le brouillon le retire de la liste.
         $this->moi()->post(route('admin.achats.enregistrer'), [

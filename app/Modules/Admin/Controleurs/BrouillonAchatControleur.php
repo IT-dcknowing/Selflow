@@ -75,6 +75,35 @@ class BrouillonAchatControleur extends Controller
             ->with('brouillon_enregistre', true);
     }
 
+    /** Voir le brouillon d'achat en entier (30/11/2026). */
+    public function voir(BrouillonAchat $brouillon): View
+    {
+        abort_unless((int) $brouillon->entreprise_id === (int) Auth::user()->entreprise_id, 404);
+        $d = (array) $brouillon->donnees;
+        $noms = \App\Modules\Admin\Modeles\Produit::where('entreprise_id', Auth::user()->entreprise_id)
+            ->whereIn('id', collect((array) ($d['lignes'] ?? []))->pluck('produit_id')->filter())->pluck('nom', 'id');
+        $lignes = collect((array) ($d['lignes'] ?? []))->map(fn ($l) => [
+            'libelle' => filled($l['libelle_virtuel'] ?? null) ? $l['libelle_virtuel'] : ($noms[(int) ($l['produit_id'] ?? 0)] ?? 'Article'),
+            'quantite' => (float) ($l['quantite'] ?? 0),
+            'unite' => (string) ($l['unite'] ?? 'Unité'),
+            'prix' => (float) ($l['prix_unitaire'] ?? 0),
+            'remise' => (float) ($l['remise_taux'] ?? 0),
+            'tva' => 0.0,
+            'libre' => blank($l['produit_id'] ?? null),
+        ])->values();
+
+        return view('admin::brouillons.voir', [
+            'brouillon' => $brouillon,
+            'nature' => 'achat',
+            'tiers' => ! empty($d['fournisseur_id']) ? Fournisseur::where('entreprise_id', Auth::user()->entreprise_id)->find((int) $d['fournisseur_id'])?->nom : ($d['fournisseur_nom_bapa'] ?? null),
+            'date' => $d['date_achat'] ?? null,
+            'donnees' => $d,
+            'lignes' => $lignes,
+            'lienFacture' => route('admin.achats.nouveau', ['brouillon' => $brouillon->id]),
+            'lienListe' => route('admin.achats.brouillons'),
+        ]);
+    }
+
     public function supprimer(BrouillonAchat $brouillon): RedirectResponse
     {
         abort_unless((int) $brouillon->entreprise_id === (int) Auth::user()->entreprise_id, 404);

@@ -12222,6 +12222,47 @@ option renommée « Prestataires », reprise des factures « apporteur »).
 - Tests : `SuppressionEtTracabiliteTest` (+1, et contrôle des mouvements et
   écritures), `LibellesEcritureTest` à la règle.
 
+### Lot 190 — FOR MEN : passages en salon (servir d'abord, régler ensuite) — **TERMINÉ le 30/11/2026**
+
+- Module sur mesure **« passages »** (Superadmin › Sur mesure, à activer avec
+  « prestataires » pour la liste des employés, et « connexion » sans
+  « accueil » : `formen.dc-knowing.com` mène alors droit à la connexion).
+- **Passages en cours** (Ventes) : ouvrir un passage pour un client (existant,
+  ou nouveau : nom et téléphone) ; y ajouter à tout moment prestations,
+  produits ou lignes libres, avec quantité, prix, remise et **l'employé qui
+  exécute** ; modifier (libellé compris) ou retirer une ligne ; annuler.
+- **Régler un client** : on choisit le client, ses passages ouverts
+  s'affichent (cochables), le total se calcule ; mode de paiement Caisse,
+  Mobile Money, Banque ou à crédit. La facture est établie par
+  `VenteControleur::enregistrer` : stock, écritures, caisse, normalisation
+  et timbre suivent les règles habituelles ; l'employé est repris sur chaque
+  ligne (« Réalisé par »). Une ligne renommée part en ligne libre (TVA du
+  régime de l'entreprise, comme toute ligne libre).
+- Tables `passages`, `passage_lignes` (migration `2026_11_30_000011`).
+- Tests : `PassagesEnSalonTest` (2).
+
+### Lot 191 — Duplication en lot, pas à pas aligné sur la caisse, devis sans paiement, « Voir » un brouillon — **TERMINÉ le 30/11/2026**
+
+- **Dupliquer en lot** (ventes et achats, Récurrences › « Dupliquer toutes les
+  factures d'une période », bouton « Dupliquer en lot » en tête des
+  factures) : « toutes les factures de novembre » (raccourci mois, ou du… au…,
+  client/fournisseur facultatif) deviennent des brouillons, à la date choisie.
+  Tout de suite si la date d'exécution est aujourd'hui, sinon à cette date
+  (`selflow:recurrences`) ; une duplication programmée se modifie ou se
+  supprime. Table `duplications_lot` (migration `2026_11_30_000012`).
+- **Pas à pas** : la boîte de chaque ligne a le **libellé modifiable**, la
+  remise en % ou en F selon le réglage, « Réalisé par » et le patient, comme
+  le panier de la caisse. Un article renommé passe avec les lignes libres.
+- **Devis et bon de commande** (caisse et pas à pas) : plus de timbre ni de
+  « Net à payer » mais « Total du devis » / « Total du bon de commande » ; le
+  bloc de paiement reste masqué ; en pas à pas, l'étape 3 devient « Taxes ».
+  Les montants de chaque ligne et les totaux restent calculés.
+- **Brouillons** (vente et achat) : bouton « Voir » : client ou fournisseur,
+  date, document, paiement prévu, toutes les lignes, remises, taxes et total
+  estimé, avec « Passer en facture ».
+- Tests : `RecurrencesDeFacturesTest` (+1), `DuplicataEtBrouillonsAchatTest`
+  (vues des brouillons).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

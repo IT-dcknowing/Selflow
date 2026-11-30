@@ -86,6 +86,12 @@
         <i class="fas fa-rotate" style="font-size:14px; color:var(--primary);"></i> Récurrences
     </a>
     @endif
+    @if(!$isCaissier && Route::has('admin.ventes.duplication_lot'))
+    <a href="{{ route('admin.ventes.recurrences') }}#lot"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-copy" style="font-size:14px; color:var(--primary);"></i> Dupliquer en lot
+    </a>
+    @endif
     <a href="{{ route($routeBase, ['etape' => 'Devis']) }}"
        style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; transition:all 0.2s;
               {{ $etapeActive === 'Devis' && !$voirArchives ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:0.5px solid var(--border);' }}">

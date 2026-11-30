@@ -453,7 +453,7 @@
                     <div class="total-row" id="ligneTimbre" style="display:none;">
                         <span>Timbre de quittance</span><span id="totalTimbre">0 F</span>
                     </div>
-                    <div class="total-row grand"><span>Net à payer</span><span id="netAPayer">0 F</span></div>
+                    <div class="total-row grand"><span id="libelleNetAPayer">Net à payer</span><span id="netAPayer">0 F</span></div>
                 </div>
 
                 {{-- Taxes sur total TTC (champ `customTaxes` de la FNE) --}}
@@ -804,7 +804,7 @@
         <i class="fas fa-shopping-cart"></i>
         <strong id="barrePasNb">0 article</strong>
         <span class="barre-pas-sep">·</span>
-        <span>Net à payer <strong id="barrePasNet">0 F</strong></span>
+        <span><span id="libelleBarrePasNet">Net à payer</span> <strong id="barrePasNet">0 F</strong></span>
     </div>
     <div style="display:flex; gap:8px;">
         <button type="button" class="btn btn-outline" onclick="ouvrirSaisieLibre()"><i class="fas fa-plus"></i> Saisie libre</button>
@@ -1128,6 +1128,13 @@ function selectionnerEtapeVente(btn) {
     if (blocValidite) {
         blocValidite.style.display = (etape === 'Devis' || etape === 'Bon de commande') ? 'block' : 'none';
     }
+
+    // Pas à pas : l'étape « Règlement » n'a pas lieu d'être pour une offre.
+    const fil3 = document.querySelector('#filEtapes [data-fil="3"]');
+    if (fil3) fil3.innerHTML = '<span>3</span> ' + (etape === 'Facture' ? 'Règlement' : 'Taxes');
+    const fil4 = document.querySelector('#filEtapes [data-fil="4"]');
+    if (fil4) fil4.innerHTML = '<span>4</span> ' + (etape === 'Facture' ? 'Valider et facturer' : (etape === 'Devis' ? 'Valider le devis' : 'Valider le bon de commande'));
+    if (typeof calculerTotaux === 'function') setTimeout(calculerTotaux, 0);
 
     if (etape === 'Facture') {
         blocPaiement.style.display = 'block';
@@ -2083,7 +2090,13 @@ function calculerTotaux() {
 
     // Le timbre porte sur la somme reellement encaissee, taxes comprises.
     const modePaiement = document.getElementById('modePaiementInput')?.value;
-    const timbre = timbreDeQuittance(totalTtc + totalAutresTaxes, modePaiement);
+    // Un devis ou un bon de commande n'est pas encaissé : ni timbre, ni
+    // « net à payer » (30/11/2026, propriétaire) ; seulement son total.
+    const etapeEnCours = document.getElementById('etapeInput')?.value || 'Facture';
+    const estOffre = etapeEnCours !== 'Facture';
+    const timbre = estOffre ? 0 : timbreDeQuittance(totalTtc + totalAutresTaxes, modePaiement);
+    const libelleNet = document.getElementById('libelleNetAPayer');
+    if (libelleNet) libelleNet.textContent = estOffre ? (etapeEnCours === 'Devis' ? 'Total du devis' : 'Total du bon de commande') : 'Net à payer';
     const ligneTimbre = document.getElementById('ligneTimbre');
     if (ligneTimbre) ligneTimbre.style.display = timbre > 0 ? '' : 'none';
     document.getElementById('totalTimbre').textContent = formatFcfa(timbre);
@@ -2217,6 +2230,11 @@ function remplirBoite(boite, id, item) {
     const cle = "'" + String(id).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
     if (!boite.dataset.pret) {
         boite.innerHTML = `
+            <label style="flex-basis:100%;">Libellé
+                <input type="text" class="form-control" data-champ="nom" maxlength="255"
+                       title="Modifier le libellé d'un article du catalogue en fait une ligne libre"
+                       onchange="saisirLibelle(${cle}, this)">
+            </label>
             <label>Quantité
                 <input type="number" class="form-control" data-champ="qte" min="0.001" step="0.001" style="width:90px;"
                        onchange="saisirQte(${cle}, this.value)">
@@ -2229,11 +2247,12 @@ function remplirBoite(boite, id, item) {
                 <input type="number" class="form-control" data-champ="prix" min="0" step="0.01" style="width:120px;"
                        oninput="saisirPrix(${cle}, this.value)">
             </label>
-            <label>Remise (%)
-                <input type="number" class="form-control" data-champ="remise" min="0" max="100" step="0.01" style="width:80px;"
+            <label>${REMISE_EN_MONTANT ? 'Remise (F)' : 'Remise (%)'}
+                <input type="number" class="form-control" data-champ="remise" min="0" ${REMISE_EN_MONTANT ? 'step="1" style="width:100px;"' : 'max="100" step="0.01" style="width:80px;"'}
                        oninput="saisirRemiseLigne(${cle}, this.value)">
             </label>
             <label>TVA <span data-champ="tva"></span></label>
+            <span data-champ="extra" style="display:contents;"></span>
             <div class="boite-total">Total HT de la ligne<strong data-champ="total"></strong></div>
             <button type="button" class="boite-retirer" title="Retirer la ligne" onclick="supprimerItem(${cle})"><i class="fas fa-trash"></i></button>
             <div class="boite-taxes" data-champ="taxes"></div>`;
@@ -2246,7 +2265,15 @@ function remplirBoite(boite, id, item) {
     };
     poser('qte', item.qte);
     poser('unite', item.unite || 'Unité');
-    poser('remise', parseFloat(item.remise_taux || 0));
+    poser('nom', item.nom);
+    poser('remise', REMISE_EN_MONTANT
+        ? (item.remise_montant ?? Math.round(item.prix * item.qte * parseFloat(item.remise_taux || 0) / 100))
+        : parseFloat(item.remise_taux || 0));
+    // « Réalisé par » et le patient, comme sur le panier de la caisse.
+    const extra = boite.querySelector('[data-champ="extra"]');
+    if (extra && !extra.contains(actif)) {
+        extra.innerHTML = selecteurIntervenant(String(id), item) + selecteurPatient(String(id), item);
+    }
     poser('prix', item.prix);
     const tva = boite.querySelector('[data-champ="tva"]');
     if (!tva.contains(actif)) tva.innerHTML = selecteurCodeTva(id, item) + alerteCodeTva(item);
@@ -2260,7 +2287,8 @@ function remplirBoite(boite, id, item) {
 function majSelectionPasAPas() {
     let nb = 0;
     document.querySelectorAll('#grilleProduits .produit-card').forEach(function (card) {
-        const item = panier[card.dataset.id];
+        // Un article devenu ligne libre (libellé modifié) vit avec les lignes libres.
+        const item = panier[card.dataset.id] && !panier[card.dataset.id].isVirtual ? panier[card.dataset.id] : null;
         card.classList.toggle('dans-panier', !!item);
         const qte = card.querySelector('.ligne-qte');
         if (qte) qte.textContent = item ? item.qte : 0;
@@ -2291,6 +2319,8 @@ function majSelectionPasAPas() {
     Object.keys(panier).forEach(function (k) { nb += 1; });
     const nbEl = document.getElementById('barrePasNb');
     if (nbEl) nbEl.textContent = nb + (nb > 1 ? ' articles' : ' article');
+    const libBarre = document.getElementById('libelleBarrePasNet');
+    if (libBarre) libBarre.textContent = (document.getElementById('libelleNetAPayer') || {}).textContent || 'Net à payer';
     const net = document.getElementById('barrePasNet');
     if (net) net.textContent = document.getElementById('netAPayer').textContent;
 }
@@ -2378,7 +2408,7 @@ function remplirRecap() {
     if (etape === 'Facture') {
         lignes.push(['Règlement', mode + (mode !== 'Crédit' ? ' — ' + formatFcfa(montant) + ' reçus' : ''), 3]);
     }
-    lignes.push(['Net à payer', document.getElementById('netAPayer').textContent, 0]);
+    lignes.push([etape === 'Facture' ? 'Net à payer' : (etape === 'Devis' ? 'Total du devis' : 'Total du bon de commande'), document.getElementById('netAPayer').textContent, 0]);
 
     const recap = document.getElementById('recapVente');
     recap.textContent = '';

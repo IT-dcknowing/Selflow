@@ -14,7 +14,7 @@ class GenererRecurrences extends Command
 
     public function handle(): int
     {
-        $n = RecurrenceFactureService::executer();
+        $n = RecurrenceFactureService::executer() + RecurrenceFactureService::executerLesLots();
         $this->info($n . ' brouillon(s) créé(s).');
 
         return self::SUCCESS;

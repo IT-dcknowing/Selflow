@@ -1128,6 +1128,15 @@
             <!-- 2. Ventes -->
             @if(in_array('ventes', $modulesActifs) && (auth()->user()->aHabilitation('nouvelle_vente') || auth()->user()->aHabilitation('factures_vente') || auth()->user()->aHabilitation('historique_ventes')))
             <div class="nav-section"><i class="fas fa-cart-shopping nav-section-icone" aria-hidden="true"></i><span>Ventes</span></div>
+            @if(auth()->user()->aHabilitation('nouvelle_vente') && \App\Modules\Admin\Modeles\Passage::moduleActif(auth()->user()->entreprise) && Route::has('admin.passages.index'))
+            {{-- Les passages en salon (30/11/2026, module sur mesure). --}}
+            <a href="{{ route('admin.passages.index') }}" class="nav-item {{ request()->routeIs('admin.passages.index', 'admin.passages.voir') ? 'active' : '' }}">
+                <i class="fas fa-chair"></i> Passages en cours
+            </a>
+            <a href="{{ route('admin.passages.regler') }}" class="nav-item {{ request()->routeIs('admin.passages.regler') ? 'active' : '' }}">
+                <i class="fas fa-hand-holding-dollar"></i> Régler un client
+            </a>
+            @endif
             @if(auth()->user()->aHabilitation('nouvelle_vente'))
             <a href="{{ route('admin.ventes.nouvelle') }}" data-visite="nouvelle-vente" class="nav-item {{ request()->routeIs('admin.ventes.nouvelle') ? 'active' : '' }}">
                 <i class="fas fa-cash-register"></i> Nouvelle vente
