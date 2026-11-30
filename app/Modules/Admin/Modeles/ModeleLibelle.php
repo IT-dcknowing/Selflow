@@ -49,16 +49,18 @@ class ModeleLibelle extends Model
      * @var array<string, array{operation: string, ligne: string}>
      */
     public const DEFAUTS = [
-        // 25/11/2026 (propriétaire) : « Fact n° {numéro FNE, sinon Selflow} /
+        // 30/11/2026 (propriétaire) : « Fact n° X / Vente de article 1, article 2 »
+        // (« Achat de … », « Avoir n° X / Avoir sur vente de … »), sur l'opération
+        // et sur chaque ligne. 25/11/2026 : « Fact n° {numéro FNE, sinon Selflow} /
         // libellé de l'opération », « Rglt/Fact n° … / … / {référence du
         // paiement} » pour le règlement, « Avoir n° … » pour l'avoir — pour
         // les ventes comme pour les achats.
-        'FactureVente'   => ['operation' => '{designation}',      'ligne' => 'Fact n° {fact} / {role}'],
+        'FactureVente' => ['operation' => '{designation}', 'ligne' => '{designation}'],
         'ReglementVente' => ['operation' => 'Rglt/{designation}', 'ligne' => 'Rglt/{designation} / {reference}'],
-        'AvoirVente'     => ['operation' => 'Avoir n° {fact} / {nature}',     'ligne' => 'Avoir n° {fact} / {role}'],
-        'FactureAchat'   => ['operation' => '{designation}',      'ligne' => 'Fact n° {fact} / {role}'],
+        'AvoirVente' => ['operation' => '{designation}', 'ligne' => '{designation}'],
+        'FactureAchat' => ['operation' => '{designation}', 'ligne' => '{designation}'],
         'ReglementAchat' => ['operation' => 'Rglt/{designation}', 'ligne' => 'Rglt/{designation} / {reference}'],
-        'AvoirAchat'     => ['operation' => 'Avoir n° {fact} / {nature}',     'ligne' => 'Avoir n° {fact} / {role}'],
+        'AvoirAchat' => ['operation' => '{designation}', 'ligne' => '{designation}'],
     ];
 
     /**

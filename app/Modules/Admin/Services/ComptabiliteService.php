@@ -1268,7 +1268,9 @@ class ComptabiliteService
         return [
             'piece'          => $refDoc,
             'fact'           => $fact,
-            'designation'    => self::designation('Vente', $fact, $vente->details),
+            'designation'    => $vente->type_facture === 'avoir'
+                ? self::designation('Avoir sur vente', $fact, $vente->details, 'Avoir')
+                : self::designation('Vente', $fact, $vente->details),
             'tiers'          => $vente->client?->nom,
             'produits'       => $produits,
             'point_de_vente' => $vente->pointDeVente?->nom,
@@ -1292,7 +1294,9 @@ class ComptabiliteService
         return [
             'piece'          => $refDoc,
             'fact'           => $fact,
-            'designation'    => self::designation('Achat', $fact, $achat->details),
+            'designation'    => $achat->type_facture === 'avoir'
+                ? self::designation('Avoir sur achat', $fact, $achat->details, 'Avoir')
+                : self::designation('Achat', $fact, $achat->details),
             'tiers'          => $achat->fournisseur?->nom,
             'produits'       => $produits,
             'point_de_vente' => $achat->pointDeVente?->nom,
@@ -1351,7 +1355,7 @@ class ComptabiliteService
      * Fact n° X » (30/11/2026, propriétaire). Le numéro est celui de la FNE
      * sans le NCC, sinon celui de Selflow.
      */
-    private static function designation(string $sens, string $fact, $details): string
+    private static function designation(string $sens, string $fact, $details, string $piece = 'Fact'): string
     {
         $noms = [];
         foreach ($details as $detail) {
@@ -1361,9 +1365,11 @@ class ComptabiliteService
             }
         }
         $noms = array_values(array_unique($noms));
-        $texte = 'Fact n° ' . $fact . ($noms ? ' / ' . implode(', ', $noms) : '');
+        // « Fact n° X / Vente de article 1, article 2 » (30/11/2026,
+        // propriétaire) ; « Avoir n° X / Avoir sur vente de … » pour un avoir.
+        $texte = $piece . ' n° ' . $fact . ' / ' . $sens . ($noms ? ' de ' . implode(', ', $noms) : '');
 
-        return mb_strlen($texte) <= self::LONGUEUR_DESIGNATION ? $texte : $sens . ' selon Fact n° ' . $fact;
+        return mb_strlen($texte) <= self::LONGUEUR_DESIGNATION ? $texte : $sens . ' selon ' . $piece . ' n° ' . $fact;
     }
 
     private static function libelleEtDescriptionProduits($details): array

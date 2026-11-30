@@ -13,10 +13,11 @@ use Illuminate\Support\Facades\DB;
  * Supprimer une facture saisie par erreur (30/11/2026, propriétaire), par
  * l'administrateur de l'entreprise seulement.
  *
- * Rien n'est effacé sans être défait : le stock et la comptabilité sont
- * contre-passés (le journal garde la trace, Comptaflow la reçoit), les
- * règlements de trésorerie de la pièce sont retirés, puis la pièce et ses
- * lignes disparaissent. Le journal d'audit dit qui, quand, quoi.
+ * Tout part avec la pièce (30/11/2026, propriétaire) : le stock est remis en
+ * place et ses mouvements disparaissent ; les écritures sont supprimées —
+ * sauf celles que Comptaflow a déjà reçues, contre-passées pour que sa
+ * comptabilité reste juste ; les règlements de trésorerie sont retirés ; puis
+ * la pièce et ses lignes. Le journal d'audit dit qui, quand, quoi.
  *
  * Une pièce certifiée par la DGI ne se supprime jamais : elle se corrige par
  * un avoir. Une pièce qui a reçu un avoir non plus.
@@ -49,9 +50,9 @@ class SuppressionPieceService
         $resume = self::resume('Vente', $vente->numero_facture, (float) $vente->montant_ttc, $vente->client?->nom);
 
         DB::transaction(function () use ($vente, $entrepriseId) {
-            StockService::contrePasserLaPiece($vente, ['reference' => $vente->numero_facture]);
+            self::defaireLeStock($vente);
             $avoir = $vente->type_facture === 'avoir';
-            ComptabiliteService::contrePasserLaPiece($entrepriseId, (string) $vente->numero_facture,
+            self::defaireLesEcritures($entrepriseId, (string) $vente->numero_facture,
                 $avoir ? ['AvoirVente', 'ReglementVente'] : ['FactureVente', 'ReglementVente'],
                 ComptabiliteService::TYPE_CONTRE_PASSATION_VENTE);
             TresorerieJournal::withoutGlobalScopes()->deLEntreprise($entrepriseId)
@@ -72,9 +73,9 @@ class SuppressionPieceService
         $resume = self::resume('Achat', $achat->numero_facture, (float) $achat->montant_ttc, $achat->fournisseur?->nom);
 
         DB::transaction(function () use ($achat, $entrepriseId) {
-            StockService::contrePasserLaPiece($achat, ['reference' => $achat->numero_facture]);
+            self::defaireLeStock($achat);
             $avoir = $achat->type_facture === 'avoir';
-            ComptabiliteService::contrePasserLaPiece($entrepriseId, (string) $achat->numero_facture,
+            self::defaireLesEcritures($entrepriseId, (string) $achat->numero_facture,
                 $avoir ? ['AvoirAchat', 'ReglementAchat'] : ['FactureAchat', 'ReglementAchat'],
                 ComptabiliteService::TYPE_CONTRE_PASSATION_ACHAT);
             TresorerieJournal::withoutGlobalScopes()->deLEntreprise($entrepriseId)
@@ -91,11 +92,43 @@ class SuppressionPieceService
         self::tracer($entrepriseId, 'suppression_facture_achat', 'Achat', $achat->id, $resume);
     }
 
+    /** Le stock revient à son niveau d'avant la pièce, et ses mouvements disparaissent. */
+    public static function defaireLeStock(\Illuminate\Database\Eloquent\Model $piece): void
+    {
+        StockService::contrePasserLaPiece($piece, ['reference' => $piece->numero_facture]);
+        \App\Modules\Admin\Modeles\MouvementStock::where('piece_type', $piece->getMorphClass())
+            ->where('piece_id', $piece->getKey())->delete();
+    }
+
+    /**
+     * Les écritures de la pièce sont supprimées. Celles que Comptaflow a déjà
+     * reçues ne peuvent pas l'être sans le laisser faux : elles sont
+     * contre-passées, et la contre-passation part chez lui.
+     */
+    public static function defaireLesEcritures(int $entrepriseId, string $reference, array $types, string $typeContre): void
+    {
+        $operations = \App\Modules\Admin\Modeles\Operation::withoutGlobalScopes()
+            ->where('entreprise_id', $entrepriseId)->where('reference_document', $reference)
+            ->whereIn('type_operation', $types)->get();
+
+        $deversees = $operations->filter(fn ($op) => \App\Modules\Admin\Modeles\EcritureComptable::withoutGlobalScopes()
+            ->where('operation_id', $op->id)->where('comptaflow_sync_status', 'synced')->exists());
+
+        if ($deversees->isNotEmpty()) {
+            ComptabiliteService::contrePasserLaPiece($entrepriseId, $reference, $deversees->pluck('type_operation')->unique()->values()->all(), $typeContre);
+        }
+
+        foreach ($operations->diff($deversees) as $op) {
+            \App\Modules\Admin\Modeles\EcritureComptable::withoutGlobalScopes()->where('operation_id', $op->id)->delete();
+            $op->delete();
+        }
+    }
+
     private static function resume(string $nature, ?string $numero, float $ttc, ?string $tiers): string
     {
         return ($nature === 'Vente' ? 'Facture de vente ' : 'Facture d\'achat ') . $numero . ' supprimée — '
             . number_format($ttc, 0, ',', ' ') . ' F' . ($tiers ? ' — ' . $tiers : '')
-            . ' (stock et écritures contre-passés, règlements retirés).';
+            . ' (stock remis en place, écritures et règlements supprimés).';
     }
 
     private static function tracer(int $entrepriseId, string $action, string $entite, int $id, string $resume): void

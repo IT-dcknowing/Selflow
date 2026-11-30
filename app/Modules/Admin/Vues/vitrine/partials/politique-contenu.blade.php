@@ -19,7 +19,7 @@
             <li>L'entreprise choisit le moment de la certification : dès l'émission de la pièce, ou après sa vérification.</li>
             <li>Le nom de chaque point de vente est transmis tel quel à la DGI. Il doit correspondre à un établissement déclaré sur l'espace FNE de l'entreprise.</li>
             <li>La clé d'accès à la plateforme et, si l'entreprise le demande, ses identifiants de l'espace FNE sont conservés chiffrés. Ils servent uniquement à certifier ses pièces et à relever, sur le portail de la DGI, les factures émises et reçues à son nom.</li>
-            <li><strong>Le timbre de quittance.</strong> Une facture normalisée porte toujours le droit de timbre prévu par l'article 873 du Code général des impôts, réclamé au client sur les règlements en espèces. En utilisant Selflow, l'entreprise et ses utilisateurs autorisent DC-Knowing à appliquer ce timbre à toutes leurs factures, à activer et enregistrer l'option « Timbre de quittance » sur leur espace FNE lorsqu'elle y est désactivée, et à transmettre à la DGI les timbres ainsi collectés.</li>
+            <li><strong>Le timbre de quittance.</strong> Une facture normalisée porte toujours le droit de timbre prévu par l'article 873 du Code général des impôts, réclamé au client sur les règlements en espèces. Lorsque la normalisation FNE est activée pour son entreprise, l'utilisateur autorise DC-Knowing à appliquer ce timbre à toutes ses factures, à activer et enregistrer l'option « Timbre de quittance » sur l'espace FNE de l'entreprise lorsqu'elle y est désactivée, et à transmettre à la DGI les timbres ainsi collectés.</li>
         </ul>
 
         <h2>3. Les données de l'entreprise</h2>
@@ -59,4 +59,4 @@
         </ul>
 
         <h2>8. Les évolutions de cette politique</h2>
-        <p>Cette politique peut évoluer avec l'application et la réglementation. La date de mise à jour figure en haut de la page. Chaque utilisateur doit l'accepter avant d'accéder à Selflow, quelle que soit la manière dont son compte a été créé ; une nouvelle version est de nouveau soumise à son acceptation.</p>
+        <p>Cette politique peut évoluer avec l'application et la réglementation. La date de mise à jour figure en haut de la page. Chaque mise à jour est annoncée à tous les utilisateurs par un message dans l'application, quelle que soit la manière dont leur compte a été créé, et chacun confirme en avoir pris connaissance.</p>

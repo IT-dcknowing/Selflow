@@ -78,8 +78,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Forcer le changement de mot de passe à la 1ère connexion (Section 13)
         $middleware->appendToGroup('web', \App\Modules\Authentification\Middleware\ForcerChangementMotDePasse::class);
 
-        // Les conditions d'utilisation acceptées par chaque utilisateur (30/11/2026).
-        $middleware->appendToGroup('web', \App\Modules\Authentification\Middleware\ImposerLesConditions::class);
+        // Les conditions d'utilisation ne bloquent plus l'accès (30/11/2026,
+        // propriétaire) : un message dans l'application les annonce
+        // (gabarit `application`). `ImposerLesConditions` n'est plus branché.
 
         $middleware->redirectTo(function (Request $request) {
             if ($request->is('api/*')) {

@@ -930,7 +930,11 @@ async function releverUnLogin(navigateur, login, motDePasse, dossier) {
     await allerAuParametrage(page);
 
     const { fiche, nombreReconnus, inconnus } = await releverLaFiche(page);
-    try {
+    // Seulement pour une entreprise dont Selflow normalise les factures
+    // (`timbre: true` dans identifiants.json, posé par Selflow).
+    let entree = null;
+    try { entree = lireMagasin()[login]; } catch (_) { entree = null; }
+    if (entree && typeof entree === 'object' && entree.timbre === true) try {
       if (await activerLeTimbre(page, fiche)) dire('INFO', '   Timbre de quittance activé et enregistré sur le portail.');
     } catch (erreur) {
       dire('ALERTE', `   /!\ Timbre de quittance non activé sur le portail : ${erreur.message}`);

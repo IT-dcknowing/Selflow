@@ -1647,7 +1647,11 @@ function renderPanier() {
         div.className = 'panier-item';
         div.innerHTML = `
             <div class="item-corps">
-                <div class="item-nom">${item.nom}</div>
+                <input type="text" class="item-nom item-nom-saisie" value="${echapperAttribut(item.nom)}" maxlength="255"
+                       title="${item.isVirtual ? 'Libellé de la ligne : modifiable' : 'Modifier le libellé fait de cette ligne une ligne libre'}"
+                       onchange="saisirLibelle('${id}', this)"
+                       style="border:1px solid transparent; background:transparent; border-radius:6px; padding:2px 4px; font:inherit; font-weight:600; width:100%;"
+                       onfocus="this.style.borderColor='var(--border)'; this.style.background='#fff';" onblur="this.style.borderColor='transparent'; this.style.background='transparent';">
                 <div class="item-prix">${formatFcfa(item.prix)} × ${item.qte} = <strong>${formatFcfa(sousTotalNet)}</strong>${remiseLigne > 0 ? ` <span style="color:#dc2626;">(−${remiseLigne}%)</span>` : ''}</div>
                 ${(item.taxes || []).length ? `<div style="font-size:10px; color:var(--text-3);">${item.taxes.map(t => `${t.nom} ${t.taux}%`).join(' · ')}</div>` : ''}
                 <div class="champs-ligne">
@@ -1872,6 +1876,36 @@ function recalerRemisesEnMontant() {
         if (item.remise_montant !== undefined) item.remise_taux = tauxDuMontant(item.remise_montant, item.prix * item.qte);
     });
     majChampsArticles();
+}
+
+/**
+ * Le libellé d'une ligne se modifie dans le panier (30/11/2026, propriétaire :
+ * au duplicata surtout). Une ligne libre change simplement de libellé. Un
+ * article du catalogue garde le nom de sa fiche — c'est lui qui part à la DGI
+ * et dans le stock — : modifier son libellé en fait une ligne libre, après
+ * confirmation s'il suit le stock.
+ */
+function echapperAttribut(t) {
+    return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+function saisirLibelle(id, champ) {
+    const item = panier[id];
+    if (!item) return;
+    const libelle = (champ.value || '').trim();
+    if (!libelle || libelle === item.nom) { champ.value = item.nom; return; }
+    if (!item.isVirtual) {
+        if (item.suitLeStock && !confirm('Ce libellé remplace l\'article « ' + item.nom + ' » du catalogue : la ligne devient une ligne libre et ne sortira pas du stock. Continuer ?')) {
+            champ.value = item.nom; return;
+        }
+        item.isVirtual = true;
+        item.ajouter_catalogue = false;
+        item.stock = 99999;
+        item.suitLeStock = false;
+        item.code_tva = item.code_tva || (parseFloat(item.tva) === 18 ? 'TVA' : (parseFloat(item.tva) === 9 ? 'TVAB' : 'TVAD'));
+    }
+    item.nom = libelle;
+    savePanier();
+    renderPanier();
 }
 
 function saisirRemiseLigne(id, val) {

@@ -741,7 +741,7 @@
                                  seulement, jamais une pièce certifiée (30/11/2026). --}}
                             @if(Auth::user()->role === 'admin' && $achat->etape === 'Facture' && !$achat->normalise)
                                 <form method="POST" action="{{ route('admin.achats.supprimer_facture', $achat) }}" style="display:inline; margin:0;"
-                                      onsubmit="return confirm('Supprimer définitivement la facture {{ $achat->numero_facture }} ? Le stock et les écritures seront contre-passés, les règlements retirés. L\'action est tracée.');">
+                                      onsubmit="return confirm('Supprimer définitivement la facture {{ $achat->numero_facture }} ? Le stock sera remis en place, les écritures et les règlements supprimés. L\'action est tracée.');">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-sm" style="background:#fff; color:#991b1b; border:0.5px solid #fca5a5; font-size:11px; padding:4px 8px;" title="Supprimer cette facture (erreur de saisie)">
                                         <i class="fas fa-trash"></i> Supprimer

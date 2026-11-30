@@ -27,7 +27,7 @@ class IdentifiantsScraperService
         return dirname((string) config('selflow.portail_fne.scraper.script')) . '/identifiants.json';
     }
 
-    public static function inscrire(string $login, string $motDePasse, ?string $libelle = null): bool
+    public static function inscrire(string $login, string $motDePasse, ?string $libelle = null, bool $timbre = false): bool
     {
         $login = strtoupper(trim($login));
         if ($login === '' || $motDePasse === '') {
@@ -67,6 +67,9 @@ class IdentifiantsScraperService
             $contenu[$login] = array_filter([
                 'motDePasse' => $motDePasse,
                 'libelle' => $libelle,
+                // Le robot active le timbre au portail pour une entreprise dont
+                // la normalisation FNE est activée, et pour elle seule.
+                'timbre' => $timbre ?: null,
             ], fn ($valeur) => $valeur !== null && $valeur !== '');
 
             $json = json_encode($contenu, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

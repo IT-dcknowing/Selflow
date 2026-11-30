@@ -2941,6 +2941,52 @@ document.addEventListener('DOMContentLoaded', function () { if (lireReleveFne())
     });
 })();
 </script>
+{{-- Les conditions d'utilisation mises à jour (30/11/2026, propriétaire) :
+     un message à chaque utilisateur, dans l'application, au lieu d'une page à
+     part. Il confirme en avoir pris connaissance ; « Plus tard » le masque
+     jusqu'à la prochaine session. --}}
+@php
+    $__u = auth()->user();
+    $__conditions = $__u && $__u->role !== 'superadmin' && !session()->has('incarnation')
+        && \App\Support\Conditions::obligatoires() && !\App\Support\Conditions::acceptees($__u);
+@endphp
+@if($__conditions)
+<div id="voile-conditions" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div role="dialog" aria-modal="true" aria-labelledby="titre-conditions" style="background:#fff; border-radius:16px; max-width:520px; width:100%; padding:24px; box-shadow:0 30px 60px -20px rgba(0,0,0,.45);">
+        <div style="font-size:12px; font-weight:800; color:#1d4ed8; text-transform:uppercase; letter-spacing:.04em;"><i class="fas fa-bell"></i> Mise à jour</div>
+        <h3 id="titre-conditions" style="margin:6px 0 10px; font-size:19px;">Nos conditions d'utilisation ont été mises à jour</h3>
+        <p style="font-size:14px; color:#334155; line-height:1.6; margin:0 0 10px;">
+            Les conditions d'utilisation et la politique de confidentialité de Selflow ont été revues le
+            {{ \Illuminate\Support\Carbon::parse(\App\Support\Conditions::VERSION)->translatedFormat('j F Y') }}. Elles précisent notamment :
+        </p>
+        <ul style="font-size:13.5px; color:#334155; line-height:1.6; margin:0 0 14px; padding-left:18px;">
+            <li>le timbre de quittance, appliqué aux factures lorsque la normalisation FNE est activée, et sa transmission à la DGI ;</li>
+            <li>la traçabilité des créations, modifications et suppressions faites dans votre espace.</li>
+        </ul>
+        <form method="POST" action="{{ route('conditions.accepter') }}" data-envoi-libre>
+            @csrf
+            <input type="hidden" name="accepte" value="1">
+            <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                <a href="{{ route('vitrine.politique') }}" target="_blank" class="btn btn-outline btn-sm">Lire les conditions</a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="plusTardConditions()">Plus tard</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-check"></i> J'ai pris connaissance</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var cle = 'selflow_conditions_plus_tard_{{ \App\Support\Conditions::VERSION }}';
+    var masque = false;
+    try { masque = sessionStorage.getItem(cle) === '1'; } catch (e) {}
+    if (!masque) document.getElementById('voile-conditions').style.display = 'flex';
+    window.plusTardConditions = function () {
+        try { sessionStorage.setItem(cle, '1'); } catch (e) {}
+        document.getElementById('voile-conditions').style.display = 'none';
+    };
+})();
+</script>
+@endif
 </body>
 </html>
 

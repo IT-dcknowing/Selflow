@@ -775,6 +775,16 @@ class Entreprise extends Model
         return $manquants;
     }
 
+    /**
+     * La normalisation FNE est-elle activée pour l'entreprise ? Une clé FNE
+     * (test ou réelle) posée par le superadmin. Seules ces entreprises ont le
+     * timbre de quittance actif d'office (30/11/2026, propriétaire).
+     */
+    public function normalisationFneActivee(): bool
+    {
+        return (bool) $this->fneCredential?->estConfiguree();
+    }
+
     public function peutNormaliser(): bool
     {
         return $this->elementsNormalisationManquants() === [];

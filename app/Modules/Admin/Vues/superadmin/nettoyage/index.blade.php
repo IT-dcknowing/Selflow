@@ -9,7 +9,7 @@
         <strong><i class="fas fa-triangle-exclamation" style="color:#d97706;"></i> Opérations de maintenance par entreprise</strong>
         <p style="margin:8px 0 0; color:var(--text-2); font-size:13px;">
             Choisissez une entreprise, une catégorie et le statut des éléments à traiter.
-            Les ventes, avoirs et achats peuvent être archivés, restaurés ou purgés individuellement.
+            Les ventes, avoirs, achats et produits peuvent être archivés, restaurés ou purgés. Purger une pièce emporte ses écritures, ses mouvements de stock (le stock est remis en place) et sa trésorerie ; seule une pièce certifiée par la DGI est conservée. Purger un produit emporte son stock et ses mouvements ; les factures gardent son nom.
             La purge totale efface les données opérationnelles, les écritures et le catalogue produits d'une entreprise de test, sans supprimer l'entreprise ni ses paramètres.
         </p>
         <p style="margin:6px 0 0; color:var(--text-2); font-size:12px;">
@@ -48,6 +48,7 @@
                         <option value="ventes">Ventes / factures</option>
                         <option value="avoirs">Factures d'avoir</option>
                         <option value="achats">Achats de produits</option>
+                        <option value="produits">Produits (catalogue, stock et mouvements)</option>
                         <option value="points_de_vente">Points de vente</option>
                         <option value="tout">TOUTES les données opérationnelles (entreprise de test)</option>
                     </select>

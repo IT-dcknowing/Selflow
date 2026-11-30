@@ -12172,6 +12172,56 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   `FacturesDuPortailAuxEcransAchatsTest`, `EcranFacturesRecuesTest` mis à
   la nouvelle présentation.
 
+### Lot 187 — Urgences : conditions annoncées par un message, timbre selon la normalisation — **TERMINÉ le 30/11/2026**
+
+- **Conditions d'utilisation** (propriétaire) : plus de page à part qui
+  bloque l'accès (`ImposerLesConditions` n'est plus branché). Un message
+  « Nos conditions d'utilisation ont été mises à jour » s'affiche dans
+  l'application à chaque utilisateur qui ne l'a pas encore confirmé : résumé
+  des changements, « Lire les conditions », « Plus tard » (masqué jusqu'à la
+  prochaine session), « J'ai pris connaissance » (trace au journal).
+  **Règle désormais** : toute révision des conditions s'annonce ainsi, par un
+  message de mise à jour, jamais par un écran imposé.
+- **Timbre de quittance** : actif d'office **seulement** pour les entreprises
+  dont la normalisation FNE est activée (une clé FNE posée par le superadmin,
+  `Entreprise::normalisationFneActivee()`) ; les autres restent décochées par
+  défaut. Migration `2026_11_30_000010` (défaut faux ; vrai pour les
+  entreprises avec clé, faux pour les autres). Poser une clé active le
+  timbre. Le relevé ne le décoche pas pour une entreprise qui normalise ; pour
+  les autres, le portail fait foi. Le robot ne coche le timbre au portail que
+  pour elles (`timbre: true` dans `identifiants.json`).
+- Tests : `ConditionsEtTimbreTest` réécrit ; `ConfigurationFneTest`,
+  `ConnexionFneEtatTest` à la règle.
+
+### Lot 188 — Urgence : libellé modifiable dans le panier (duplicata) — **TERMINÉ le 30/11/2026**
+
+- Chaque ligne du panier de vente porte son libellé dans un champ
+  modifiable. Une ligne libre change simplement de libellé. Un article du
+  catalogue garde le nom de sa fiche, qui part à la DGI et dans le stock :
+  modifier son libellé en fait une ligne libre (même prix, quantité, remise,
+  TVA), après confirmation s'il suit le stock (la ligne ne sortira plus du
+  stock). Rien de gelé n'est touché.
+
+### Lot 189 — Libellés « Vente de … », suppression et nettoyage qui emportent tout — **TERMINÉ le 30/11/2026**
+
+- **Libellés** (propriétaire) : « Fact n° X / Vente de article 1, article 2 »,
+  « Fact n° X / Achat de … », « Avoir n° X / Avoir sur vente de … » (ou
+  « sur achat »), « Rglt/Fact n° X / Vente de … / référence » ; au-delà de
+  120 caractères, « Vente selon Fact n° X ». Sur l'opération **et** sur
+  chaque ligne d'écriture (gabarits par défaut `{designation}`).
+- **Supprimer une facture** : le stock est remis en place et les mouvements
+  de la pièce disparaissent ; les écritures sont **supprimées** (celles que
+  Comptaflow a déjà reçues sont contre-passées, sans quoi sa comptabilité
+  resterait fausse) ; la trésorerie est retirée.
+- **Superadmin › Nettoyage des données** : purger des ventes, avoirs ou
+  achats emporte écritures, mouvements (stock remis), trésorerie, avoirs et
+  bons de livraison non certifiés, propositions de stock ; seule une pièce
+  certifiée par la DGI est conservée (le message le dit). Nouvelle cible
+  **Produits** : archiver, désarchiver, purger (stock, mouvements, taxes ;
+  les lignes de factures gardent le nom de l'article).
+- Tests : `SuppressionEtTracabiliteTest` (+1, et contrôle des mouvements et
+  écritures), `LibellesEcritureTest` à la règle.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

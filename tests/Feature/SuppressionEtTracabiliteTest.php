@@ -59,6 +59,9 @@ class SuppressionEtTracabiliteTest extends TestCase
         $this->assertNull(Vente::find($vente->id));
         $this->assertEquals(10, (float) Stock::where('produit_id', $this->riz->id)->value('quantite_disponible'), 'Le stock revient.');
         $this->assertFalse(TresorerieJournal::withoutGlobalScopes()->where('reference_document', $vente->numero_facture)->exists());
+        // 30/11/2026 : plus de mouvement ni d'écriture pour la pièce supprimée.
+        $this->assertSame(0, \App\Modules\Admin\Modeles\MouvementStock::where('piece_id', $vente->id)->where('piece_type', $vente->getMorphClass())->count());
+        $this->assertSame(0, \App\Modules\Admin\Modeles\Operation::withoutGlobalScopes()->where('reference_document', $vente->numero_facture)->count());
         $this->assertTrue(JournalAudit::where('action', 'suppression_facture_vente')->where('entreprise_id', $this->e->id)
             ->where('utilisateur_id', $this->admin->id)->exists());
     }
@@ -83,5 +86,31 @@ class SuppressionEtTracabiliteTest extends TestCase
         $this->assertSame($this->admin->id, $ligne->utilisateur_id);
         $this->assertStringContainsString('Article « Riz 25 kg » modifié : prix vente : 9500', $ligne->description);
         $this->assertStringContainsString('→ 9900', $ligne->description);
+    }
+
+    /** 30/11/2026 : vider les ventes (superadmin) emporte écritures et mouvements, le stock revient ; les produits se vident aussi. */
+    public function test_le_nettoyage_superadmin_vide_les_ventes_avec_leurs_ecritures_puis_les_produits(): void
+    {
+        $vente = $this->vendre();
+        $this->assertTrue(\App\Modules\Admin\Modeles\Operation::withoutGlobalScopes()->where('reference_document', $vente->numero_facture)->exists());
+
+        $sa = Utilisateur::create(['nom' => 'S', 'prenom' => 'A', 'email' => 'sa-nettoie@exemple.ci', 'password' => bcrypt('x-secret'),
+            'role' => 'superadmin', 'habilitations' => \App\Modules\Authentification\Regles\Habilitations::PLATEFORME]);
+        $this->actingAs($sa)->post(route('superadmin.nettoyage.executer'), [
+            'entreprise_id' => $this->e->id, 'cible' => 'ventes', 'etat' => 'tous', 'action' => 'purger',
+            'confirmation' => $this->e->nom, 'confirmer' => '1',
+        ])->assertSessionHas('succes', fn ($m) => str_starts_with($m, '1 élément(s) traité(s).'));
+
+        $this->assertNull(Vente::find($vente->id));
+        $this->assertFalse(\App\Modules\Admin\Modeles\Operation::withoutGlobalScopes()->where('reference_document', $vente->numero_facture)->exists());
+        $this->assertSame(0, \App\Modules\Admin\Modeles\MouvementStock::where('produit_id', $this->riz->id)->count());
+        $this->assertEquals(10, (float) Stock::where('produit_id', $this->riz->id)->value('quantite_disponible'));
+
+        $this->actingAs($sa)->post(route('superadmin.nettoyage.executer'), [
+            'entreprise_id' => $this->e->id, 'cible' => 'produits', 'etat' => 'tous', 'action' => 'purger',
+            'confirmation' => $this->e->nom, 'confirmer' => '1',
+        ])->assertSessionHas('succes');
+        $this->assertNull(Produit::find($this->riz->id));
+        $this->assertFalse(Stock::where('produit_id', $this->riz->id)->exists());
     }
 }

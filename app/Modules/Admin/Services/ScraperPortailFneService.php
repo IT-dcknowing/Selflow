@@ -513,7 +513,8 @@ class ScraperPortailFneService
         $ok = IdentifiantsScraperService::inscrire(
             $login,
             $credential->acces_mot_de_passe,
-            $credential->entreprise?->nom
+            $credential->entreprise?->nom,
+            $credential->estConfiguree()
         );
 
         if (!$ok) {

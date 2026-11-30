@@ -1038,24 +1038,36 @@
 
                     <div style="display:flex;flex-direction:column;gap:14px;">
 
-                        {{-- Le timbre de quittance est toujours appliqué (30/11/2026,
-                             propriétaire) : plus de choix ici. Une facture FNE
-                             porte toujours le timbre ; décoché sur l'espace FNE,
-                             le robot le recoche au prochain relevé. --}}
+                        {{-- Le timbre de quittance (30/11/2026, propriétaire) : appliqué
+                             d'office quand la normalisation FNE est activée, sans
+                             choix ; sinon non appliqué par défaut. --}}
+                        @php $__timbreActif = $entreprise->normalisationFneActivee() || $entreprise->timbre_quittance; @endphp
                         <div
                             style="display:flex;align-items:flex-start;gap:12px;padding:14px;background:var(--bg3);border-radius:10px;border:1px solid var(--border);">
-                            <i class="fas fa-circle-check" style="margin-top:3px;font-size:16px;color:var(--success);"></i>
+                            <i class="fas {{ $__timbreActif ? 'fa-circle-check' : 'fa-circle-minus' }}" style="margin-top:3px;font-size:16px;color:{{ $__timbreActif ? 'var(--success)' : 'var(--text-3)' }};"></i>
                             <div>
                                 <div style="font-weight:600;font-size:13px;color:var(--text);">
-                                    Timbre de quittance — <span style="color:var(--success);">toujours appliqué</span>
+                                    Timbre de quittance —
+                                    @if($entreprise->normalisationFneActivee())
+                                        <span style="color:var(--success);">toujours appliqué</span>
+                                    @elseif($entreprise->timbre_quittance)
+                                        <span style="color:var(--success);">appliqué</span>
+                                    @else
+                                        <span style="color:var(--text-3);">non appliqué</span>
+                                    @endif
                                 </div>
                                 <div style="font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.6;">
                                     Ce droit est établi au barème de l'article 873 du CGI et
                                     <strong>réclamé au client sur les règlements en espèces</strong> :
                                     il entre dans le net à payer de la facture et dans l'écriture de caisse.
-                                    Selflow l'active aussi sur votre espace FNE s'il y est décoché, afin que les
-                                    timbres collectés soient transmis à la DGI, comme le prévoient les
-                                    <a href="{{ route('vitrine.politique') }}" target="_blank">conditions d'utilisation</a>.
+                                    @if($entreprise->normalisationFneActivee())
+                                        La normalisation FNE étant activée, il s'applique à toutes vos factures ; Selflow l'active
+                                        aussi sur votre espace FNE s'il y est décoché, afin que les timbres collectés soient
+                                        transmis à la DGI, comme le prévoient les
+                                        <a href="{{ route('vitrine.politique') }}" target="_blank">conditions d'utilisation</a>.
+                                    @else
+                                        Il s'appliquera d'office dès que la normalisation FNE sera activée pour votre entreprise.
+                                    @endif
                                 </div>
                             </div>
                         </div>

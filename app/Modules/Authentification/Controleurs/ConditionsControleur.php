@@ -34,6 +34,6 @@ class ConditionsControleur extends Controller
             // La preuve se garde aussi sur la fiche de l'utilisateur.
         }
 
-        return redirect()->intended('/');
+        return back()->with('succes', 'Merci : vous avez pris connaissance des conditions d\'utilisation mises à jour.');
     }
 }

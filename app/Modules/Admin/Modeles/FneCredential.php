@@ -67,6 +67,14 @@ class FneCredential extends Model
      */
     protected static function booted(): void
     {
+        // La normalisation activée (une clé posée) : le timbre de quittance
+        // est activé d'office (30/11/2026, propriétaire).
+        static::saved(function (FneCredential $acces) {
+            if ($acces->entreprise_id && $acces->estConfiguree()) {
+                Entreprise::whereKey($acces->entreprise_id)->where(fn ($q) => $q->where('timbre_quittance', false)->orWhereNull('timbre_quittance'))
+                    ->update(['timbre_quittance' => true]);
+            }
+        });
         static::saved(function (FneCredential $acces) {
             $ncc = strtoupper(preg_replace('/\s+/', '', (string) $acces->ncc_associe));
             if ($ncc === '' || !$acces->entreprise_id) {

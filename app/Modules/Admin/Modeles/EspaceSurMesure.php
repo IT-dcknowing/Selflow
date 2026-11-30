@@ -23,6 +23,7 @@ class EspaceSurMesure extends Model
         'fiche_client' => ['Fiche client enrichie', 'Sur la fiche du client : style habituel, type de cheveux ou de peau, prestataire préféré, date d\'anniversaire, remarques.'],
         'prestataires' => ['Prestataires (« Réalisé par »)', 'Sur chaque ligne de vente : qui a réalisé la prestation (coiffeur, esthéticienne…). Une page « Prestataires » donne le nombre de prestations et le chiffre de chacun.'],
         'facture_attente' => ['Facture en attente de règlement', 'La facture s\'établit d\'abord (bouton « En attente » à la place de « Crédit ») ; le règlement s\'enregistre plus tard, d\'un clic « Encaisser » dans la liste des factures.'],
+        'passages' => ['Passages en salon (servir d\'abord, régler ensuite)', 'Le client est servi : on note au fil de l\'eau ses prestations et produits, et l\'employé qui exécute chacune. On ajoute ou retire à tout moment. Au règlement, on choisit le client et ce qu\'il doit : la facture s\'établit alors, avec la caisse habituelle.'],
         'facture_email' => ['Facture envoyée au client par e-mail', 'La facture part en PDF à l\'adresse e-mail du client, à l\'émission ou après sa certification par la DGI.'],
     ];
 

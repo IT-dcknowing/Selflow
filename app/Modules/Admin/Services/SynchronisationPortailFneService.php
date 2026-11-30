@@ -69,10 +69,11 @@ class SynchronisationPortailFneService
                 continue;
             }
 
-            // Le timbre de quittance reste actif dans Selflow (30/11/2026,
-            // propriétaire, exception n° 3) : une facture FNE porte toujours
-            // le timbre ; décoché au portail, le robot le recoche.
-            if ($champ === 'timbre_quittance' && !$portail) {
+            // Le timbre de quittance reste actif dans Selflow pour une
+            // entreprise dont la normalisation FNE est activée (30/11/2026,
+            // propriétaire, exception n° 3) ; décoché au portail, le robot le
+            // recoche. Pour les autres, le portail fait foi.
+            if ($champ === 'timbre_quittance' && !$portail && $entreprise->normalisationFneActivee()) {
                 continue;
             }
 
