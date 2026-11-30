@@ -85,6 +85,8 @@ Route::prefix('admin')
             Route::post('/{vente}/accepter', [VenteControleur::class, 'accepterOffre'])->name('accepter');
             Route::post('/{vente}/prolonger', [VenteControleur::class, 'prolongerOffre'])->name('prolonger');
             Route::delete('/{vente}/supprimer', [VenteControleur::class, 'supprimer'])->name('supprimer');
+            // Supprimer une facture saisie par erreur, administrateur seulement (30/11/2026).
+            Route::delete('/{vente}/supprimer-facture', [VenteControleur::class, 'supprimerFacture'])->name('supprimer_facture');
             // Bon de Livraison
             Route::get('/{vente}/livraison/creer', [BonLivraisonControleur::class, 'creerDepuisBC'])->name('livraison.creer');
             Route::post('/{vente}/livraison/enregistrer', [BonLivraisonControleur::class, 'enregistrer'])->name('livraison.enregistrer');
@@ -116,6 +118,7 @@ Route::prefix('admin')
             Route::get('/facture/{achat}/bapa', [AchatControleur::class, 'imprimerBapa'])->name('bapa');
             Route::post('/{achat}/confirmer', [AchatControleur::class, 'confirmerCommande'])->name('confirmer');
             Route::post('/{achat}/annuler-commande', [AchatControleur::class, 'annulerCommande'])->name('annuler_commande');
+            Route::delete('/{achat}/supprimer-facture', [AchatControleur::class, 'supprimerFacture'])->name('supprimer_facture');
             Route::post('/{achat}/facturer', [AchatControleur::class, 'facturer'])->name('facturer');
             Route::post('/{achat}/normaliser', [AchatControleur::class, 'normaliser'])->name('normaliser');
             Route::post('/{achat}/fne', [\App\Modules\Admin\Controleurs\FneControleur::class, 'attacherFneAchat'])->name('fne.attacher');

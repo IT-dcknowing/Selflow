@@ -12031,6 +12031,28 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   (+1), `LibellesEcritureTest` (+1), `ReferentielTest` (comptes mis à jour).
   Suite : 212.
 
+### Lot 181 — Libellés avec les articles, « Annulé », suppression des factures, traçabilité — **TERMINÉ le 30/11/2026**
+
+- **Libellés** (propriétaire) : « Fact n° {n°} / article 1, article 2… » ;
+  au-delà de 120 caractères, « Vente selon Fact n° {n°} » (« Achat selon… »).
+  Le n° est le numéro FNE sans le NCC qui le précède, sinon celui de Selflow.
+  Règlements : « Rglt/{même désignation} / {référence} ».
+- **Statut DGI « Annulé »** : une facture annulée, ou l'avoir d'annulation
+  interne, n'affiche plus « En attente » et ne se coche plus pour le lot.
+- **Supprimer une facture** (admin de l'entreprise seulement, non
+  certifiée, sans avoir ni conversion) : `SuppressionPieceService`
+  contre-passe le stock et la comptabilité, retire la trésorerie, les
+  propositions de stock, remet la facture du portail « à rapprocher ».
+- **Traçabilité** : l'observateur `TraceurDActions` écrit chaque création,
+  modification, suppression faite par une personne (ventes, achats,
+  articles, clients, fournisseurs, trésorerie, sites, catégories,
+  utilisateurs, entreprise) avec une description brève (« Article « X »
+  modifié : prix vente : a → b »). Page superadmin › Traçabilité › audit :
+  filtres entreprise, utilisateur, type d'action, recherche. Migration
+  `2026_11_30_000003` (colonne `description`, gardée).
+- Tests : `SuppressionEtTracabiliteTest` (3), `LibellesEcritureTest` (+3).
+  Suite : 212 (base).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

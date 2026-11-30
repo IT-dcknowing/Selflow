@@ -21,6 +21,11 @@ class AppServiceProvider extends ServiceProvider
     {
         \Illuminate\Pagination\Paginator::useBootstrapFive();
 
+        // Traçabilité des actions par entreprise et par utilisateur (30/11/2026).
+        foreach (array_keys(\App\Observers\TraceurDActions::NOMS) as $modele) {
+            $modele::observe(\App\Observers\TraceurDActions::class);
+        }
+
         // La facture envoyée au client par e-mail (23/11/2026, Selflow sur
         // mesure). Une pièce reprise du portail FNE naît déjà normalisée : elle
         // a été émise ailleurs, elle ne part pas d'ici.

@@ -440,7 +440,9 @@
                 <tr @if($vente->estAnnulee()) style="background:#fef2f2; border-left:4px solid #dc2626;" @elseif($vente->normalise) style="background:#ecfdf5; border-left:4px solid #10b981;" @else style="background:#fffbeb; border-left:4px solid #f59e0b;" @endif>
                     @if($activerSelectionGroup)
                     <td style="text-align: center; white-space: nowrap;">
-                        @if(!$vente->normalise)
+                        @if($vente->estAnnulee() || ($vente->type_facture === 'avoir' && $vente->estAnnulationInterne()))
+                            <i class="fas fa-ban" style="color:#dc2626;" title="Pièce annulée"></i>
+                        @elseif(!$vente->normalise)
                             <input type="checkbox" class="sale-checkbox" value="{{ $vente->id }}" onchange="onSaleCheckboxChange(this)">
                         @else
                             <i class="fas fa-check-circle" style="color: #10b981;" title="Facture déjà normalisée"></i>
@@ -525,6 +527,12 @@
                         @if($vente->normalise)
                             <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Facture normalisée avec succès par la DGI">
                                 <i class="fas fa-check-circle" style="color:#16a34a;"></i> Oui
+                            </span>
+                        @elseif($vente->estAnnulee() || ($vente->type_facture === 'avoir' && $vente->estAnnulationInterne()))
+                            {{-- 30/11/2026 : une pièce annulée ne part plus à la DGI ; elle
+                                 n'est pas « en attente ». --}}
+                            <span style="background:#fef2f2; color:#991b1b; border:1px solid #fca5a5; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Pièce annulée : elle ne sera pas normalisée.">
+                                <i class="fas fa-ban" style="font-size:11px;"></i> Annulé
                             </span>
                         @elseif($vente->aRejetEnCours())
                             {{-- La plateforme a examiné la pièce et l'a refusée.
@@ -763,6 +771,17 @@
                                 @else
                                 <span style="color:var(--text-3); font-size:11px;">—</span>
                                 @endif
+                            @endif
+                            {{-- Supprimer une facture saisie par erreur : l'administrateur seulement,
+                                 jamais une pièce certifiée (30/11/2026). --}}
+                            @if(!$isCaissier && Auth::user()->role === 'admin' && $vente->etape === 'Facture' && !$vente->normalise && blank($vente->numero_fne))
+                                <form method="POST" action="{{ route('admin.ventes.supprimer_facture', $vente) }}" style="display:inline; margin:0;"
+                                      onsubmit="return confirm('Supprimer définitivement la facture {{ $vente->numero_facture }} ? Le stock et les écritures seront contre-passés, les règlements retirés. L\'action est tracée.');">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#991b1b; border:0.5px solid #fca5a5; font-size:11px; padding:4px 8px;" title="Supprimer cette facture (erreur de saisie)">
+                                        <i class="fas fa-trash"></i> Supprimer
+                                    </button>
+                                </form>
                             @endif
                         </div>
                     </td>

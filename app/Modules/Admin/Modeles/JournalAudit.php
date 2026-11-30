@@ -25,6 +25,7 @@ class JournalAudit extends Model
         'nouvelle_valeur',
         'adresse_ip',
         'point_de_vente_id',
+        'description',
     ];
 
     protected $casts = [

@@ -688,6 +688,18 @@
                                 </form>
                             @endif
 
+                            {{-- Supprimer une facture d'achat saisie par erreur : l'administrateur
+                                 seulement, jamais une pièce certifiée (30/11/2026). --}}
+                            @if(Auth::user()->role === 'admin' && $achat->etape === 'Facture' && !$achat->normalise)
+                                <form method="POST" action="{{ route('admin.achats.supprimer_facture', $achat) }}" style="display:inline; margin:0;"
+                                      onsubmit="return confirm('Supprimer définitivement la facture {{ $achat->numero_facture }} ? Le stock et les écritures seront contre-passés, les règlements retirés. L\'action est tracée.');">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#991b1b; border:0.5px solid #fca5a5; font-size:11px; padding:4px 8px;" title="Supprimer cette facture (erreur de saisie)">
+                                        <i class="fas fa-trash"></i> Supprimer
+                                    </button>
+                                </form>
+                            @endif
+
                             @if($achat->etape === 'Facture' && $achat->estInformative())
                                 <span style="font-size:11px; color:var(--marque-700, #1d4ed8); font-weight:700;" title="Facture déclarée par le fournisseur : l'écriture vient de la facture certifiée récupérée de la FNE.">
                                     <i class="fas fa-circle-info"></i> Informative

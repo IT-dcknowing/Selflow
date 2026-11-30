@@ -354,6 +354,8 @@ class Habilitations
         'admin.ventes.modifier'                      => 'factures_vente',
         'admin.ventes.modifier.enregistrer'          => 'factures_vente',
         'admin.ventes.supprimer'                     => 'factures_vente',
+        'admin.ventes.supprimer_facture'             => 'factures_vente',
+        'admin.achats.supprimer_facture'             => 'factures_achat',
         'admin.ventes.confirmer'                     => 'factures_vente',
         'admin.ventes.facturer'                      => 'factures_vente',
         'admin.ventes.envoyer'                       => 'factures_vente',

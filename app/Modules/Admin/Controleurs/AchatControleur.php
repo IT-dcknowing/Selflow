@@ -1277,4 +1277,24 @@ class AchatControleur
      */
 
 
+
+    /**
+     * Supprimer une facture saisie par erreur (30/11/2026) : l'administrateur
+     * de l'entreprise seulement ; stock et écritures contre-passés,
+     * règlements retirés, action tracée. Une pièce certifiée est refusée.
+     */
+    public function supprimerFacture(Achat $achat): RedirectResponse
+    {
+        abort_unless($achat->pointDeVente?->entreprise_id === Auth::user()->entreprise_id, 404);
+        abort_unless(Auth::user()->role === 'admin', 403, 'Seul l\'administrateur de l\'entreprise peut supprimer une facture.');
+
+        if ($refus = \App\Modules\Admin\Services\SuppressionPieceService::refusAchat($achat)) {
+            return back()->with('erreur', $refus);
+        }
+
+        $numero = $achat->numero_facture;
+        \App\Modules\Admin\Services\SuppressionPieceService::supprimerAchat($achat);
+
+        return back()->with('succes', "Facture {$numero} supprimée : stock et écritures contre-passés, règlements retirés.");
+    }
 }
