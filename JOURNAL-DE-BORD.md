@@ -12375,6 +12375,23 @@ la facture dans le formulaire « Générer la facture » du portail.
   montant laissé vide vaut « tout payé » (ce que le serveur faisait déjà).
 - Test : `DuplicataEtBrouillonsAchatTest` (+1).
 
+### Lot 199 — Le duplicata reprend le paiement et la mention de l'origine — **TERMINÉ le 30/11/2026**
+
+- Retour (capture : 11 brouillons refusés « Veuillez sélectionner la
+  banque ») : le duplicata reprend le paiement de la facture d'origine dans
+  les termes de l'écran — « Banque : SGBCI » → la banque SGBCI, moyen (chèque,
+  virement, carte) repris ; sans banque connue, la banque **BQ** de
+  l'entreprise (ou la première) ; « Mobile Money : X » → ce compte ; Espèces
+  → Caisse. **Aucune référence de paiement** par défaut.
+- La référence de paiement bancaire devient facultative (« pas d'information
+  de paiement par défaut »).
+- La **mention de la facture** (« Facture du mois d'octobre 2026 ») est
+  reprise et son mois avance ; pour les brouillons d'avant, la mention des
+  paramètres est mise au mois du brouillon. Elle passe à la vente par l'appel
+  interne du duplicata seulement (exception n° 3, demande explicite).
+- « Passer en facture » d'un brouillon « Banque » sans compte : banque BQ.
+- Tests : `DuplicataEtBrouillonsAchatTest` (+2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

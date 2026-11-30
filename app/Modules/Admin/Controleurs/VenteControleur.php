@@ -126,7 +126,9 @@ class VenteControleur
             $request->validate([
                 'banque_id' => ['required', 'integer', Appartenance::a('codes_journaux', 'id')],
                 'moyen_bancaire' => ['required', 'string', 'in:carte,virement,cheque'],
-                'reference_paiement' => ['required', 'string', 'max:255'],
+                // Facultative (30/11/2026, propriétaire) : « pas d'information
+                // de paiement par défaut », la référence se saisit si on l'a.
+                'reference_paiement' => ['nullable', 'string', 'max:255'],
             ], [
                 'banque_id.required' => 'Veuillez sélectionner la banque.',
                 'moyen_bancaire.required' => 'Veuillez sélectionner le moyen de paiement bancaire.',
@@ -374,7 +376,12 @@ class VenteControleur
                 'type_piece' => $request->input('type_piece') === Vente::TYPE_RECU
                     ? Vente::TYPE_RECU
                     : Vente::TYPE_FACTURE,
-            ]);
+            ] + array_filter([
+                // Le duplicata reprend la mention de sa facture d'origine, mois
+                // avancé (30/11/2026, propriétaire, exception n° 3) ; jamais
+                // depuis un formulaire : seulement l'appel interne du duplicata.
+                'autres_mentions' => $request->attributes->get('autres_mentions_duplicata'),
+            ]));
 
             // Taxes sur le total TTC (champ `customTaxes` de la FNE)
             self::enregistrerTaxesSurTtc($vente, $request->input('taxes_ttc', []), $montantTtc);
@@ -1071,7 +1078,9 @@ class VenteControleur
             $request->validate([
                 'banque_id' => ['required', 'integer', Appartenance::a('codes_journaux', 'id')],
                 'moyen_bancaire' => ['required', 'string', 'in:carte,virement,cheque'],
-                'reference_paiement' => ['required', 'string', 'max:255'],
+                // Facultative (30/11/2026, propriétaire) : « pas d'information
+                // de paiement par défaut », la référence se saisit si on l'a.
+                'reference_paiement' => ['nullable', 'string', 'max:255'],
             ], [
                 'banque_id.required' => 'Veuillez sélectionner la banque.',
                 'moyen_bancaire.required' => 'Veuillez sélectionner le moyen de paiement bancaire.',

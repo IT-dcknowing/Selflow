@@ -191,12 +191,28 @@ class BrouillonVenteControleur extends Controller
             'type_piece', 'devise', 'taux_change', 'mobile_money_operateur', 'mobile_money_journal_id', 'montant_paye', 'taxes_ttc'])
             ->filter(fn ($v) => $v !== null && $v !== '')->all();
         $champs += ['mode_paiement' => 'Caisse'];
+        // Banque sans compte choisi (brouillons d'avant le 30/11/2026) : la
+        // banque « BQ » de l'entreprise, ou la première ; pas de référence.
+        if ($champs['mode_paiement'] === 'Banque' && empty($champs['banque_id'])) {
+            $champs = array_merge($champs, array_filter(\App\Modules\Admin\Services\DuplicationPieceService::paiementDe('Banque', $champs['moyen_bancaire'] ?? null, (int) $brouillon->entreprise_id)));
+        }
         $champs['date_vente'] = $d['date_vente'] ?? now()->toDateString();
         $champs['etape'] = 'Facture';
         $champs['articles'] = $articles;
         $champs['brouillon_id'] = $brouillon->id;
 
         $sous = Request::create('/admin/ventes/enregistrer', 'POST', $champs);
+        // La mention de la facture (« Facture du mois de novembre 2026 ») : celle
+        // du duplicata, sinon celle des paramètres mise au mois du brouillon.
+        $mention = $d['autres_mentions'] ?? null;
+        if (! $mention) {
+            $parametre = (string) (\App\Modules\Admin\Modeles\Entreprise::whereKey($brouillon->entreprise_id)->value('facture_autres_mentions') ?? '');
+            $auMois = $parametre !== '' ? \App\Modules\Admin\Services\DuplicationPieceService::versLeMoisDe($parametre, \Illuminate\Support\Carbon::parse($champs['date_vente'])) : '';
+            $mention = $auMois !== $parametre ? $auMois : null;
+        }
+        if ($mention) {
+            $sous->attributes->set('autres_mentions_duplicata', $mention);
+        }
         $sous->setLaravelSession(request()->session());
         $sous->setUserResolver(fn () => Auth::user());
         $ancienSite = session('point_de_vente_actif_id');

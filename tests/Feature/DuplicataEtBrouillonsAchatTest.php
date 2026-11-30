@@ -63,7 +63,7 @@ class DuplicataEtBrouillonsAchatTest extends TestCase
         $this->assertEquals((float) $vente->details->first()->prix_unitaire, $ligne['prix']);
         $this->assertEquals(2, $ligne['remise_taux']);
         $this->assertSame($client->id, $b->donnees['client_id']);
-        $this->assertSame('Espèces', $b->donnees['mode_paiement']);
+        $this->assertSame('Caisse', $b->donnees['mode_paiement'], 'Le mode de l\'écran de vente.');
         $this->assertEquals(5, $b->donnees['remise_taux']);
         $this->assertSame(now()->toDateString(), $b->donnees['date_vente'], 'À la date du jour.');
         $this->assertEquals(10 - 3, Stock::where('produit_id', $this->riz->id)->value('quantite_disponible'), 'Le duplicata ne touche pas au stock.');
@@ -133,5 +133,40 @@ class DuplicataEtBrouillonsAchatTest extends TestCase
         $this->moi()->post(route('admin.ventes.brouillons.facturer_lot'), ['tous' => 1])->assertSessionHas('succes');
         $this->assertSame(0, BrouillonVente::count());
         $this->assertSame(3, Vente::count());
+    }
+
+    /** 30/11/2026 (capture) : brouillon payé « Banque » sans compte → banque BQ, pas de référence ; mention mise au mois. */
+    public function test_un_brouillon_banque_sans_compte_passe_avec_la_banque_bq_et_la_mention_du_mois(): void
+    {
+        \App\Modules\Admin\Modeles\CodeJournal::create(['entreprise_id' => $this->e->id, 'code' => 'BQ', 'intitule' => 'SGBCI', 'type' => 'Banque', 'compte' => '521100']);
+        $this->e->forceFill(['facture_autres_mentions' => "Facture du mois d'octobre 2026"])->save();
+        $client = Client::create(['entreprise_id' => $this->e->id, 'nom' => 'B-HOME SARL']);
+        $b = BrouillonVente::create(['entreprise_id' => $this->e->id, 'point_de_vente_id' => $this->site->id, 'utilisateur_id' => $this->admin->id,
+            'libelle' => 'B-HOME SARL', 'total' => 204082, 'lignes' => 1, 'donnees' => [
+                'client_id' => $client->id, 'date_vente' => '2026-11-30', 'mode_paiement' => 'Banque',
+                'panier' => ['v_1' => ['nom' => "Honoraire d'assistance du mois de novembre 2026", 'prix' => 204082, 'qte' => 1, 'unite' => 'f CFA', 'tva' => 0, 'remise_taux' => 0, 'isVirtual' => true]],
+            ]]);
+
+        $this->moi()->post(route('admin.ventes.brouillons.facturer_lot'), ['tous' => 1])->assertSessionHas('succes');
+        $vente = Vente::latest('id')->firstOrFail();
+        $this->assertSame('Banque : SGBCI', $vente->mode_paiement);
+        $this->assertNull($vente->reference_paiement);
+        $this->assertSame('Facture du mois de novembre 2026', $vente->autres_mentions);
+        $this->assertNull(BrouillonVente::find($b->id));
+    }
+
+    public function test_le_duplicata_reprend_la_banque_et_la_mention_de_l_origine(): void
+    {
+        \App\Modules\Admin\Modeles\CodeJournal::create(['entreprise_id' => $this->e->id, 'code' => 'BQ2', 'intitule' => 'ECOBANK', 'type' => 'Banque', 'compte' => '521200']);
+        $client = Client::create(['entreprise_id' => $this->e->id, 'nom' => 'LA FABRIQUE SAS']);
+        $vente = Vente::create(['point_de_vente_id' => $this->site->id, 'client_id' => $client->id, 'numero_facture' => 'VTE-X', 'date_vente' => '2026-10-31',
+            'mode_paiement' => 'Banque : ECOBANK', 'moyen_bancaire' => 'cheque', 'reference_paiement' => 'CHQ 123', 'autres_mentions' => "Facture du mois d'octobre 2026",
+            'montant_ht' => 1000, 'montant_tva' => 0, 'montant_ttc' => 1000, 'etape' => 'Facture', 'statut' => 'Payé']);
+        $b = \App\Modules\Admin\Services\DuplicationPieceService::brouillonDeVente($vente, $this->admin->id, '2026-11-30');
+        $this->assertSame('Banque', $b->donnees['mode_paiement']);
+        $this->assertSame('cheque', $b->donnees['moyen_bancaire']);
+        $this->assertNotNull($b->donnees['banque_id']);
+        $this->assertArrayNotHasKey('reference_paiement', $b->donnees);
+        $this->assertSame('Facture du mois de novembre 2026', $b->donnees['autres_mentions']);
     }
 }

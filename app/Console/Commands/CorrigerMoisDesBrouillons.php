@@ -26,8 +26,6 @@ class CorrigerMoisDesBrouillons extends Command
 
     protected $description = 'Met le mois des libellés des brouillons sur celui de leur date.';
 
-    private const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-    private const ABREGES = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
 
     public function handle(): int
     {
@@ -97,25 +95,8 @@ class CorrigerMoisDesBrouillons extends Command
         return self::SUCCESS;
     }
 
-    /** Le plus petit décalage vers l'avant qui fait apparaître le mois de la date cible. */
     private function versLeMois(string $libelle, Carbon $cible): string
     {
-        $t = $cible->month - 1;
-        for ($d = 1; $d <= 24; $d++) {
-            $essai = DuplicationPieceService::avancerLesMois($libelle, $d);
-            if ($essai === $libelle) {
-                return $libelle; // aucun mois dans le libellé
-            }
-            $bas = mb_strtolower($essai);
-            $trouve = preg_match('/(?<!\p{L})(' . preg_quote(self::MOIS[$t], '/') . '|' . preg_quote(self::ABREGES[$t], '/') . ')(?!\p{L})/u', $bas)
-                || str_contains($bas, sprintf('%02d/%d', $t + 1, $cible->year)) || str_contains($bas, sprintf('%d/%d', $t + 1, $cible->year))
-                || str_contains($bas, sprintf('%d-%02d', $cible->year, $t + 1));
-            $anneeOk = ! preg_match('/\b(20\d{2})\b/', $essai, $a) || (int) $a[1] === $cible->year;
-            if ($trouve && $anneeOk) {
-                return $essai;
-            }
-        }
-
-        return $libelle;
+        return DuplicationPieceService::versLeMoisDe($libelle, $cible);
     }
 }

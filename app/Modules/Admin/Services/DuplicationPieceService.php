@@ -106,6 +106,64 @@ class DuplicationPieceService
         }, $texte) ?? $texte;
     }
 
+    /**
+     * Le paiement de la facture d'origine, dans les termes de l'écran de vente
+     * (30/11/2026) : « Banque : SGBCI » → la banque SGBCI ; sans banque connue,
+     * la banque « BQ » de l'entreprise (ou la première) ; « Mobile Money : X »
+     * → ce compte. Aucune référence de paiement : elle se saisit si on l'a.
+     *
+     * @return array<string, mixed>
+     */
+    public static function paiementDe(string $mode, ?string $moyen, int $entrepriseId): array
+    {
+        $bas = mb_strtolower(trim($mode));
+        $intitule = trim((string) \Illuminate\Support\Str::after($mode, ':'));
+        if (str_starts_with($bas, 'banque') || in_array($bas, ['virement', 'chèque', 'cheque', 'carte', 'carte bancaire'], true)) {
+            $banques = \App\Modules\Admin\Modeles\CodeJournal::banques()->where('entreprise_id', $entrepriseId)->orderBy('id')->get(['id', 'code', 'intitule']);
+            $banque = (str_contains($mode, ':') ? $banques->first(fn ($b) => mb_strtolower($b->intitule) === mb_strtolower($intitule)) : null)
+                ?? $banques->first(fn ($b) => strtoupper((string) $b->code) === 'BQ')
+                ?? $banques->first();
+            $moyen = in_array($moyen, ['carte', 'virement', 'cheque'], true) ? $moyen
+                : (str_starts_with($bas, 'ch') ? 'cheque' : (str_starts_with($bas, 'carte') ? 'carte' : 'virement'));
+
+            return ['mode_paiement' => 'Banque', 'banque_id' => $banque?->id, 'moyen_bancaire' => $moyen];
+        }
+        if (str_starts_with($bas, 'mobile')) {
+            $compte = str_contains($mode, ':')
+                ? \App\Modules\Admin\Modeles\CodeJournal::mobileMoney()->where('entreprise_id', $entrepriseId)->whereRaw('LOWER(intitule) = ?', [mb_strtolower($intitule)])->value('id')
+                : null;
+
+            return array_filter(['mode_paiement' => 'Mobile Money', 'mobile_money_journal_id' => $compte]);
+        }
+        if (str_starts_with($bas, 'crédit') || str_starts_with($bas, 'credit') || str_contains($bas, 'terme')) {
+            return ['mode_paiement' => 'Crédit'];
+        }
+
+        return ['mode_paiement' => 'Caisse'];
+    }
+
+    /** Le plus petit décalage vers l'avant qui fait apparaître le mois de la date cible. */
+    public static function versLeMoisDe(string $libelle, \Illuminate\Support\Carbon $cible): string
+    {
+        $t = $cible->month - 1;
+        for ($d = 1; $d <= 24; $d++) {
+            $essai = self::avancerLesMois($libelle, $d);
+            if ($essai === $libelle) {
+                return $libelle; // aucun mois dans le libellé
+            }
+            $bas = mb_strtolower($essai);
+            $trouve = preg_match('/(?<!\p{L})(' . preg_quote(self::MOIS[$t], '/') . '|' . preg_quote(['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'][$t], '/') . ')(?!\p{L})/u', $bas)
+                || str_contains($bas, sprintf('%02d/%d', $t + 1, $cible->year)) || str_contains($bas, sprintf('%d/%d', $t + 1, $cible->year))
+                || str_contains($bas, sprintf('%d-%02d', $cible->year, $t + 1));
+            $anneeOk = ! preg_match('/\b(20\d{2})\b/', $essai, $a) || (int) $a[1] === $cible->year;
+            if ($trouve && $anneeOk) {
+                return $essai;
+            }
+        }
+
+        return $libelle;
+    }
+
     public static function decalageEnMois($source, string $cible): int
     {
         if (! $source) {
@@ -167,11 +225,12 @@ class DuplicationPieceService
             ];
         }
 
-        $donnees = array_filter([
+        $paiement = self::paiementDe((string) $vente->mode_paiement, $vente->moyen_bancaire, (int) ($vente->pointDeVente->entreprise_id ?? 0));
+        $mention = $vente->autres_mentions ?: ($vente->pointDeVente->entreprise->facture_autres_mentions ?? null);
+        $donnees = array_filter($paiement + [
             'client_id' => $vente->client_id,
             'date_vente' => $date ?? now()->toDateString(),
-            'mode_paiement' => $vente->mode_paiement,
-            'moyen_bancaire' => $vente->moyen_bancaire,
+            'autres_mentions' => $mention && ! str_contains((string) $mention, 'portail FNE de la DGI') ? self::avancerLesMois((string) $mention, $decalage) : null,
             'remise_taux' => (float) $vente->remise_taux,
             'type_piece' => $vente->type_piece,
             'etape' => 'Facture',
