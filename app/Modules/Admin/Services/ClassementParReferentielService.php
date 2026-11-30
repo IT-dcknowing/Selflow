@@ -6,6 +6,7 @@ use App\Modules\Admin\Modeles\Entreprise;
 use App\Modules\Admin\Modeles\Produit;
 use App\Modules\Admin\Modeles\Referentiel\Article;
 use App\Modules\Admin\Modeles\Referentiel\Famille;
+use App\Modules\Admin\Modeles\Referentiel\MotCle;
 use Illuminate\Support\Str;
 
 /**
@@ -35,9 +36,47 @@ class ClassementParReferentielService
     /** @var array<int, array{famille_id: int, mots: array<int, string>}>|null */
     private static ?array $index = null;
 
-    /** La famille du référentiel qui correspond le mieux à ce nom, ou null. */
+    /** @var array<int, array{mot: string, famille_id: int}>|null */
+    private static ?array $motsCles = null;
+
+    /**
+     * Le type d'article Selflow d'une famille du référentiel (30/11/2026) :
+     * c'est le système qui dit si l'article se stocke.
+     */
+    public const TYPE_PRODUIT = [
+        'MARCHANDISE'      => 'marchandise',
+        'PRODUIT_FINI'     => 'produit_fini',
+        'MATIERE_PREMIERE' => 'matiere_premiere',
+        'CONSOMMABLE'      => 'consommable_stockable',
+        'AUTRES_ACHATS'    => 'consommable_non_stockable',
+        'SERVICE'          => 'service',
+        'TRAVAUX'          => 'service',
+        'ACCESSOIRE'       => 'service',
+        'SOUS_TRAITANCE'   => 'service',
+        'FINANCEMENT'      => 'service',
+    ];
+
+    public static function typeProduit(Famille $famille): ?string
+    {
+        $code = $famille->typeArticle?->code;
+
+        return $code ? (self::TYPE_PRODUIT[$code] ?? null) : null;
+    }
+
+    /**
+     * La famille du référentiel qui correspond à ce nom, ou null.
+     *
+     * 1. Les mots-clés d'abord (« honoraire », « vêtement »…) : un mot précis
+     *    passe avant un mot générique (« sst » avant « conseil »), et à poids
+     *    égal le plus long l'emporte (« formation incendie » avant « formation »).
+     * 2. Sinon, la ressemblance avec les articles types et les familles.
+     */
     public static function familleDe(string $nom): ?Famille
     {
+        if ($parMot = self::familleParMotCle($nom)) {
+            return $parMot;
+        }
+
         $mots = self::mots($nom);
         if ($mots === []) {
             return null;
@@ -59,20 +98,39 @@ class ClassementParReferentielService
             }
         }
 
-        return $meilleure !== null && $score >= self::SEUIL ? Famille::with('profil.categorie')->find($meilleure) : null;
+        return $meilleure !== null && $score >= self::SEUIL ? Famille::with(['profil.categorie', 'typeArticle'])->find($meilleure) : null;
+    }
+
+    /** La famille désignée par un mot-clé du nom, ou null. */
+    public static function familleParMotCle(string $nom): ?Famille
+    {
+        if (!\App\Support\Structure::aTable('referentiel_mots_cles')) {
+            return null;
+        }
+        $texte = ' ' . MotCle::normaliser($nom) . ' ';
+        if (trim($texte) === '') {
+            return null;
+        }
+        foreach (self::motsCles() as $m) {
+            if (str_contains($texte, ' ' . $m['mot'] . ' ')) {
+                return Famille::with(['profil.categorie', 'typeArticle'])->find($m['famille_id']);
+            }
+        }
+
+        return null;
     }
 
     /**
      * Range l'article dans la catégorie de sa famille et inscrit le secteur
      * et le domaine à l'entreprise. Rend la famille retenue, ou null.
      */
-    public static function rattacher(Entreprise $entreprise, Produit $produit): ?Famille
+    public static function rattacher(Entreprise $entreprise, Produit $produit, ?Famille $famille = null): ?Famille
     {
         if ($produit->categorie_id || !\App\Support\Structure::aTable('referentiel_familles')) {
             return null;
         }
 
-        $famille = self::familleDe((string) $produit->nom);
+        $famille ??= self::familleDe((string) $produit->nom);
         if (!$famille || !$famille->profil) {
             return null;
         }
@@ -131,9 +189,26 @@ class ClassementParReferentielService
         return self::$index = $index;
     }
 
-    /** Pour les tests : le référentiel a changé. */
+    /** @return array<int, array{mot: string, famille_id: int}> du plus long au plus court */
+    private static function motsCles(): array
+    {
+        if (self::$motsCles !== null) {
+            return self::$motsCles;
+        }
+        // Les mots précis d'abord, les génériques ensuite ; à poids égal, le
+        // plus long (« formation incendie » avant « formation »).
+        $liste = MotCle::query()->get(['mot', 'famille_id', 'poids'])
+            ->map(fn ($m) => ['mot' => (string) $m->mot, 'famille_id' => (int) $m->famille_id, 'poids' => (int) ($m->poids ?? 2)])
+            ->sort(fn ($a, $b) => [$b['poids'], mb_strlen($b['mot'])] <=> [$a['poids'], mb_strlen($a['mot'])])
+            ->values()->all();
+
+        return self::$motsCles = $liste;
+    }
+
+    /** Le référentiel ou ses mots ont changé. */
     public static function oublier(): void
     {
         self::$index = null;
+        self::$motsCles = null;
     }
 }

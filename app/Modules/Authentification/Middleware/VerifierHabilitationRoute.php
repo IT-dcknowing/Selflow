@@ -168,6 +168,9 @@ class VerifierHabilitationRoute
         // chaque secteur reçoit à la souscription. Il se lit et ne s'écrit pas
         // depuis l'écran ; il relève tout de même du paramétrage sectoriel.
         'superadmin.referentiel.index'  => 'gestion_secteurs_modules',
+        'superadmin.mots_cles.index'    => 'gestion_secteurs_modules',
+        'superadmin.mots_cles.ajouter'  => 'gestion_secteurs_modules',
+        'superadmin.mots_cles.retirer'  => 'gestion_secteurs_modules',
         'superadmin.referentiel.profil' => 'gestion_secteurs_modules',
     ];
 

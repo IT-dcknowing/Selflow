@@ -612,8 +612,13 @@ Route::prefix('admin')
     });
 
 // ── Temps d'affichage mesuré par le navigateur (24/11/2026) ──
+// Sans limiteur de débit (SF-261125-66BC70, 25/11/2026) : la mesure part de
+// chaque page, et le compteur du limiteur, rangé dans la table `cache`,
+// s'interbloquait sous MySQL (« Deadlock found when trying to get lock »).
+// La route ne fait qu'incrémenter un compteur pour l'utilisateur connecté.
 Route::post('/mesure-affichage', [\App\Modules\Admin\Controleurs\TempsAffichageControleur::class, 'noter'])
-    ->middleware(['auth', 'throttle:120,1'])
+    ->middleware(['auth'])
+    ->withoutMiddleware([\Illuminate\Routing\Middleware\ThrottleRequests::class])
     ->name('mesure.affichage');
 
 // ── Visite guidee de premiere utilisation ──
@@ -731,6 +736,10 @@ Route::prefix('superadmin')
         });
 
         // ── Referentiel de preparametrage (consultation seule) ──
+        // Mots et libellés qui classent les articles (30/11/2026).
+        Route::get('/mots-cles', [\App\Modules\Admin\Controleurs\SuperadminMotsClesControleur::class, 'index'])->name('mots_cles.index');
+        Route::post('/mots-cles', [\App\Modules\Admin\Controleurs\SuperadminMotsClesControleur::class, 'ajouter'])->name('mots_cles.ajouter');
+        Route::delete('/mots-cles/{motCle}', [\App\Modules\Admin\Controleurs\SuperadminMotsClesControleur::class, 'retirer'])->name('mots_cles.retirer');
         Route::prefix('referentiel')->name('referentiel.')->group(function () {
             Route::get('/', [\App\Modules\Admin\Controleurs\SuperadminReferentielControleur::class, 'index'])->name('index');
             Route::get('/{code}', [\App\Modules\Admin\Controleurs\SuperadminReferentielControleur::class, 'profil'])->name('profil');

@@ -158,9 +158,10 @@ class LibellesEcritureTest extends TestCase
 
         ComptabiliteService::genererEcrituresAchat($achat, 0, 'Crédit');
 
-        $this->assertSame('Achat de marchandises', $this->operation('FactureAchat')->libelle_general);
+        // 25/11/2026 : « Fact n° » pour les achats aussi.
+        $this->assertSame('Fact n° ' . $achat->numero_facture . ' / Achat de marchandises', $this->operation('FactureAchat')->libelle_general);
         $this->assertSame(
-            $achat->numero_facture . ' / Facturation Achat',
+            'Fact n° ' . $achat->numero_facture . ' / Facturation Achat',
             EcritureComptable::where('compte_credit', '401000')->value('libelle')
         );
     }
@@ -234,7 +235,17 @@ class LibellesEcritureTest extends TestCase
         $achat = $this->achat();
         ComptabiliteService::genererEcrituresAchat($achat, 0, 'Crédit');
 
-        $this->assertSame('Achat de marchandises', $this->operation('FactureAchat')->libelle_general);
+        $this->assertSame('Fact n° ' . $achat->numero_facture . ' / Achat de marchandises', $this->operation('FactureAchat')->libelle_general);
+    }
+
+    public function test_une_facture_d_achat_du_portail_porte_le_numero_fne_du_fournisseur_sans_son_ncc(): void
+    {
+        $achat = $this->achat();
+        $achat->forceFill(['numero_facture_fournisseur' => '1864699A26000000077'])->saveQuietly();
+
+        ComptabiliteService::genererEcrituresAchat($achat->fresh(), 0, 'Crédit');
+
+        $this->assertSame('Fact n° 26000000077 / Achat de marchandises', $this->operation('FactureAchat')->libelle_general);
     }
 
     /**

@@ -11999,6 +11999,38 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   `IntegrationFacturesPortailFneTest` (+4), `LibellesEcritureTest` (+1),
   `NccDesAccesFneTest`, `RelanceDesEchecsDuRobotTest`. Suite : 212.
 
+### Lot 180 — Mots-clés des articles, référentiel enrichi, libellés des achats, panne de mesure — **TERMINÉ le 30/11/2026**
+
+- **Panne SF-261125-66BC70** (`/mesure-affichage`) : interblocage MySQL sur
+  la table `cache` (compteur du limiteur de débit), la mesure partant de
+  chaque page. La route n'a plus de limiteur ; elle n'est plus comptée comme
+  une visite.
+- **Libellés pour tous** (propriétaire) : achats « Fact n° {n° du
+  fournisseur sans NCC, sinon Selflow} / {nature} », règlements
+  fournisseurs « Rglt/Fact n° … / … / {référence} », avoirs « Avoir n° … ».
+  La référence du paiement en fin de libellé de règlement est la règle.
+- **Mots-clés** (`referentiel_mots_cles`, modèle `Referentiel\MotCle`) :
+  381 mots et libellés (honoraire, vêtement, ordinateur, gardiennage,
+  SST…) qui désignent une famille du référentiel, donc le domaine, le
+  secteur, la catégorie et le **type** (la famille sait si l'article se
+  stocke). Mots précis avant mots génériques (« sst » avant « conseil »),
+  puis le plus long. Consultés avant la ressemblance ; un article que rien
+  ne reconnaît reste sans catégorie. Le type d'un article créé depuis le
+  portail vient d'abord de là, le compte et l'unité ne servent qu'à défaut.
+- **Référentiel enrichi** : 10 secteurs (matériel informatique,
+  électroménager, négoce général, conseil et études, HSE/SST, services
+  informatiques, nettoyage, gardiennage, communication, transit), 24
+  familles, 48 articles types. Chargé par la migration
+  `2026_11_30_000002` (idempotent, sauté en épreuves), ou
+  `php artisan db:seed --class=ReferentielSeeder --force`.
+- **Superadmin › Mots-clés des articles** (habilitation
+  `gestion_secteurs_modules`) : liste, ajout (famille choisie dans une liste
+  avec recherche), retrait, et « Tester un libellé ». Les mots ajoutés ne
+  sont jamais écrasés par un rechargement du référentiel.
+- Tests : `MotsClesDesArticlesTest` (3), `IntegrationFacturesPortailFneTest`
+  (+1), `LibellesEcritureTest` (+1), `ReferentielTest` (comptes mis à jour).
+  Suite : 212.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

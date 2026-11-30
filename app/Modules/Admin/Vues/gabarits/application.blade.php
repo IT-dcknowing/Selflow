@@ -1016,6 +1016,11 @@
             <a href="{{ route('superadmin.referentiel.index') }}" class="nav-item {{ request()->routeIs('superadmin.referentiel*') ? 'active' : '' }}">
                 <i class="fas fa-book-open"></i> Référentiel d'activités
             </a>
+            @if(\Illuminate\Support\Facades\Route::has('superadmin.mots_cles.index'))
+            <a href="{{ route('superadmin.mots_cles.index') }}" class="nav-item {{ request()->routeIs('superadmin.mots_cles*') ? 'active' : '' }}">
+                <i class="fas fa-tags"></i> Mots-clés des articles
+            </a>
+            @endif
             @endif
 
             @if(auth()->user()->aHabilitation('gestion_vitrine'))
