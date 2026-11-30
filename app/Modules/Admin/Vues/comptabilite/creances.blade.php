@@ -213,7 +213,7 @@
                     <td style="text-align:right; color:var(--danger); font-weight:700;">{{ number_format($sd->reste_calcule, 0, ',', ' ') }} F</td>
                     <td style="text-align:right;">
                         @if($sd->regle_calcule <= 0)
-                        <form method="POST" action="{{ route($__pre . '.comptabilite.soldes_initiaux.supprimer', $sd) }}" style="margin:0;" onsubmit="return confirm('Retirer ce solde de départ ?');">
+                        <form method="POST" action="{{ route($__pre . '.comptabilite.soldes_initiaux.supprimer', $sd) }}" style="margin:0;">
                             @csrf @method('DELETE')
                             <button type="submit" class="btn btn-outline btn-sm" title="Retirer"><i class="fas fa-trash"></i></button>
                         </form>
@@ -357,7 +357,7 @@
                     <td style="text-align:right; color:var(--danger); font-weight:700;">{{ number_format($sd->reste_calcule, 0, ',', ' ') }} F</td>
                     <td style="text-align:right;">
                         @if($sd->regle_calcule <= 0)
-                        <form method="POST" action="{{ route($__pre . '.comptabilite.soldes_initiaux.supprimer', $sd) }}" style="margin:0;" onsubmit="return confirm('Retirer ce solde de départ ?');">
+                        <form method="POST" action="{{ route($__pre . '.comptabilite.soldes_initiaux.supprimer', $sd) }}" style="margin:0;">
                             @csrf @method('DELETE')
                             <button type="submit" class="btn btn-outline btn-sm" title="Retirer"><i class="fas fa-trash"></i></button>
                         </form>

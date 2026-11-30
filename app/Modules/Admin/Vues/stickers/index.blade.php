@@ -138,7 +138,7 @@
                         </td>
                         <td>
                             @if($d->statut === 'recue')
-                                <form method="POST" action="{{ route('admin.stickers.annuler', $d) }}" onsubmit="return confirm('Annuler cette demande ?');" style="margin:0;">
+                                <form method="POST" action="{{ route('admin.stickers.annuler', $d) }}" style="margin:0;">
                                     @csrf
                                     <button class="btn btn-outline btn-sm" style="font-size:11px;">Annuler</button>
                                 </form>

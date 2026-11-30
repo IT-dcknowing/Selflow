@@ -17,6 +17,11 @@
   branche.
 - Une migration nouvelle ne doit jamais faire tomber l'application tant
   qu'elle n'est pas jouée sur le serveur (erreur 1054 du 22/10/2026).
+- Aucune boîte de confirmation du navigateur (`confirm()`, `alert()` de
+  confirmation) : le bouton agit directement (propriétaire, 30/11/2026). Une
+  action irréversible se confirme dans la page, jamais par le navigateur.
+- Une révision des conditions d'utilisation s'annonce par un message de mise
+  à jour dans l'application, jamais par un écran imposé.
 
 ## Règle d'or : la conformité FNE est gelée
 

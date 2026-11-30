@@ -91,7 +91,7 @@
                                     <a href="{{ route('admin.production.fiches_techniques.modifier', $fiche) }}" class="btn btn-outline btn-sm" style="padding:5px 9px;" title="Modifier la recette">
                                         <i class="fas fa-edit"></i>
                                     </a>
-                                    <form method="POST" action="{{ route('admin.production.fiches_techniques.supprimer', $fiche) }}" onsubmit="return confirm('Voulez-vous vraiment supprimer cette fiche technique ?')" style="display:inline;">
+                                    <form method="POST" action="{{ route('admin.production.fiches_techniques.supprimer', $fiche) }}" style="display:inline;">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-outline btn-sm" style="padding:5px 9px; color:var(--danger); border-color:var(--danger);" title="Supprimer la recette">

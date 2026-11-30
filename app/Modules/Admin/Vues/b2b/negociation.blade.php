@@ -212,18 +212,18 @@
             <h3 style="font-size:14px; font-weight:800; margin-bottom:12px;">Ce que vous pouvez faire</h3>
 
             @if($estClient && $enDiscussion)
-                <form method="POST" action="{{ route('admin.b2b.client.commander', $negociation) }}" onsubmit="return confirm('Commander aux prix affichés ({{ $f($negociation->totalHt()) }} HT) ?');">
+                <form method="POST" action="{{ route('admin.b2b.client.commander', $negociation) }}">
                     @csrf
                     <button class="btn btn-success"><i class="fas fa-cart-shopping"></i> Commander aux prix affichés</button>
                 </form>
                 <p style="font-size:11.5px; color:var(--text-3); margin:-2px 0 10px;">Pas d'accord sur un prix ? Modifiez-le dans le tableau et envoyez votre contre-proposition.</p>
             @elseif($estClient && $statut === 'Livre')
-                <form method="POST" action="{{ route('admin.b2b.client.receptionner', $negociation) }}" onsubmit="return confirm('Confirmer la réception ? La marchandise entre en stock et la facture d\'achat est établie.');">
+                <form method="POST" action="{{ route('admin.b2b.client.receptionner', $negociation) }}">
                     @csrf
                     <button class="btn btn-success"><i class="fas fa-box-open"></i> J'ai reçu la livraison</button>
                 </form>
             @elseif(!$estClient && $statut === 'Confirme')
-                <form method="POST" action="{{ route('admin.b2b.fournisseur.livrer', $negociation) }}" onsubmit="return confirm('Livrer et facturer ? Le stock sort, la facture est établie (et certifiée si la normalisation est automatique).');">
+                <form method="POST" action="{{ route('admin.b2b.fournisseur.livrer', $negociation) }}">
                     @csrf
                     <button class="btn btn-success"><i class="fas fa-truck"></i> Livrer et facturer</button>
                 </form>

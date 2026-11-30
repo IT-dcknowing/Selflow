@@ -61,7 +61,7 @@
                     @if($lot->statut === 'programmee')
                     <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('lot-{{ $lot->id }}').toggleAttribute('hidden')"><i class="fas fa-pen"></i></button>
                     @endif
-                    <form method="POST" action="{{ route($prefixe . '.duplication_lot.supprimer', $lot) }}" style="display:inline;" onsubmit="return confirm('Supprimer cette ligne ?');">@csrf @method('DELETE')<button class="btn btn-outline btn-sm" style="color:var(--danger);"><i class="fas fa-trash"></i></button></form>
+                    <form method="POST" action="{{ route($prefixe . '.duplication_lot.supprimer', $lot) }}" style="display:inline;">@csrf @method('DELETE')<button class="btn btn-outline btn-sm" style="color:var(--danger);"><i class="fas fa-trash"></i></button></form>
                 </td>
             </tr>
             @if($lot->statut === 'programmee')
@@ -174,7 +174,7 @@ function moisDuLot(v) {
                 <td>@if($r->active)<span style="color:#047857; font-weight:700;">Active</span>@else<span style="color:var(--text-3); font-weight:700;">Arrêtée</span>@endif</td>
                 <td style="white-space:nowrap; text-align:right;">
                     <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('modifier-{{ $r->id }}').toggleAttribute('hidden')"><i class="fas fa-pen"></i> Modifier</button>
-                    <form method="POST" action="{{ route($prefixe . '.recurrences.supprimer', $r) }}" style="display:inline;" onsubmit="return confirm('Supprimer cette programmation ?');">
+                    <form method="POST" action="{{ route($prefixe . '.recurrences.supprimer', $r) }}" style="display:inline;">
                         @csrf @method('DELETE')
                         <button class="btn btn-outline btn-sm" style="color:var(--danger);"><i class="fas fa-trash"></i></button>
                     </form>

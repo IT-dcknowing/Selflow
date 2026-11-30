@@ -270,6 +270,16 @@ return [
         | rempli, chaque passage échouerait et remplirait le journal d'erreurs
         | qui ne veulent rien dire. On l'allume quand le scraper est prêt.
         */
+        // La normalisation par le robot (30/11/2026) : éteinte par défaut ;
+        // « sauvegarder » saisit la facture sur le portail sans la certifier
+        // (essai), « generer » la fait certifier. Passer à « generer » après
+        // avoir vérifié des saisies sauvegardées sur le portail de test.
+        'normalisation_robot' => [
+            'actif'  => filter_var(env('PORTAIL_FNE_NORMALISATION_ROBOT', false), FILTER_VALIDATE_BOOL),
+            'mode'   => env('PORTAIL_FNE_NORMALISATION_MODE', 'sauvegarder'),
+            'script' => env('PORTAIL_FNE_NORMALISATION_SCRIPT', base_path('SCRAPER-PORTAIL-FNE/normaliser.js')),
+        ],
+
         'scraper' => [
             'actif' => filter_var(env('PORTAIL_FNE_SCRAPER_ACTIF', false), FILTER_VALIDATE_BOOL),
 

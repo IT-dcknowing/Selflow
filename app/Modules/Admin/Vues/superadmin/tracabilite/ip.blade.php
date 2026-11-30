@@ -18,8 +18,7 @@
             <button type="submit" class="btn btn-outline"><i class="fas fa-lock-open"></i> Débloquer</button>
         </form>
         @else
-        <form method="POST" action="{{ route('superadmin.tracabilite.bloquer') }}" style="margin:0;"
-              onsubmit="return confirm('Bloquer {{ $ip }} ?');">
+        <form method="POST" action="{{ route('superadmin.tracabilite.bloquer') }}" style="margin:0;">
             @csrf
             <input type="hidden" name="ip" value="{{ $ip }}">
             <button type="submit" class="btn" style="background:#dc2626; color:#fff; border:none;"><i class="fas fa-ban"></i> Bloquer cette adresse</button>

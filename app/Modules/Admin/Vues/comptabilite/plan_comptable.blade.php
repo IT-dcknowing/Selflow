@@ -109,8 +109,7 @@
                                         data-numero="{{ $compte->numero }}" data-libelle="{{ $compte->libelle }}">
                                     <i class="fas fa-pen"></i>
                                 </button>
-                                <form method="POST" action="{{ route('admin.comptabilite.supprimer_compte_comptable', $compte) }}" style="display:inline; margin:0;"
-                                      onsubmit="return confirm('Supprimer le compte {{ $compte->numero }} ? Il ne doit être employé nulle part.');">
+                                <form method="POST" action="{{ route('admin.comptabilite.supprimer_compte_comptable', $compte) }}" style="display:inline; margin:0;">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-outline btn-sm" title="Supprimer" style="padding:4px 8px; color:var(--danger); border-color:#fecaca;">
                                         <i class="fas fa-trash"></i>

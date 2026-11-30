@@ -1901,9 +1901,6 @@ function saisirLibelle(id, champ) {
     const libelle = (champ.value || '').trim();
     if (!libelle || libelle === item.nom) { champ.value = item.nom; return; }
     if (!item.isVirtual) {
-        if (item.suitLeStock && !confirm('Ce libellé remplace l\'article « ' + item.nom + ' » du catalogue : la ligne devient une ligne libre et ne sortira pas du stock. Continuer ?')) {
-            champ.value = item.nom; return;
-        }
         item.isVirtual = true;
         item.ajouter_catalogue = false;
         item.stock = 99999;
@@ -2188,23 +2185,8 @@ document.getElementById('rechercheInput').addEventListener('input', function() {
     });
 });
 
-// Validation du montant payé avant soumission pour ne pas vider le panier
-document.getElementById('formVente').addEventListener('submit', function(e) {
-    const etape = document.getElementById('etapeInput').value;
-    if (etape === 'Facture') {
-        const mode = document.getElementById('modePaiementInput').value;
-        if (mode !== 'Crédit') {
-            const montantInput = document.getElementById('montantPayeInput');
-            const montant = parseFloat(montantInput.value);
-            if (isNaN(montant) || montant <= 0) {
-                e.preventDefault();
-                alert("Le montant payé est obligatoire et doit être strictement supérieur à 0 pour ce mode de paiement (Caisse / Banque).");
-                montantInput.focus();
-                return false;
-            }
-        }
-    }
-});
+// Le montant payé laissé vide sur une facture vaut « tout payé » (le
+// serveur le fait) : plus d'alerte du navigateur (30/11/2026, propriétaire).
 
 </script>
 
@@ -2360,15 +2342,7 @@ function etapeValide(n) {
             return false;
         }
     }
-    if (n === 3 && document.getElementById('etapeInput').value === 'Facture'
-        && document.getElementById('modePaiementInput').value !== 'Crédit') {
-        const montant = parseFloat(document.getElementById('montantPayeInput').value);
-        if (isNaN(montant) || montant <= 0) {
-            alert('Saisissez le montant reçu (ou choisissez « Crédit »).');
-            document.getElementById('montantPayeInput').focus();
-            return false;
-        }
-    }
+    // Montant reçu vide : la facture est réglée en entier (le serveur le fait).
     return true;
 }
 

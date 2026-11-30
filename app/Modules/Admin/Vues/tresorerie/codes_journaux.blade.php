@@ -104,7 +104,7 @@
                                         onclick="ouvrirModificationJournal({{ $code->id }})">
                                     <i class="fas fa-edit"></i> Modifier
                                 </button>
-                                <form method="POST" action="{{ route('admin.tresorerie.supprimer_code_journal', $code) }}" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce code journal ?')" style="display:inline;">
+                                <form method="POST" action="{{ route('admin.tresorerie.supprimer_code_journal', $code) }}" style="display:inline;">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-danger btn-sm" style="padding: 5px 10px;">

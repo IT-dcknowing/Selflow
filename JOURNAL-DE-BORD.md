@@ -12320,6 +12320,61 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   adresses » contrôle aussi le certificat.
 - Test : `RecurrencesDeFacturesTest` (+1).
 
+### Lot 197 — Normalisation par le robot du portail FNE (première partie) — **EN COURS, 30/11/2026**
+
+Demande explicite du propriétaire (exception n° 3) : pour une entreprise sans
+clé d'API dont les accès au portail sont confiés à Selflow, le robot saisit
+la facture dans le formulaire « Générer la facture » du portail.
+`FneService` n'est pas touché ; ce chemin est à côté.
+
+- **Selflow** (`NormalisationParRobotService`, table `normalisations_robot`,
+  migration `2026_11_30_000014`) : bouton « Normaliser par le robot » sur une
+  facture non certifiée ; la demande est écrite dans
+  `<dossier d'import>/normalisations/demandes/<NCC>/<id>.json`, dans les
+  termes du formulaire (inventaire fourni par le propriétaire) : type de
+  facture, mode de paiement (Espèces, Carte bancaire, Chèque, Mobile money,
+  Virement, À terme), type de facturation (B2B/B2C/B2F/B2G), RNE, client
+  (nom, téléphone, e-mail), autres mentions, pied de page, articles
+  (quantité, référence, désignation, unité, PU HT, remise, taux
+  d'imposition), remise globale, et les totaux attendus.
+- **Robot** (`SCRAPER-PORTAIL-FNE/normaliser.js`) : trouve chaque champ par
+  son libellé, choisit les options (le code TVA avant le taux), ajoute les
+  articles, **lit le total TTC du portail et n'envoie rien s'il diffère de
+  Selflow** (1 F de tolérance), puis « Sauvegarder la facture » (mode par
+  défaut, rien n'est certifié) ou « Générer la facture » (mode `generer`),
+  lit la référence FNE (réponse du portail ou page). Résultat dans
+  `normalisations/resultats/<id>.json`. Une demande retirée de la file avant
+  l'envoi ne part jamais deux fois. Les factures avec « autres taxes » sont
+  refusées tant que leur saisie n'est pas reconnue.
+- `php artisan portail-fne:normaliser-robot` (toutes les 5 min) lit les
+  résultats : « generee » avec référence → vente normalisée, `numero_fne`,
+  lien de vérification dès que le relevé apporte le jeton.
+- Éteint par défaut : `PORTAIL_FNE_NORMALISATION_ROBOT=true` pour allumer,
+  `PORTAIL_FNE_NORMALISATION_MODE=generer` pour certifier (après essais en
+  « sauvegarder » sur le portail de test).
+- **Reste** : `node normaliser.js --reconnaissance <NCC>` sur le serveur pour
+  relever le vrai formulaire (adresse, libellés, listes) et ajuster ; les
+  autres taxes ; les avoirs.
+- Tests : `NormalisationParRobotTest` (3) ; remplissage éprouvé sur une copie
+  locale du formulaire (Playwright).
+
+### Lot 198 — Brouillons facturés directement, plus de confirmation du navigateur — **TERMINÉ le 30/11/2026**
+
+- **Brouillons de vente** : « Passer en facture » établit la facture tout de
+  suite, telle que préparée (par `VenteControleur::enregistrer` : stock,
+  écritures, caisse, normalisation) ; « Modifier » rouvre l'écran de vente.
+  Cases à cocher : « Passer en facture la sélection » et « Tout passer en
+  facture ». Un brouillon qui ne passe pas (banque sans compte, stock
+  insuffisant…) reste, avec la raison affichée.
+- **Règle du propriétaire, désormais** : **aucune boîte de confirmation du
+  navigateur**. Les 55 `onsubmit/onclick="return confirm(…)"` et les 9
+  `confirm()` des scripts sont retirés ; le bouton valide directement. Les
+  actions sensibles du superadmin gardent leur confirmation **dans la page**
+  (nom de l'entreprise à retaper, case à cocher, mot de passe).
+- Écran de vente : plus d'alerte « Le montant payé est obligatoire » ; un
+  montant laissé vide vaut « tout payé » (ce que le serveur faisait déjà).
+- Test : `DuplicataEtBrouillonsAchatTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

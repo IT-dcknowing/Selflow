@@ -80,8 +80,7 @@
                             @if($moyen->type !== 'Caisse')
                             <form method="POST"
                                   action="{{ route('admin.tresorerie.supprimer_moyen_paiement', $moyen) }}"
-                                  style="margin:0;"
-                                  onsubmit="return confirm('Supprimer « {{ $moyen->intitule }} » ? Les règlements déjà enregistrés ne changent pas.');">
+                                  style="margin:0;">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-outline" style="color:#b91c1c;">

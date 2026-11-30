@@ -129,7 +129,7 @@
                                         </button>
                                     @endif
                                 </form>
-                                <form method="POST" action="{{ route('admin.personnel.supprimer', $pers) }}" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce compte personnel ? Cette action est irréversible.')">
+                                <form method="POST" action="{{ route('admin.personnel.supprimer', $pers) }}">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-outline btn-sm" style="color:var(--danger); border-color:rgba(239,68,68,0.2);" title="Supprimer définitivement">

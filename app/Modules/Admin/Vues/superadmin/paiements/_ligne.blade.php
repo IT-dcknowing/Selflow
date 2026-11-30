@@ -28,8 +28,7 @@
                                 <button class="btn btn-sm" style="background:#fef9c3; color:#a16207; border:1px solid #fde68a;">En cours</button>
                             </form>
                             @endif
-                            <form method="POST" action="{{ route('superadmin.paiements.traiter', $p) }}" style="margin:0;"
-                                  onsubmit="return confirm('Confirmer le paiement et activer l\'abonnement de {{ addslashes($p->entreprise?->nom ?? '') }} ?');">
+                            <form method="POST" action="{{ route('superadmin.paiements.traiter', $p) }}" style="margin:0;">
                                 @csrf @method('PUT')
                                 <input type="hidden" name="action" value="activer">
                                 <button class="btn btn-sm" style="background:#16a34a; color:#fff; border:none;"><i class="fas fa-check"></i> {{ $p->statut === 'echec' ? 'Renouveler / Confirmer' : 'Confirmer / Activer' }}</button>

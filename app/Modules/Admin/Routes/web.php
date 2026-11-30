@@ -42,6 +42,8 @@ Route::prefix('admin')
             Route::post('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'enregistrer'])->name('brouillons.enregistrer');
             Route::delete('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'supprimer'])->name('brouillons.supprimer');
             Route::get('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'voir'])->name('brouillons.voir');
+            Route::post('/brouillons/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturerLot'])->name('brouillons.facturer_lot');
+            Route::post('/brouillons/{brouillon}/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturer'])->name('brouillons.facturer');
             Route::post('/{vente}/dupliquer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'dupliquer'])->name('dupliquer');
             // Les récurrences (30/11/2026).
             Route::get('/recurrences', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'index'])->name('recurrences');
@@ -97,6 +99,7 @@ Route::prefix('admin')
             Route::delete('/{vente}/supprimer', [VenteControleur::class, 'supprimer'])->name('supprimer');
             // Supprimer une facture saisie par erreur, administrateur seulement (30/11/2026).
             Route::delete('/{vente}/supprimer-facture', [VenteControleur::class, 'supprimerFacture'])->name('supprimer_facture');
+            Route::post('/{vente}/normaliser-robot', [\App\Modules\Admin\Controleurs\NormalisationRobotControleur::class, 'demander'])->name('normaliser_robot');
             // Bon de Livraison
             Route::get('/{vente}/livraison/creer', [BonLivraisonControleur::class, 'creerDepuisBC'])->name('livraison.creer');
             Route::post('/{vente}/livraison/enregistrer', [BonLivraisonControleur::class, 'enregistrer'])->name('livraison.enregistrer');
@@ -955,6 +958,8 @@ Route::prefix('caissier')
             Route::post('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'enregistrer'])->name('brouillons.enregistrer');
             Route::delete('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'supprimer'])->name('brouillons.supprimer');
             Route::get('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'voir'])->name('brouillons.voir');
+            Route::post('/brouillons/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturerLot'])->name('brouillons.facturer_lot');
+            Route::post('/brouillons/{brouillon}/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturer'])->name('brouillons.facturer');
             Route::post('/{vente}/dupliquer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'dupliquer'])->name('dupliquer');
             // La dernière facture du vendeur, pour qui n'a pas la liste (20/10/2026).
             Route::get('/derniere-facture', [VenteControleur::class, 'derniereFacture'])->name('derniere');

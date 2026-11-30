@@ -103,4 +103,35 @@ class DuplicataEtBrouillonsAchatTest extends TestCase
         $this->assertEquals(4, $copie->donnees['lignes'][0]['quantite']);
         $this->assertSame($f->id, $copie->donnees['fournisseur_id']);
     }
+
+    /** 30/11/2026 : « Passer en facture » directement, un brouillon, la sélection, ou tous. */
+    public function test_les_brouillons_passent_en_facture_directement_un_ou_tous(): void
+    {
+        $client = Client::create(['entreprise_id' => $this->e->id, 'nom' => 'Kouassi']);
+        $creer = function () use ($client) {
+            return BrouillonVente::create(['entreprise_id' => $this->e->id, 'point_de_vente_id' => $this->site->id, 'utilisateur_id' => $this->admin->id,
+                'libelle' => 'Kouassi', 'total' => 9500, 'lignes' => 1, 'donnees' => [
+                    'client_id' => $client->id, 'date_vente' => now()->toDateString(), 'mode_paiement' => 'Caisse',
+                    'panier' => [(string) $this->riz->id => ['nom' => 'Riz 25 kg', 'prix' => 9500, 'qte' => 1, 'unite' => 'sac', 'tva' => 0, 'remise_taux' => 0, 'isVirtual' => false],
+                        'v_1' => ['nom' => "Livraison de novembre", 'prix' => 1000, 'qte' => 1, 'unite' => 'Unité', 'tva' => 0, 'remise_taux' => 0, 'isVirtual' => true]],
+                ]]);
+        };
+        $un = $creer(); $deux = $creer(); $trois = $creer();
+
+        $this->moi()->post(route('admin.ventes.brouillons.facturer', $un))->assertSessionHas('succes');
+        $this->assertNull(BrouillonVente::find($un->id), 'Le brouillon facturé disparaît.');
+        $vente = Vente::latest('id')->firstOrFail();
+        $this->assertSame('Facture', $vente->etape);
+        $this->assertSame(2, $vente->details()->count());
+        $this->assertTrue($vente->details()->where('libelle_virtuel', 'Livraison de novembre')->exists());
+        $this->assertEquals(9, Stock::where('produit_id', $this->riz->id)->value('quantite_disponible'), 'Le stock sort.');
+
+        $this->moi()->post(route('admin.ventes.brouillons.facturer_lot'), ['brouillons' => [$deux->id]])->assertSessionHas('succes');
+        $this->assertNull(BrouillonVente::find($deux->id));
+        $this->assertNotNull(BrouillonVente::find($trois->id));
+
+        $this->moi()->post(route('admin.ventes.brouillons.facturer_lot'), ['tous' => 1])->assertSessionHas('succes');
+        $this->assertSame(0, BrouillonVente::count());
+        $this->assertSame(3, Vente::count());
+    }
 }

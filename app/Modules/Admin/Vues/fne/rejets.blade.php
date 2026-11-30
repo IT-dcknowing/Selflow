@@ -664,8 +664,7 @@
                                             puis renvoyer automatiquement les pièces que ce nom faisait refuser.
                                         </div>
                                     </div>
-                                    <form method="POST" action="{{ route('admin.fne.rejets.appliquer', $rejet) }}"
-                                        onsubmit="return confirm('Renommer le point de vente « {{ $champ['envoye'] }} » en « {{ $champ['portail'][0] }} » ? Toutes les pièces de ce point de vente porteront ce nom.');">
+                                    <form method="POST" action="{{ route('admin.fne.rejets.appliquer', $rejet) }}">
                                         @csrf
                                         <button type="submit" class="btn-correction">
                                             <i class="fas fa-wand-magic-sparkles"></i>

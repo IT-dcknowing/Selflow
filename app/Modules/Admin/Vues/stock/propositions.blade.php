@@ -36,8 +36,7 @@
                         @csrf
                         <button class="btn btn-primary btn-sm"><i class="fas fa-check"></i> Valider</button>
                     </form>
-                    <form method="POST" action="{{ route('admin.stock.propositions.refuser', $prop) }}" style="display:inline;"
-                          onsubmit="return confirm('Refuser ce mouvement ? Le stock ne bougera pas.');">
+                    <form method="POST" action="{{ route('admin.stock.propositions.refuser', $prop) }}" style="display:inline;">
                         @csrf
                         <button class="btn btn-outline btn-sm"><i class="fas fa-xmark"></i> Refuser</button>
                     </form>

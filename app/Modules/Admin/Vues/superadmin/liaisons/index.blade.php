@@ -144,7 +144,7 @@
         <button type="submit" class="btn btn-primary"><i class="fas fa-shield-check"></i> Enregistrer</button>
     </form>
     @if($bearerConfigure)
-        <form method="POST" action="{{ route('superadmin.liaisons.supprimer_bearer') }}" style="margin-top:10px;" onsubmit="return confirm('Supprimer les identifiants Bearer enregistrés ? Les appels reviendront à X-Company-Key.')">
+        <form method="POST" action="{{ route('superadmin.liaisons.supprimer_bearer') }}" style="margin-top:10px;">
             @csrf @method('DELETE')
             <button type="submit" class="btn btn-outline btn-sm">Retirer la configuration Bearer</button>
         </form>
@@ -294,8 +294,7 @@
                     <td>
                         @if($estLiee)
                             {{-- 24/11/2026 : comme « Valider » active, cliquer sur « Active » délie. --}}
-                            <form method="POST" action="{{ route('superadmin.liaisons.delierEntreprise', $ent) }}" style="display:inline;"
-                                  onsubmit="return confirm('Désactiver la liaison de « {{ addslashes($ent->nom) }} » ? La clé sera révoquée chez Comptaflow ; le dossier et ses écritures y restent.')">
+                            <form method="POST" action="{{ route('superadmin.liaisons.delierEntreprise', $ent) }}" style="display:inline;">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="liaison-badge badge-active badge-bascule" title="Cliquer pour désactiver (délier)">
                                     <i class="fas fa-circle" style="font-size:7px;"></i> <span class="libelle-actif">Active</span><span class="libelle-delier">Désactiver</span>
@@ -369,15 +368,13 @@
                                 {{-- Sans attendre le premier du mois. Ne coupe
                                      rien : l'ancienne clé reste en place tant
                                      que la nouvelle n'est pas en main. --}}
-                                <form method="POST" action="{{ route('superadmin.liaisons.renouveler_cle', $ent) }}" style="display:inline;"
-                                      onsubmit="return confirm('Renouveler la clé de « {{ $ent->nom }} » ? L\'ancienne cessera de valoir.')">
+                                <form method="POST" action="{{ route('superadmin.liaisons.renouveler_cle', $ent) }}" style="display:inline;">
                                     @csrf
                                     <button type="submit" class="btn btn-outline btn-sm" title="Renouveler la clé maintenant" style="padding:5px 8px;">
                                         <i class="fas fa-key"></i>
                                     </button>
                                 </form>
-                                <form method="POST" action="{{ route('superadmin.liaisons.delierEntreprise', $ent) }}"
-                                    onsubmit="return confirm('Délier « {{ $ent->nom }} » ? La clé sera révoquée chez Comptaflow.')" style="display:inline;">
+                                <form method="POST" action="{{ route('superadmin.liaisons.delierEntreprise', $ent) }}" style="display:inline;">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-danger btn-sm" title="Révoquer la clé et supprimer la liaison" style="padding:5px 8px;">
                                         <i class="fas fa-unlink"></i>

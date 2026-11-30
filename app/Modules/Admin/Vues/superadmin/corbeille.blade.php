@@ -22,8 +22,7 @@
 
     @if($entreprises->isNotEmpty())
     <div style="display:flex; justify-content:flex-end; margin-bottom:12px;">
-        <form method="POST" action="{{ route('superadmin.corbeille.vider_tout') }}" style="margin:0;"
-              onsubmit="return confirm('Vider toute la corbeille ? Les {{ $entreprises->total() }} entreprise(s) seront effacées définitivement et sans retour.');">
+        <form method="POST" action="{{ route('superadmin.corbeille.vider_tout') }}" style="margin:0;">
             @csrf @method('DELETE')
             <button type="submit" class="btn btn-sm" style="background:#dc2626; color:#fff; border:none;"><i class="fas fa-trash-can"></i> Vider la corbeille</button>
         </form>
@@ -54,8 +53,7 @@
                             @csrf
                             <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-rotate-left"></i> Restaurer</button>
                         </form>
-                        <form method="POST" action="{{ route('superadmin.corbeille.vider_une', $e) }}" style="display:inline; margin:0;"
-                              onsubmit="return confirm('Effacer définitivement « {{ addslashes($e->nom) }} » ? Cette action est sans retour.');">
+                        <form method="POST" action="{{ route('superadmin.corbeille.vider_une', $e) }}" style="display:inline; margin:0;">
                             @csrf @method('DELETE')
                             <button type="submit" class="btn btn-sm" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5;"><i class="fas fa-xmark"></i> Effacer</button>
                         </form>

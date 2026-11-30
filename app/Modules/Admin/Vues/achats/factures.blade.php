@@ -496,8 +496,7 @@
                                 </span>
                                 <form method="POST" action="{{ route('admin.achats.factures_recues.detacher', $recue) }}" style="display:inline; margin:0;">
                                     @csrf
-                                    <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;"
-                                            onclick="return confirm('Détacher cette pièce de son achat ?');">
+                                    <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;">
                                         <i class="fas fa-link-slash"></i> Détacher
                                     </button>
                                 </form>
@@ -569,8 +568,7 @@
                                  seule facture réelle du dossier a disparu de
                                  tous les écrans d'un clic, et il a fallu la base
                                  pour comprendre pourquoi. --}}
-                            <form method="POST" action="{{ route('admin.achats.factures_recues.ecarter', $recue) }}" style="display:inline; margin:0;"
-                                  onsubmit="return confirm('Écarter {{ $recue->reference }} ?\n\nElle disparaîtra de cet écran et du registre FNE. Vous pourrez la remettre depuis cette même section.');">
+                            <form method="POST" action="{{ route('admin.achats.factures_recues.ecarter', $recue) }}" style="display:inline; margin:0;">
                                 @csrf
                                 <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px; color:var(--text-3);"
                                         title="Écarter cette pièce : elle ne remontera plus ici, sans être supprimée">
@@ -703,8 +701,7 @@
                                     <i class="fas fa-comments-dollar"></i> Suivre en B2B
                                 </a>
                             @elseif($achat->etape === 'Demande de prix' && $achat->statut !== 'En attente B2B')
-                                <form method="POST" action="{{ route('admin.achats.confirmer', $achat) }}" style="display:inline; margin:0;"
-                                      onsubmit="return confirm('Confirmer la commande {{ $achat->numero_facture }} ? La demande de prix devient un bon de commande.');">
+                                <form method="POST" action="{{ route('admin.achats.confirmer', $achat) }}" style="display:inline; margin:0;">
                                     @csrf
                                     <button type="submit" class="btn btn-sm" style="font-weight:700; font-size:11px; padding:4px 8px; background:var(--warning); color:#fff; border:none;" title="La demande de prix est acceptée : elle devient un bon de commande">
                                         <i class="fas fa-check-circle"></i> Confirmer la commande
@@ -746,8 +743,7 @@
                             {{-- Supprimer une facture d'achat saisie par erreur : l'administrateur
                                  seulement, jamais une pièce certifiée (30/11/2026). --}}
                             @if(Auth::user()->role === 'admin' && $achat->etape === 'Facture' && !$achat->normalise)
-                                <form method="POST" action="{{ route('admin.achats.supprimer_facture', $achat) }}" style="display:inline; margin:0;"
-                                      onsubmit="return confirm('Supprimer définitivement la facture {{ $achat->numero_facture }} ? Le stock sera remis en place, les écritures et les règlements supprimés. L\'action est tracée.');">
+                                <form method="POST" action="{{ route('admin.achats.supprimer_facture', $achat) }}" style="display:inline; margin:0;">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-sm" style="background:#fff; color:#991b1b; border:0.5px solid #fca5a5; font-size:11px; padding:4px 8px;" title="Supprimer cette facture (erreur de saisie)">
                                         <i class="fas fa-trash"></i> Supprimer
@@ -1026,7 +1022,6 @@ function pollJobStatus() {
 }
 
 function annulerJobArrierePlan() {
-    if (!confirm("Annuler le traitement en cours ? La normalisation s'arrêtera après la facture en cours de traitement.")) return;
     
     fetch("{{ route('admin.fne.batch_status') }}?cancel=1")
     .then(r => r.json())

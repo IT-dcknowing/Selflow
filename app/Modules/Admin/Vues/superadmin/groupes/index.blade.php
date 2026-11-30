@@ -36,7 +36,7 @@
                         <i class="fas {{ $groupe->actif ? 'fa-toggle-off' : 'fa-toggle-on' }}"></i> {{ $groupe->actif ? 'Désactiver' : 'Activer' }}
                     </button>
                 </form>
-                <form method="POST" action="{{ route('superadmin.groupes.supprimer', $groupe) }}" onsubmit="return confirm('Supprimer ce groupe ? Les entreprises ne sont pas touchées.');">
+                <form method="POST" action="{{ route('superadmin.groupes.supprimer', $groupe) }}">
                     @csrf @method('DELETE')
                     <button class="btn btn-outline btn-sm"><i class="fas fa-trash"></i></button>
                 </form>

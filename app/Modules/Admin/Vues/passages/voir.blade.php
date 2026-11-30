@@ -76,7 +76,7 @@
                         <strong style="min-width:90px; text-align:right;">{{ $fmt($l->montant()) }}</strong>
                         <button class="btn btn-outline btn-sm" title="Enregistrer la ligne"><i class="fas fa-check"></i></button>
                     </form>
-                    <form method="POST" action="{{ route('admin.passages.lignes.supprimer', [$passage, $l]) }}" style="display:inline;" onsubmit="return confirm('Retirer cette ligne ?');">
+                    <form method="POST" action="{{ route('admin.passages.lignes.supprimer', [$passage, $l]) }}" style="display:inline;">
                         @csrf @method('DELETE')
                         <button class="btn btn-outline btn-sm" style="color:var(--danger); margin-top:4px;"><i class="fas fa-trash"></i> Retirer</button>
                     </form>
@@ -96,7 +96,7 @@
     </table>
     <div style="padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         @if($ouvert)
-        <form method="POST" action="{{ route('admin.passages.annuler', $passage) }}" onsubmit="return confirm('Annuler ce passage ?');">
+        <form method="POST" action="{{ route('admin.passages.annuler', $passage) }}">
             @csrf <button class="btn btn-outline btn-sm" style="color:var(--danger);">Annuler le passage</button>
         </form>
         @else <span></span> @endif

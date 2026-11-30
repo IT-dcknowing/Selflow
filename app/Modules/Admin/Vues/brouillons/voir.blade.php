@@ -21,7 +21,13 @@
     <div style="display:flex; gap:6px;">
         <a href="{{ $lienListe }}" class="btn btn-outline btn-sm"><i class="fas fa-arrow-left"></i> Brouillons</a>
         <a href="{{ $lienFacture }}" class="btn btn-outline btn-sm"><i class="fas fa-pen"></i> Modifier</a>
+        @if($nature === 'vente')
+        <form method="POST" action="{{ route((request()->routeIs('caissier.*') ? 'caissier' : 'admin') . '.ventes.brouillons.facturer', $brouillon) }}" style="display:inline;">
+            @csrf <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-file-invoice"></i> Passer en facture</button>
+        </form>
+        @else
         <a href="{{ $lienFacture }}" class="btn btn-primary btn-sm"><i class="fas fa-file-invoice"></i> Passer en facture</a>
+        @endif
     </div>
 </div>
 

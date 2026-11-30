@@ -281,6 +281,10 @@ Schedule::command('selflow:renouveler-cles-comptaflow')
     ->withoutOverlapping(30);
 
 // La corbeille des entreprises : effacement définitif après 30 jours (16/10/2026).
+// La normalisation par le robot du portail FNE (30/11/2026) : sans effet tant
+// que PORTAIL_FNE_NORMALISATION_ROBOT n'est pas allumé.
+Schedule::command('portail-fne:normaliser-robot')->everyFiveMinutes()->withoutOverlapping(15);
+
 // Les factures récurrentes, dupliquées en brouillon à leur date (30/11/2026).
 Schedule::command('selflow:recurrences')->hourlyAt(7)->withoutOverlapping();
 

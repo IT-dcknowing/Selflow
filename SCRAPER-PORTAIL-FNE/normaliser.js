@@ -1,0 +1,444 @@
+/**
+ * La normalisation par le robot (30/11/2026, propriétaire).
+ *
+ *   node normaliser.js --reconnaissance <login> [motDePasse]   relève le formulaire, n'envoie rien
+ *   node normaliser.js <login>                                 saisit les demandes déposées par Selflow
+ *
+ * Selflow dépose une demande par facture :
+ *     <dossier d'import>/normalisations/demandes/<LOGIN>/<id>.json
+ * dans les termes du formulaire « Générer la facture » du portail (type de
+ * facture, mode de paiement, type de facturation, RNE, client, articles,
+ * remise, taxes). Le robot la saisit, LIT LE TOTAL que le portail affiche et
+ * s'arrête si celui-ci diffère de celui de Selflow : une pièce certifiée
+ * différente de celle de Selflow est exactement ce que la règle FNE interdit.
+ *
+ * Deux modes, choisis par Selflow sur chaque demande :
+ *   « sauvegarder » (par défaut) : bouton « Sauvegarder la facture », rien
+ *                                  n'est certifié — pour vérifier sur le portail ;
+ *   « generer »                   : bouton « Générer la facture », la DGI certifie.
+ *
+ * Le résultat part dans normalisations/resultats/<id>.json ; Selflow le lit
+ * (`php artisan portail-fne:normaliser-robot`).
+ *
+ * Les champs sont trouvés par leur LIBELLÉ, pas par un sélecteur : le portail
+ * peut changer son code sans changer ses libellés. Le mode reconnaissance
+ * décrit ce que le portail affiche vraiment, pour ajuster si besoin.
+ */
+
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+
+const {
+  nomDeBase,
+  dossierDepot,
+  seConnecter,
+  lireMagasin,
+  motDePassePour,
+  journaliser,
+  lancerNavigateur,
+} = require('./fne.js');
+
+const dire = (niveau, message, details) => journaliser('normalisation', niveau, message, details);
+
+const DOSSIER_ERREURS = path.join(__dirname, 'erreurs');
+const DOSSIER_RECONNAISSANCE = path.join(__dirname, 'reconnaissance');
+const TOLERANCE_F = 1;
+
+const LIENS_FORMULAIRE = [
+  'Générer une facture', 'Générer la facture', 'Nouvelle facture', 'Créer une facture', 'Ajouter une facture',
+  'Facturer', 'Émettre une facture', 'Generer une facture', 'Nouvelle',
+];
+const CHEMINS_FORMULAIRE = ['/invoice-management/create', '/invoice-management/new', '/invoices/create', '/invoice/create', '/facturation'];
+
+/* ------------------------------ Petits outils ----------------------------- */
+
+function norm(t) {
+  return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’ʼ`]/g, "'")
+    .toLowerCase().replace(/[^a-z0-9%']+/g, ' ').trim();
+}
+
+function montant(texte) {
+  const m = String(texte || '').replace(/ | /g, ' ').match(/-?\d[\d ]*(?:[.,]\d+)?/g);
+  if (!m) return null;
+  const brut = m[m.length - 1].replace(/ /g, '').replace(',', '.');
+  const n = parseFloat(brut);
+  return Number.isFinite(n) ? n : null;
+}
+
+function base() {
+  return String(process.env.FNE_URL || '').replace(/\/(fr\/)?login\/?$/, '');
+}
+
+/* ------------------------------- Le formulaire ---------------------------- */
+
+async function estLeFormulaire(page) {
+  const texte = norm(await page.evaluate(() => document.body ? document.body.innerText : '').catch(() => ''));
+  return texte.includes('type de facture') && (texte.includes('generer la facture') || texte.includes('ajouter un article'));
+}
+
+async function allerAuFormulaire(page) {
+  const direct = process.env.FNE_URL_NOUVELLE_FACTURE;
+  const essais = direct ? [direct] : CHEMINS_FORMULAIRE.map(c => base() + c);
+  for (const url of essais) {
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+      if (await estLeFormulaire(page)) return url;
+    } catch (_) { /* adresse suivante */ }
+  }
+  // Par le menu : depuis le tableau de bord, un lien ou un bouton.
+  await page.goto(base() + '/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+  for (const libelle of LIENS_FORMULAIRE) {
+    for (const role of ['link', 'button', 'menuitem']) {
+      const cible = page.getByRole(role, { name: libelle, exact: false }).first();
+      if ((await cible.count()) === 0) continue;
+      await cible.click().catch(() => {});
+      await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+      if (await estLeFormulaire(page)) return libelle;
+    }
+  }
+  throw new Error('Formulaire « Générer la facture » introuvable. Lancer "node normaliser.js --reconnaissance <login>", '
+    + 'ou donner son adresse dans FNE_URL_NOUVELLE_FACTURE (.env du scraper).');
+}
+
+/**
+ * Marque la n-ième commande associée à un libellé (label, aria-label ou
+ * placeholder) et rend son sélecteur. Les articles répètent les mêmes
+ * libellés : l'article n est la n-ième occurrence, dans l'ordre de la page.
+ */
+async function champ(page, libelle, rang = 0) {
+  const marque = await page.evaluate(({ libelle, rang }) => {
+    const n = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’ʼ`]/g, "'")
+      .toLowerCase().replace(/[^a-z0-9%']+/g, ' ').trim();
+    const voulu = n(libelle);
+    const controles = 'input:not([type=hidden]), select, textarea, [role=combobox], [role=checkbox], [role=switch]';
+    const trouves = [];
+    const ajouter = el => { if (el && !trouves.includes(el)) trouves.push(el); };
+
+    for (const lbl of document.querySelectorAll('label, legend, [class*=label]')) {
+      const t = n(lbl.innerText);
+      if (!t || !(t === voulu || t.startsWith(voulu + ' ') || t.startsWith(voulu))) continue;
+      if (lbl.control) { ajouter(lbl.control); continue; }
+      const dedans = lbl.querySelector(controles);
+      if (dedans) { ajouter(dedans); continue; }
+      let noeud = lbl;
+      for (let i = 0; i < 4 && noeud; i++) {
+        noeud = noeud.parentElement;
+        const c = noeud && noeud.querySelector(controles);
+        if (c) { ajouter(c); break; }
+      }
+    }
+    for (const el of document.querySelectorAll(controles)) {
+      const t = n(el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('name') || '');
+      if (t && (t === voulu || t.startsWith(voulu))) ajouter(el);
+    }
+    trouves.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1);
+    const el = trouves[rang];
+    if (!el) return null;
+    const id = 'robot-' + Math.random().toString(36).slice(2, 10);
+    el.setAttribute('data-robot', id);
+    return { selecteur: `[data-robot="${id}"]`, balise: el.tagName.toLowerCase(), type: (el.type || '').toLowerCase(), role: (el.getAttribute('role') || '').toLowerCase() };
+  }, { libelle, rang });
+  if (!marque) throw new Error(`Champ « ${libelle} »${rang ? ` (n° ${rang + 1})` : ''} introuvable sur le formulaire.`);
+  return marque;
+}
+
+async function saisir(page, libelle, valeur, rang = 0) {
+  if (valeur === null || valeur === undefined || valeur === '') return;
+  const c = await champ(page, libelle, rang);
+  const el = page.locator(c.selecteur);
+  await el.fill(String(valeur));
+  await el.dispatchEvent('change').catch(() => {});
+  await el.blur().catch(() => {});
+}
+
+/** Choisit dans une liste l'option la plus proche du texte voulu (ou d'une de ses variantes). */
+async function choisir(page, libelle, voulus, rang = 0) {
+  const c = await champ(page, libelle, rang);
+  const el = page.locator(c.selecteur);
+  const cibles = (Array.isArray(voulus) ? voulus : [voulus]).map(norm);
+  if (c.balise === 'select') {
+    const options = await el.evaluate(s => [...s.options].map(o => ({ valeur: o.value, texte: o.textContent })));
+    const choix = meilleure(options.map(o => ({ ...o, n: norm(o.texte) })), cibles);
+    if (!choix) throw new Error(`« ${libelle} » : aucune option ne correspond à « ${voulus} » (options : ${options.map(o => o.texte.trim()).join(' / ')}).`);
+    await el.selectOption(choix.valeur);
+    return choix.texte.trim();
+  }
+  // Une liste maison : on l'ouvre et on clique l'option.
+  await el.click();
+  await page.waitForTimeout(300);
+  const options = await page.evaluate(() => [...document.querySelectorAll('[role=option], li, .option, [class*=option]')]
+    .filter(o => o.offsetParent !== null).map((o, i) => { o.setAttribute('data-robot-option', String(i)); return { i, texte: o.innerText }; }));
+  const choix = meilleure(options.map(o => ({ ...o, n: norm(o.texte) })), cibles);
+  if (!choix) throw new Error(`« ${libelle} » : aucune option ne correspond à « ${voulus} ».`);
+  await page.locator(`[data-robot-option="${choix.i}"]`).click();
+  return choix.texte.trim();
+}
+
+function meilleure(options, cibles) {
+  let mieux = null; let score = 0;
+  // La première cible (le code TVA, le libellé exact) passe avant les
+  // suivantes (le taux, qu'une exonération légale et une conventionnelle
+  // partagent : « 0 % »).
+  for (const o of options) {
+    cibles.forEach((c, rang) => {
+      if (!c || !o.n) return;
+      let s = 0;
+      if (o.n === c) s = 100;
+      else if (o.n.startsWith(c + ' ') || o.n.endsWith(' ' + c) || o.n.includes('(' + c + ')') || o.n.includes(' ' + c + ' ')) s = 60;
+      else if (o.n.includes(c)) s = 20;
+      s = s ? s * 10 - rang : 0;
+      if (s > score) { score = s; mieux = o; }
+    });
+  }
+  return mieux;
+}
+
+async function cocher(page, libelle, oui) {
+  const c = await champ(page, libelle).catch(() => null);
+  if (!c) { if (oui) throw new Error(`Case « ${libelle} » introuvable.`); return; }
+  const el = page.locator(c.selecteur);
+  const coche = c.balise === 'input' ? await el.isChecked() : (await el.getAttribute('aria-checked')) === 'true';
+  if (coche !== !!oui) await el.click();
+}
+
+async function cliquerBouton(page, libelles) {
+  for (const libelle of libelles) {
+    const b = page.getByRole('button', { name: libelle, exact: false }).first();
+    if ((await b.count()) > 0) { await b.click(); return libelle; }
+  }
+  throw new Error(`Bouton introuvable : ${libelles.join(' / ')}.`);
+}
+
+/** Le montant affiché à côté d'un libellé du résumé (« Total TTC », « Net à payer »…). */
+async function lireTotal(page, libelle) {
+  const texte = await page.evaluate((voulu) => {
+    const n = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const cible = n(voulu);
+    const candidats = [...document.querySelectorAll('body *')].filter(e => e.children.length <= 3 && n(e.innerText).startsWith(cible) && e.offsetParent !== null);
+    for (const e of candidats) {
+      const ligne = e.closest('tr, li, div') || e;
+      const t = ligne.innerText.replace(/\s+/g, ' ');
+      if (/\d/.test(t.slice(voulu.length))) return t;
+    }
+    return null;
+  }, libelle);
+  return texte ? montant(texte.slice(libelle.length)) : null;
+}
+
+/* --------------------------------- Saisie ---------------------------------- */
+
+async function saisirLaFacture(page, d) {
+  await choisir(page, 'Type de facture', d.type_facture || 'Vente');
+  await choisir(page, 'Mode de paiement', d.mode_paiement);
+  await choisir(page, 'Type de facturation', d.type_facturation);
+  await cocher(page, 'RNE', d.rne);
+
+  await saisir(page, 'Nom de la société', d.client.nom).catch(() => saisir(page, 'Nom du client', d.client.nom));
+  await saisir(page, 'Téléphone du client', d.client.telephone).catch(() => {});
+  await saisir(page, 'Email du client', d.client.email).catch(() => {});
+  if (d.client.ncc) await saisir(page, 'NCC', d.client.ncc).catch(() => {});
+  await saisir(page, 'Autres Mentions', d.autres_mentions).catch(() => {});
+  await saisir(page, 'Pied de page', d.pied_de_page).catch(() => {});
+
+  if ((d.taxes_ttc || []).length || d.articles.some(a => (a.autres_taxes || []).length)) {
+    throw new Error('Cette facture porte d\'autres taxes : leur saisie sur le portail n\'est pas encore reconnue. Normaliser à la main, ou envoyer la reconnaissance.');
+  }
+
+  for (let i = 0; i < d.articles.length; i++) {
+    const a = d.articles[i];
+    if (i > 0) {
+      await cliquerBouton(page, ['Ajouter un article']);
+      await page.waitForTimeout(400);
+    }
+    await saisir(page, 'Quantité', a.quantite, i);
+    await saisir(page, 'Référence', a.reference, i).catch(() => {});
+    await saisir(page, 'Désignation', a.designation, i);
+    await saisir(page, 'Unité de mesure', a.unite, i).catch(() => {});
+    await saisir(page, 'PU HT', a.pu_ht, i);
+    await saisir(page, 'Remise', a.remise || 0, i).catch(() => {});
+    await choisir(page, "Taux d'imposition", [a.code_tva, `${a.taux_tva}%`, `${a.taux_tva} %`], i);
+  }
+
+  if (d.remise) {
+    // La remise globale : le dernier champ « Remise (%) », après ceux des articles.
+    await saisir(page, 'Remise', d.remise, d.articles.length).catch(() => saisir(page, 'Remise (%)', d.remise, d.articles.length));
+  }
+  await page.waitForTimeout(800);
+}
+
+/** Le portail affiche-t-il les mêmes totaux que Selflow ? */
+async function comparerLesTotaux(page, d) {
+  const lus = {
+    total_ht: await lireTotal(page, 'Total HT après remise') ?? await lireTotal(page, 'Total HT'),
+    total_tva: await lireTotal(page, 'Total TVA'),
+    total_ttc: await lireTotal(page, 'Total TTC'),
+  };
+  const ecarts = {};
+  const attendus = { total_ht: d.attendu.total_ht * (1 - (d.remise || 0) / 100), total_tva: d.attendu.total_tva, total_ttc: d.attendu.total_ttc };
+  for (const cle of Object.keys(lus)) {
+    if (lus[cle] === null) { ecarts[cle] = { portail: null, selflow: attendus[cle] }; continue; }
+    if (Math.abs(lus[cle] - attendus[cle]) > TOLERANCE_F) ecarts[cle] = { portail: lus[cle], selflow: Math.round(attendus[cle] * 100) / 100 };
+  }
+  return { lus, ecarts };
+}
+
+function chercherReference(valeur, profondeur = 0) {
+  if (profondeur > 6 || valeur === null || valeur === undefined) return null;
+  if (typeof valeur === 'string') {
+    const m = valeur.match(/\b\d{7}[A-Z]\d{11}\b/);
+    return m ? m[0] : null;
+  }
+  if (typeof valeur === 'object') {
+    for (const cle of ['reference', 'invoiceNumber', 'numero']) {
+      if (typeof valeur[cle] === 'string' && /\d{7}[A-Z]\d{11}/.test(valeur[cle])) return valeur[cle].match(/\d{7}[A-Z]\d{11}/)[0];
+    }
+    for (const v of Object.values(valeur)) {
+      const r = chercherReference(v, profondeur + 1);
+      if (r) return r;
+    }
+  }
+  return null;
+}
+
+async function traiterUneDemande(navigateur, login, motDePasse, d) {
+  const contexte = await navigateur.newContext();
+  const page = await contexte.newPage();
+  page.on('dialog', boite => boite.accept().catch(() => {}));
+  const reponses = [];
+  page.on('response', async r => {
+    try {
+      if ((r.headers()['content-type'] || '').includes('json')) reponses.push(await r.json());
+    } catch (_) { /* corps illisible */ }
+  });
+
+  const resultat = { demande_id: d.demande_id, vente_id: d.vente_id, statut: 'echec', message: null, reference: null, ecarts: null, capture: null };
+  try {
+    await seConnecter(page, login, motDePasse);
+    await allerAuFormulaire(page);
+    await saisirLaFacture(page, d);
+
+    const { lus, ecarts } = await comparerLesTotaux(page, d);
+    resultat.ecarts = Object.keys(ecarts).length ? ecarts : null;
+    if (ecarts.total_ttc) {
+      throw new Error(`Le portail affiche un total TTC de ${ecarts.total_ttc.portail ?? 'illisible'} F, Selflow ${ecarts.total_ttc.selflow} F : rien n'est envoyé.`);
+    }
+
+    const avant = reponses.length;
+    if (d.mode === 'generer') {
+      await cliquerBouton(page, ['Générer la facture', 'Generer la facture']);
+    } else {
+      await cliquerBouton(page, ['Sauvegarder la facture', 'Sauvegarder']);
+    }
+    // Une confirmation éventuelle (« Confirmer », « Oui »).
+    await page.waitForTimeout(800);
+    for (const libelle of ['Confirmer', 'Oui', 'Valider', 'OK']) {
+      const b = page.getByRole('button', { name: libelle, exact: true }).first();
+      if ((await b.count()) > 0 && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); break; }
+    }
+    await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+
+    const texte = await page.evaluate(() => document.body.innerText).catch(() => '');
+    resultat.reference = chercherReference(reponses.slice(avant)) || chercherReference(texte);
+    resultat.statut = d.mode === 'generer' ? 'generee' : 'sauvegardee';
+    resultat.message = d.mode === 'generer'
+      ? (resultat.reference ? `Certifiée : ${resultat.reference}.` : 'Validée sur le portail, mais aucune référence lue.')
+      : `Saisie et sauvegardée sur le portail (total TTC lu : ${lus.total_ttc ?? '?'} F). Rien n'est certifié.`;
+  } catch (erreur) {
+    resultat.message = erreur.message;
+    try {
+      if (!fs.existsSync(DOSSIER_ERREURS)) fs.mkdirSync(DOSSIER_ERREURS, { recursive: true });
+      resultat.capture = path.join(DOSSIER_ERREURS, `normalisation_${nomDeBase(login)}_${d.demande_id}.png`);
+      await page.screenshot({ path: resultat.capture, fullPage: true });
+    } catch (_) {
+      resultat.capture = null;
+    }
+  } finally {
+    await contexte.close();
+  }
+  return resultat;
+}
+
+/* ------------------------------ Reconnaissance ----------------------------- */
+
+async function reconnaitre(navigateur, login, motDePasse) {
+  const contexte = await navigateur.newContext();
+  const page = await contexte.newPage();
+  try {
+    await seConnecter(page, login, motDePasse);
+    const ou = await allerAuFormulaire(page).catch(e => `introuvable : ${e.message}`);
+    const formulaire = await page.evaluate(() => {
+      const t = e => (e ? e.innerText || e.textContent || '' : '').replace(/\s+/g, ' ').trim();
+      const champs = [...document.querySelectorAll('input:not([type=hidden]), select, textarea, [role=combobox], [role=checkbox], [role=switch]')].map(el => {
+        let lbl = el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+        lbl = lbl || el.closest('label');
+        let noeud = el; let proche = '';
+        for (let i = 0; i < 4 && noeud && !proche; i++) { noeud = noeud.parentElement; const l = noeud && noeud.querySelector('label, [class*=label]'); proche = l ? t(l) : ''; }
+        return {
+          balise: el.tagName.toLowerCase(), type: el.type || null, role: el.getAttribute('role'), name: el.getAttribute('name'), id: el.id || null,
+          libelle: t(lbl) || proche || el.getAttribute('aria-label') || el.getAttribute('placeholder'),
+          options: el.tagName === 'SELECT' ? [...el.options].map(o => t(o)) : undefined,
+        };
+      });
+      const boutons = [...document.querySelectorAll('button, [role=button], a.btn')].map(t).filter(x => x && x.length < 60);
+      return { url: location.href, titre: document.title, champs, boutons };
+    });
+    if (!fs.existsSync(DOSSIER_RECONNAISSANCE)) fs.mkdirSync(DOSSIER_RECONNAISSANCE, { recursive: true });
+    const chemin = path.join(DOSSIER_RECONNAISSANCE, `normalisation_${nomDeBase(login)}.json`);
+    fs.writeFileSync(chemin, JSON.stringify({ trouve_par: ou, ...formulaire }, null, 2), 'utf-8');
+    await page.screenshot({ path: chemin.replace(/\.json$/, '.png'), fullPage: true }).catch(() => {});
+    dire('INFO', `   Formulaire relevé : ${chemin} (${formulaire.champs.length} champ(s), rien n'a été envoyé).`);
+  } finally {
+    await contexte.close();
+  }
+}
+
+/* -------------------------------- Le passage ------------------------------- */
+
+async function passage() {
+  if (!process.env.FNE_URL) throw new Error('FNE_URL manquant dans le .env du scraper.');
+  const args = process.argv.slice(2).filter(a => !a.startsWith('--status-file='));
+  const reconnaissance = args.includes('--reconnaissance');
+  const positions = args.filter(a => !a.startsWith('--'));
+  const login = String(positions[0] || '').toUpperCase();
+  if (!login) throw new Error('Login (NCC) manquant.');
+  const motDePasse = positions[1] || motDePassePour(login, lireMagasin());
+  if (!motDePasse) throw new Error(`Aucun mot de passe pour ${login} dans identifiants.json.`);
+
+  const dossierDemandes = path.join(dossierDepot(), 'normalisations', 'demandes', login);
+  const dossierResultats = path.join(dossierDepot(), 'normalisations', 'resultats');
+  const fichiers = reconnaissance ? [] : (fs.existsSync(dossierDemandes) ? fs.readdirSync(dossierDemandes).filter(f => f.endsWith('.json')).sort() : []);
+  if (!reconnaissance && !fichiers.length) { dire('INFO', `${login} : aucune facture à normaliser.`); return; }
+
+  const navigateur = await lancerNavigateur('normalisation', {
+    headless: process.env.FNE_HEADLESS !== 'false',
+    args: ['--no-sandbox', '--single-process', '--no-zygote'],
+  });
+  try {
+    if (reconnaissance) { await reconnaitre(navigateur, login, motDePasse); return; }
+    fs.mkdirSync(dossierResultats, { recursive: true });
+    fs.mkdirSync(path.join(dossierDemandes, 'traitees'), { recursive: true });
+    for (const fichier of fichiers) {
+      const chemin = path.join(dossierDemandes, fichier);
+      let demande;
+      try { demande = JSON.parse(fs.readFileSync(chemin, 'utf-8')); } catch (e) { dire('ERREUR', `${fichier} illisible : ${e.message}`); continue; }
+      // Retirée de la file AVANT l'envoi : une demande ne part jamais deux fois.
+      fs.renameSync(chemin, path.join(dossierDemandes, 'traitees', fichier));
+      dire('INFO', `-- ${login} : facture ${demande.numero_selflow} (${demande.mode}) --`);
+      const resultat = await traiterUneDemande(navigateur, login, motDePasse, demande);
+      fs.writeFileSync(path.join(dossierResultats, `${demande.demande_id}.json`), JSON.stringify(resultat, null, 2), 'utf-8');
+      dire(resultat.statut === 'echec' ? 'ERREUR' : 'INFO', `   ${resultat.statut} : ${resultat.message}`);
+    }
+  } finally {
+    await navigateur.close();
+  }
+}
+
+if (require.main === module) {
+  passage().catch(erreur => { dire('ERREUR', erreur.message); process.exitCode = 1; });
+}
+
+module.exports = { norm, montant, meilleure, chercherReference, saisirLaFacture, comparerLesTotaux, cliquerBouton };

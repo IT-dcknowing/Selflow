@@ -958,7 +958,7 @@ function calcItems(items, remiseGlobal, taxesTtc, timbreFiscal) {
 }
 
 function executerAction(url, sansConfirmation = false) {
-    if (sansConfirmation || confirm("Confirmer cette action ?")) {
+    {
         var form = document.getElementById('action-form');
         form.action = url;
         form.submit();

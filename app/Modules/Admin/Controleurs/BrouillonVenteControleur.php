@@ -116,6 +116,108 @@ class BrouillonVenteControleur extends Controller
             ->with('succes', 'Nouvelle facture préparée : vérifiez, puis validez.');
     }
 
+    /**
+     * « Passer en facture » sans rouvrir l'écran (30/11/2026, propriétaire) :
+     * le brouillon devient une facture tel quel, par le circuit de vente
+     * habituel (stock, écritures, caisse, normalisation). Pas de confirmation.
+     */
+    public function facturer(BrouillonVente $brouillon): RedirectResponse
+    {
+        abort_unless((int) $brouillon->entreprise_id === (int) Auth::user()->entreprise_id, 404);
+        [$vente, $erreur] = $this->facturerUn($brouillon);
+
+        return $vente
+            ? back()->with('succes', 'Facture ' . $vente->numero_facture . ' établie pour ' . ($brouillon->libelle ?: 'le client') . '.')
+            : back()->with('error', $erreur);
+    }
+
+    /** Les brouillons cochés, ou tous : chacun devient une facture. */
+    public function facturerLot(Request $request): RedirectResponse
+    {
+        $requete = BrouillonVente::where('entreprise_id', Auth::user()->entreprise_id)
+            ->when(Auth::user()->estAffecteAUnSite(), fn ($q) => $q->where('point_de_vente_id', Auth::user()->point_de_vente_id));
+        if (! $request->boolean('tous')) {
+            $ids = collect((array) $request->input('brouillons'))->map(fn ($v) => (int) $v)->filter()->all();
+            if ($ids === []) {
+                return back()->with('error', 'Cochez au moins un brouillon.');
+            }
+            $requete->whereIn('id', $ids);
+        }
+
+        $faites = [];
+        $erreurs = [];
+        foreach ($requete->orderBy('id')->get() as $brouillon) {
+            [$vente, $erreur] = $this->facturerUn($brouillon);
+            $vente ? $faites[] = $vente->numero_facture : $erreurs[] = ($brouillon->libelle ?: 'Brouillon ' . $brouillon->id) . ' : ' . $erreur;
+        }
+
+        $retour = back();
+        if ($faites) {
+            $retour = $retour->with('succes', count($faites) . ' facture(s) établie(s) : ' . implode(', ', $faites) . '.');
+        }
+        if ($erreurs) {
+            $retour = $retour->with('error', count($erreurs) . ' brouillon(s) non facturé(s) — ' . implode(' · ', $erreurs));
+        }
+
+        return $retour;
+    }
+
+    /** @return array{0: ?\App\Modules\Admin\Modeles\Vente, 1: ?string} */
+    private function facturerUn(BrouillonVente $brouillon): array
+    {
+        $d = (array) $brouillon->donnees;
+        $articles = [];
+        foreach ((array) ($d['panier'] ?? []) as $cle => $l) {
+            $libre = (bool) ($l['isVirtual'] ?? false) || ! ctype_digit((string) $cle);
+            $articles[] = array_filter([
+                'produit_id'      => $libre ? null : (int) $cle,
+                'libelle_virtuel' => $libre ? (string) ($l['nom'] ?? 'Article') : null,
+                'quantite'        => (float) ($l['qte'] ?? 1),
+                'unite'           => $l['unite'] ?? 'Unité',
+                'prix_unitaire'   => (float) ($l['prix'] ?? 0),
+                'remise_taux'     => (float) ($l['remise_taux'] ?? 0),
+                'tva'             => $libre ? null : ($l['tva'] ?? null),
+                'code_tva'        => $l['code_tva'] ?? null,
+                'intervenant_id'  => $l['intervenant_id'] ?? null,
+                'taxes'           => $libre && ! empty($l['taxes']) ? array_values((array) $l['taxes']) : null,
+                'ajouter_catalogue' => $libre ? '0' : null,
+            ], fn ($v) => $v !== null && $v !== '');
+        }
+        if ($articles === []) {
+            return [null, 'le brouillon n\'a aucune ligne.'];
+        }
+
+        $champs = collect($d)->only(['client_id', 'apporteur_id', 'mode_paiement', 'moyen_bancaire', 'reference_paiement', 'banque_id', 'remise_taux',
+            'type_piece', 'devise', 'taux_change', 'mobile_money_operateur', 'mobile_money_journal_id', 'montant_paye', 'taxes_ttc'])
+            ->filter(fn ($v) => $v !== null && $v !== '')->all();
+        $champs += ['mode_paiement' => 'Caisse'];
+        $champs['date_vente'] = $d['date_vente'] ?? now()->toDateString();
+        $champs['etape'] = 'Facture';
+        $champs['articles'] = $articles;
+        $champs['brouillon_id'] = $brouillon->id;
+
+        $sous = Request::create('/admin/ventes/enregistrer', 'POST', $champs);
+        $sous->setLaravelSession(request()->session());
+        $sous->setUserResolver(fn () => Auth::user());
+        $ancienSite = session('point_de_vente_actif_id');
+        session(['point_de_vente_actif_id' => $brouillon->point_de_vente_id ?: $ancienSite]);
+        session()->forget('error');
+        $dernier = (int) \App\Modules\Admin\Modeles\Vente::withoutGlobalScopes()->max('id');
+
+        try {
+            app(VenteControleur::class)->enregistrer($sous);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return [null, collect($e->errors())->flatten()->first() ?: 'données incomplètes.'];
+        } finally {
+            session(['point_de_vente_actif_id' => $ancienSite]);
+        }
+
+        $vente = \App\Modules\Admin\Modeles\Vente::withoutGlobalScopes()->where('id', '>', $dernier)
+            ->where('point_de_vente_id', $brouillon->point_de_vente_id ?: session('point_de_vente_actif_id'))->orderBy('id')->first();
+
+        return $vente ? [$vente, null] : [null, session('error') ?: 'la facture n\'a pas pu être établie.'];
+    }
+
     /** Le brouillon d'une vente rouverte, pour l'écran de vente. */
     public static function pourLaVente(?int $id): ?BrouillonVente
     {

@@ -63,7 +63,7 @@
                 <td>{{ $m->famille ? ($libType[\App\Modules\Admin\Services\ClassementParReferentielService::typeProduit($m->famille)] ?? '') : '' }}</td>
                 <td style="color:var(--text-3);">{{ $m->source === 'superadmin' ? 'Ajouté' : 'Référentiel' }}</td>
                 <td style="text-align:right;">
-                    <form method="POST" action="{{ route('superadmin.mots_cles.retirer', $m) }}" onsubmit="return confirm('Retirer « {{ $m->mot }} » ?');" style="margin:0;">
+                    <form method="POST" action="{{ route('superadmin.mots_cles.retirer', $m) }}" style="margin:0;">
                         @csrf @method('DELETE')
                         <button class="btn btn-outline btn-sm" title="Retirer"><i class="fas fa-trash"></i></button>
                     </form>

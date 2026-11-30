@@ -130,8 +130,7 @@
                                 <a href="{{ route('admin.production.ordres.voir', $ordre) }}" class="btn btn-outline btn-sm" style="padding:4px 8px;" title="Voir l'ordre"><i class="fas fa-eye"></i></a>
                                 <a href="{{ route('admin.production.ordres.imprimer', $ordre) }}" target="_blank" class="btn btn-outline btn-sm" style="padding:4px 8px;" title="Imprimer le bon de fabrication"><i class="fas fa-print"></i></a>
                                 @if($ordre->statut === 'Brouillon')
-                                    <form method="POST" action="{{ route('admin.production.ordres.valider', $ordre) }}" style="display:inline;"
-                                          onsubmit="return confirm('Fabriquer {{ \App\Modules\Admin\Modeles\OrdreProduction::quantiteLisible($ordre->quantite_cible) }} {{ addslashes($ordre->produitFini->nom) }} ? Les matières sortiront du stock et le produit fini y entrera.')">
+                                    <form method="POST" action="{{ route('admin.production.ordres.valider', $ordre) }}" style="display:inline;">
                                         @csrf
                                         <button type="submit" class="btn btn-success btn-sm" style="font-weight:700; font-size:11px; padding:4px 10px;">
                                             <i class="fas fa-check-circle"></i> Produire & Valider
@@ -141,8 +140,7 @@
                                     <span style="font-size:11px; color:var(--success); font-weight:700;"><i class="fas fa-check"></i> Complété</span>
                                 @endif
                                 @if(in_array($ordre->statut, ['Brouillon', 'Terminé'], true))
-                                    <form method="POST" action="{{ route('admin.production.ordres.annuler', $ordre) }}" style="display:inline;"
-                                          onsubmit="return confirm('{{ $ordre->statut === 'Terminé' ? 'Annuler cet ordre terminé ? La fabrication sera contre-passée : le produit fini sortira du stock et les matières y reviendront.' : 'Annuler cet ordre ? Rien ne sera fabriqué.' }}')">
+                                    <form method="POST" action="{{ route('admin.production.ordres.annuler', $ordre) }}" style="display:inline;">
                                         @csrf
                                         <button type="submit" class="btn btn-outline btn-sm" style="padding:4px 8px; color:var(--danger); border-color:var(--danger);" title="Annuler l'ordre">
                                             <i class="fas fa-ban"></i>

@@ -221,8 +221,7 @@ document.addEventListener('DOMContentLoaded', function () {
         </div>
 
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
-            <button type="submit" formaction="{{ route('admin.ventes.portail_fne.ignorer', $facture) }}" class="btn btn-outline"
-                    onclick="return confirm('Écarter cette facture ? Elle ne sera plus proposée.');">
+            <button type="submit" formaction="{{ route('admin.ventes.portail_fne.ignorer', $facture) }}" class="btn btn-outline">
                 <i class="fas fa-ban"></i> Écarter
             </button>
             <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i>

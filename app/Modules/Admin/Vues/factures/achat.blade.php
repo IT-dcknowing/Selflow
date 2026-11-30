@@ -355,7 +355,7 @@ function getFormattedMode(d) {
 }
 
 function executerAction(url) {
-    if (confirm("Confirmer cette action ?")) {
+    {
         var form = document.getElementById('action-form');
         form.action = url;
         form.submit();

@@ -85,8 +85,7 @@
                     <details style="flex:1; min-width:280px; max-width:640px;">
                         <summary class="btn btn-outline btn-sm" style="list-style:none; display:inline-flex; float:right;"><i class="fas fa-rotate"></i> {{ $jours === null ? 'Fixer l\'abonnement' : 'Prolonger / mettre à jour' }}</summary>
                         <form method="POST" action="{{ route('superadmin.paiements.prolonger', $e) }}" data-prolonger
-                              data-depart="{{ ($e->abonnement_expire_le?->isFuture() ? $e->abonnement_expire_le : now())->toDateString() }}" style="clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; align-items:end; padding-top:10px;"
-                              onsubmit="return confirm('Enregistrer la mise à jour de l\'abonnement de {{ addslashes($e->nom) }} ?');">
+                              data-depart="{{ ($e->abonnement_expire_le?->isFuture() ? $e->abonnement_expire_le : now())->toDateString() }}" style="clear:both; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:8px; align-items:end; padding-top:10px;">
                             @csrf
                             <label style="font-size:12px; font-weight:700;">Offre
                                 <select name="offre" class="form-control">

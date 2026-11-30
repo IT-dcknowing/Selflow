@@ -180,9 +180,6 @@
             alert('Le nom de l’entreprise doit être saisi exactement.');
             return;
         }
-        if (destructif && !confirm(action.value === 'purge_total' ? 'PURGE TOTALE : ventes, achats, écritures, mouvements, stocks et produits seront supprimés pour cette entreprise. Opération irréversible. Continuer ?' : 'Dernière confirmation : cette suppression est définitive. Continuer ?')) {
-            event.preventDefault();
-        }
     });
     adapter();
 })();

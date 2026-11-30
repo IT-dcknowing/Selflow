@@ -524,6 +524,34 @@ class ScraperPortailFneService
         return $ok;
     }
 
+    /**
+     * Lancer le robot de normalisation pour ce login (30/11/2026) : il saisit
+     * sur le portail les factures déposées dans `normalisations/demandes`.
+     */
+    public static function lancerNormalisation(string $login): bool
+    {
+        $login = strtoupper(trim($login));
+        if ($login === '' || ! self::loginAutorise($login) || ! config('selflow.portail_fne.scraper.actif')
+            || ! \App\Modules\Admin\Services\NormalisationParRobotService::actif()) {
+            return false;
+        }
+        if (! self::synchroniserIdentifiants($login)) {
+            return false;
+        }
+        $node = (string) config('selflow.portail_fne.scraper.node');
+        $script = (string) config('selflow.portail_fne.normalisation_robot.script');
+        try {
+            self::detacher([$node, $script, $login], self::sorties(), $login);
+            self::tracer('info', "fne[{$login}] : normalisation par le robot lancée.", ['script' => $script]);
+
+            return true;
+        } catch (\Throwable $e) {
+            self::tracer('error', "fne[{$login}] : normalisation par le robot impossible — " . $e->getMessage());
+
+            return false;
+        }
+    }
+
     public static function lancerPourLogin(?string $login, bool $ficheSeule = false): bool
     {
         $login = trim((string) $login);

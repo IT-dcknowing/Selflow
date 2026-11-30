@@ -189,8 +189,7 @@
                                     <button type="submit" class="btn" style="padding:4px 10px; font-size:12px;">Reprendre</button>
                                 </form>
                                 <form method="POST" action="{{ route('admin.consignations.non_retour', $c) }}"
-                                      style="margin-top:6px;"
-                                      onsubmit="return confirm('Constater que cet emballage ne reviendra pas ?');">
+                                      style="margin-top:6px;">
                                     @csrf
                                     <button type="submit" class="btn" style="padding:4px 10px; font-size:12px; color:var(--danger);">
                                         Non rendu

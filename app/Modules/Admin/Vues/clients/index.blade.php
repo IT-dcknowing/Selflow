@@ -171,7 +171,7 @@
                                 <i class="fas fa-edit"></i>
                             </button>
                             @if($c->ventes_count == 0)
-                            <form method="POST" action="{{ route('admin.clients.supprimer', $c) }}" onsubmit="return confirm('Supprimer ce client ?')">
+                            <form method="POST" action="{{ route('admin.clients.supprimer', $c) }}">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="btn btn-sm" style="padding:5px 10px; background:#fff5f5; color:#e53e3e; border:1px solid #fed7d7;"><i class="fas fa-trash"></i></button>
                             </form>

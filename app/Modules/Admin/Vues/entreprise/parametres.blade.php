@@ -1604,8 +1604,7 @@
                                                     </button>
                                                 </form>
                                                 <form method="POST" action="{{ route('admin.entreprise.periodes.cloturer', $p) }}"
-                                                    style="margin:0;"
-                                                    onsubmit="return confirm('Êtes-vous sûr de vouloir clôturer DEFINITIVEMENT cet exercice ? Toutes les écritures de cette période seront verrouillées et non modifiables.')">
+                                                    style="margin:0;">
                                                     @csrf
                                                     <button type="submit" class="btn btn-outline btn-sm"
                                                         style="padding: 4px 8px; font-size:11px; color:var(--danger); border-color:var(--danger);">

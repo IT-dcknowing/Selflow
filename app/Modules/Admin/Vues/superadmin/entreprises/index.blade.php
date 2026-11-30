@@ -297,11 +297,11 @@
                             @if($ent->statut === 'en_attente')
                             <form method="POST" action="{{ route('superadmin.entreprises.valider_inscription', $ent) }}" style="margin:0;display:inline;">
                                 @csrf
-                                <button type="submit" class="btn btn-success btn-sm" style="padding:4px 8px;font-size:12px;" onclick="return confirm('Valider cette inscription ?')"><i class="fas fa-check"></i> Valider</button>
+                                <button type="submit" class="btn btn-success btn-sm" style="padding:4px 8px;font-size:12px;"><i class="fas fa-check"></i> Valider</button>
                             </form>
                             <form method="POST" action="{{ route('superadmin.entreprises.refuser_inscription', $ent) }}" style="margin:0;display:inline;">
                                 @csrf
-                                <button type="submit" class="btn btn-outline btn-sm" style="padding:4px 8px;font-size:12px;" onclick="return confirm('Refuser cette inscription ?')"><i class="fas fa-ban"></i> Refuser</button>
+                                <button type="submit" class="btn btn-outline btn-sm" style="padding:4px 8px;font-size:12px;"><i class="fas fa-ban"></i> Refuser</button>
                             </form>
                             @else
                             <form method="POST" action="{{ route('superadmin.entreprises.toggle_status', $ent) }}" style="margin: 0; display: inline;">
@@ -315,7 +315,7 @@
                                 </button>
                             </form>
                             @endif
-                            <form method="POST" action="{{ route('superadmin.entreprises.supprimer', $ent) }}" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer définitivement l\'entreprise « {{ $ent->nom }} » et toutes ses données : utilisateurs, points de vente, factures, stock, écritures ? Cette action est définitive.')" style="margin: 0; display: inline;">
+                            <form method="POST" action="{{ route('superadmin.entreprises.supprimer', $ent) }}" style="margin: 0; display: inline;">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm" style="padding: 4px 8px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; border-radius: 6px; cursor: pointer;">
@@ -416,7 +416,7 @@ function calculerMoisReabonnement() {
 function confirmerReabonnement() {
     var n = document.querySelectorAll('.mois-reabonnement:checked').length;
     if (!n) { alert('Cochez au moins un mois payé.'); return false; }
-    return confirm('Confirmer la réactivation pour ' + n + ' mois payés ?');
+    return true;
 }
 document.getElementById('modalReabonnement')?.addEventListener('click', function(e) {
     if (e.target === this) fermerModalReabonnement();

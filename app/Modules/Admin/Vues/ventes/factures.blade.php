@@ -628,8 +628,7 @@
                             </a>
                             {{-- La facture au client par e-mail (23/11/2026). --}}
                             @if(!$estDevisOuBC && !$isCaissier && $vente->etape === 'Facture' && $vente->client?->email)
-                                <form method="POST" action="{{ route('admin.ventes.envoyer_email', $vente) }}" style="margin:0;"
-                                      onsubmit="return confirm('Envoyer la facture à {{ addslashes($vente->client->email) }} ?');">
+                                <form method="POST" action="{{ route('admin.ventes.envoyer_email', $vente) }}" style="margin:0;">
                                     @csrf
                                     <button class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
                                             title="{{ $vente->envoyee_au_client_le ? 'Déjà envoyée le ' . \Illuminate\Support\Carbon::parse($vente->envoyee_au_client_le)->format('d/m/Y à H:i') . '. Renvoyer ?' : 'Envoyer la facture au client par e-mail' }}">
@@ -654,7 +653,7 @@
                                  pas une action, c'est un document. --}}
                             @if($voirArchives)
                                 {{-- Mode archives : seul bouton Supprimer --}}
-                                <form method="POST" action="{{ $routeSupprimer }}" onsubmit="return confirm('Supprimer définitivement ce document ? Cette action est irréversible.')" style="display:inline; margin:0;">
+                                <form method="POST" action="{{ $routeSupprimer }}" style="display:inline; margin:0;">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm" style="background:#fef2f2; color:#dc2626; border:0.5px solid #fca5a5; font-weight:700; font-size:11px; padding:4px 8px;">
@@ -785,6 +784,28 @@
                                 <span style="color:var(--text-3); font-size:11px;">—</span>
                                 @endif
                             @endif
+                            {{-- La normalisation par le robot du portail (30/11/2026) : une
+                                 entreprise sans clé d'API, dont les accès au portail sont confiés. --}}
+                            @php
+                                $__robot = !$isCaissier && $vente->etape === 'Facture' && !$vente->normalise
+                                    ? \App\Modules\Admin\Services\NormalisationParRobotService::accesPour($entrepriseNormalisation) : null;
+                                $__suivi = $__robot ? \App\Modules\Admin\Modeles\NormalisationRobot::where('vente_id', $vente->id)->latest('id')->first() : null;
+                            @endphp
+                            @if($__robot)
+                                @if($__suivi && $__suivi->statut !== 'echec')
+                                    <span style="font-size:11px; font-weight:700; color:{{ $__suivi->statut === 'en_attente' ? '#b45309' : '#047857' }};" title="{{ $__suivi->message }}">
+                                        <i class="fas fa-robot"></i> {{ \App\Modules\Admin\Modeles\NormalisationRobot::STATUTS[$__suivi->statut] ?? $__suivi->statut }}
+                                    </span>
+                                @else
+                                    <form method="POST" action="{{ route('admin.ventes.normaliser_robot', $vente) }}" style="display:inline; margin:0;">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm" style="background:#fff; color:#1d4ed8; border:0.5px solid #93c5fd; font-size:11px; padding:4px 8px;"
+                                                title="{{ $__suivi ? 'Dernier essai : ' . $__suivi->message : 'Le robot saisit la facture sur le portail FNE' }}">
+                                            <i class="fas fa-robot"></i> {{ $__suivi ? 'Relancer le robot' : 'Normaliser par le robot' }}
+                                        </button>
+                                    </form>
+                                @endif
+                            @endif
                             {{-- Dupliquer (30/11/2026) : la nouvelle vente s'ouvre avec tout repris. --}}
                             @if($vente->type_facture !== 'avoir' && !$voirArchives)
                                 <form method="POST" action="{{ route($isCaissier ? 'caissier.ventes.dupliquer' : 'admin.ventes.dupliquer', $vente) }}" style="display:inline; margin:0;">
@@ -797,8 +818,7 @@
                             {{-- Supprimer une facture saisie par erreur : l'administrateur seulement,
                                  jamais une pièce certifiée (30/11/2026). --}}
                             @if(!$isCaissier && Auth::user()->role === 'admin' && $vente->etape === 'Facture' && !$vente->normalise && blank($vente->numero_fne))
-                                <form method="POST" action="{{ route('admin.ventes.supprimer_facture', $vente) }}" style="display:inline; margin:0;"
-                                      onsubmit="return confirm('Supprimer définitivement la facture {{ $vente->numero_facture }} ? Le stock sera remis en place, les écritures et les règlements supprimés. L\'action est tracée.');">
+                                <form method="POST" action="{{ route('admin.ventes.supprimer_facture', $vente) }}" style="display:inline; margin:0;">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-sm" style="background:#fff; color:#991b1b; border:0.5px solid #fca5a5; font-size:11px; padding:4px 8px;" title="Supprimer cette facture (erreur de saisie)">
                                         <i class="fas fa-trash"></i> Supprimer
@@ -1807,7 +1827,6 @@ function traiterParTranches(ids, flux) {
 }
 
 function annulerJobArrierePlan() {
-    if (!confirm("Annuler le traitement en cours ? La normalisation s'arrêtera après la tranche en cours.")) return;
     annulationDemandee = true;
 }
 

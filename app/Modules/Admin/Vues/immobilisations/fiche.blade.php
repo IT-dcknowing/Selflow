@@ -115,8 +115,7 @@
         c'est un rebut : la valeur nette part en charge et rien n'entre en face.
     </p>
 
-    <form method="POST" action="{{ route('admin.immobilisations.ceder', $bien) }}"
-          onsubmit="return confirm('Sortir définitivement ce bien du bilan ?');">
+    <form method="POST" action="{{ route('admin.immobilisations.ceder', $bien) }}">
         @csrf
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:16px; align-items:end;">
             <div class="form-group">
