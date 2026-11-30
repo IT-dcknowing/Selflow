@@ -12082,6 +12082,28 @@ option renommée « Prestataires », reprise des factures « apporteur »).
 - Tests : `RemiseEnMontantTest`, `ConditionsEtTimbreTest` ;
   `ConfigurationFneTest`, `ConnexionFneEtatTest` mis à la nouvelle règle.
 
+### Lot 183 — Démo : la vidéo tout de suite ou un appel en visio — **TERMINÉ le 30/11/2026**
+
+- Le formulaire « Voir une démo » de la page d'accueil porte deux choix,
+  l'un obligatoire : « Voir la vidéo » ou « Un call (démonstration) »
+  (`demandes_demo.mode`, `appel_le`, `courriel_envoye_le` ; migration
+  `2026_11_30_000007`).
+- **Vidéo** : message vert « Visualisation de la vidéo en cours. », puis la
+  page `/presentation/demo/video` (lien signé, 24 h) lance la vidéo déposée
+  dans Superadmin › Démos (fichier MP4/WebM/MOV, ou lien YouTube, Vimeo…),
+  sans le son, comme l'exigent les navigateurs pour un lancement d'office.
+- **Appel** : fixé à J+7 pour tous (lundi si J+7 tombe un week-end), à
+  l'heure du cabinet. Courriel HTML mis en forme envoyé aussitôt
+  (`DemoParAppelService`, vue `vitrine/mail-demo-appel`) : date, lien de la
+  visio, téléphone et adresse du cabinet. Message vert « Vous allez recevoir
+  un mail concernant toutes les informations du visio. ».
+- Superadmin › Démos : objet et texte du courriel modifiables, trois modèles
+  proposés (cordial, professionnel, court), variables `{date}`, `{heure}`,
+  `{lien_visio}`, `{telephone_cabinet}`, `{adresse_cabinet}`… ; la liste
+  montre le choix du prospect et la date de l'appel. L'alerte au superadmin
+  reste.
+- Tests : `AccueilEtDemoTest` (+4).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

@@ -875,6 +875,7 @@ Route::prefix('superadmin')
         Route::prefix('demos')->name('demos.')->group(function () {
             Route::get('/', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'index'])->name('index');
             Route::post('/deposer', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'deposer'])->name('deposer');
+            Route::post('/appel', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'reglerAppel'])->name('appel');
             Route::post('/{demande}/transmettre', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'transmettre'])->name('transmettre');
         });
 

@@ -38,6 +38,9 @@ Route::post('/presentation/demo', [\App\Modules\Admin\Controleurs\DemoControleur
 Route::get('/presentation/demo/voir', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'voir'])
     ->middleware('signed')
     ->name('vitrine.demo.voir');
+Route::get('/presentation/demo/video', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'video'])
+    ->middleware('signed')
+    ->name('vitrine.demo.video');
 
 /*
  * Les images de la vitrine, servies quand `public/storage` n'est pas

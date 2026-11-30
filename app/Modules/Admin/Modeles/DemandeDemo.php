@@ -14,11 +14,14 @@ class DemandeDemo extends Model
         'employe'         => 'Employé',
     ];
 
-    protected $fillable = ['email', 'whatsapp', 'profils', 'ip', 'statut', 'envois', 'transmise_le', 'transmise_par'];
+    public const MODES = ['video' => 'Voir la vidéo', 'appel' => 'Un appel (démonstration)'];
+
+    protected $fillable = ['email', 'whatsapp', 'profils', 'ip', 'statut', 'envois', 'transmise_le', 'transmise_par',
+        'mode', 'appel_le', 'courriel_envoye_le'];
 
     protected function casts(): array
     {
-        return ['profils' => 'array', 'transmise_le' => 'datetime'];
+        return ['profils' => 'array', 'transmise_le' => 'datetime', 'appel_le' => 'datetime', 'courriel_envoye_le' => 'datetime'];
     }
 
     public function libellesProfils(): string

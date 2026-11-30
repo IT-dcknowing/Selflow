@@ -40,6 +40,56 @@
     </form>
 </div>
 
+<div class="card" style="padding:18px; margin-bottom:20px;">
+    <h3 style="margin:0 0 4px; font-size:16px;"><i class="fas fa-video"></i> La démo par appel (visio)</h3>
+    <p style="margin:0 0 12px; font-size:13px; color:var(--text-3);">
+        Le prospect qui choisit « un call » reçoit aussitôt ce courriel. L'appel est fixé à J+7 pour tous (lundi si J+7 tombe un week-end), à l'heure ci-dessous.
+        Variables : @foreach(\App\Modules\Admin\Services\DemoParAppelService::VARIABLES as $v)<code>{{ $v }}</code> @endforeach
+    </p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+        <span style="font-size:12px; font-weight:700; align-self:center;">Modèles proposés :</span>
+        @foreach($modeles as $cle => $m)
+            <button type="button" class="btn btn-outline btn-sm" onclick="choisirModeleAppel(@js($m['sujet']), @js($m['corps']))">{{ $m['titre'] }}</button>
+        @endforeach
+    </div>
+    <form method="POST" action="{{ route('superadmin.demos.appel') }}">
+        @csrf
+        <div style="display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));">
+            <div class="form-group" style="margin:0; grid-column:1 / -1;">
+                <label class="form-label" for="appel-sujet">Objet du courriel</label>
+                <input id="appel-sujet" name="sujet" class="form-control" value="{{ old('sujet', $appel['sujet']) }}" required maxlength="190">
+            </div>
+            <div class="form-group" style="margin:0; grid-column:1 / -1;">
+                <label class="form-label" for="appel-corps">Message</label>
+                <textarea id="appel-corps" name="corps" class="form-control" rows="9" required>{{ old('corps', $appel['corps']) }}</textarea>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label class="form-label" for="appel-telephone">Téléphone du cabinet</label>
+                <input id="appel-telephone" name="telephone" class="form-control" value="{{ old('telephone', $appel['telephone']) }}" required>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label class="form-label" for="appel-adresse">Adresse du cabinet</label>
+                <input id="appel-adresse" name="adresse" class="form-control" value="{{ old('adresse', $appel['adresse']) }}" required>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label class="form-label" for="appel-visio">Lien de la visio (Meet, Teams, Zoom…)</label>
+                <input id="appel-visio" name="visio" type="url" class="form-control" value="{{ old('visio', $appel['visio']) }}" placeholder="https://">
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label class="form-label" for="appel-heure">Heure de l'appel</label>
+                <input id="appel-heure" name="heure" type="time" class="form-control" value="{{ old('heure', $appel['heure']) }}" required>
+            </div>
+        </div>
+        <div style="margin-top:14px;"><button class="btn btn-primary"><i class="fas fa-floppy-disk"></i> Enregistrer le courriel</button></div>
+    </form>
+</div>
+<script>
+function choisirModeleAppel(sujet, corps) {
+    document.getElementById('appel-sujet').value = sujet;
+    document.getElementById('appel-corps').value = corps;
+}
+</script>
+
 @forelse($parClient as $email => $demandes)
     @php($derniere = $demandes->first())
     <div class="card" style="padding:16px; margin-bottom:12px;">
@@ -48,6 +98,11 @@
                 <div style="font-weight:800;">{{ $email }}</div>
                 <div style="font-size:13px; color:var(--text-3);">
                     WhatsApp {{ $derniere->whatsapp }} · {{ $derniere->libellesProfils() }} · {{ $demandes->count() }} demande(s), la dernière le {{ $derniere->created_at->format('d/m/Y H:i') }}
+                    @if($derniere->mode)
+                        · <strong>{{ \App\Modules\Admin\Modeles\DemandeDemo::MODES[$derniere->mode] ?? $derniere->mode }}</strong>
+                        @if($derniere->appel_le) le {{ $derniere->appel_le->format('d/m/Y à H:i') }} @endif
+                        @if($derniere->courriel_envoye_le) <span style="color:#047857;">· courriel envoyé</span> @endif
+                    @endif
                 </div>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
