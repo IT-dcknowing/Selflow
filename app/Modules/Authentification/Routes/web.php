@@ -135,6 +135,12 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/changer-mot-de-passe', [\App\Modules\Authentification\Controleurs\ChangementMotDePasseControleur::class, 'traiter'])
         ->name('password.changer.traiter');
+
+    // Les conditions d'utilisation, à accepter avant tout accès (30/11/2026).
+    Route::get('/conditions-utilisation', [\App\Modules\Authentification\Controleurs\ConditionsControleur::class, 'afficher'])
+        ->name('conditions.afficher');
+    Route::post('/conditions-utilisation', [\App\Modules\Authentification\Controleurs\ConditionsControleur::class, 'accepter'])
+        ->name('conditions.accepter');
 });
 
 // -----------------------------------------------------------------------

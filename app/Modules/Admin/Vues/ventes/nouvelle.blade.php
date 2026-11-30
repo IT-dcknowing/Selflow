@@ -427,8 +427,14 @@
                 <div class="total-box" data-pas="1 3 4">
                     <div class="total-row"><span>Total HT</span><span id="totalHt">0 F</span></div>
                     <div class="total-row" style="align-items:center;">
+                        @if((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant')
+                        <span>Remise (F CFA)</span>
+                        <input type="number" id="remiseMontantInput" class="form-control" value="0" min="0" step="1" oninput="calculerTotaux()" style="width: 120px; height: 28px; text-align: right; font-weight: 700; padding: 2px 8px; font-size: 13px; margin: 0;">
+                        <input type="hidden" id="remiseTauxInput" name="remise_taux" value="0">
+                        @else
                         <span>Remise (%)</span>
                         <input type="number" id="remiseTauxInput" name="remise_taux" class="form-control" value="0" min="0" max="100" step="0.01" oninput="calculerTotaux()" style="width: 100px; height: 28px; text-align: right; font-weight: 700; padding: 2px 8px; font-size: 13px; margin: 0;">
+                        @endif
                     </div>
                     <div class="total-row" style="color:#dc2626;">
                         <span>Montant de la remise sur le total HT</span>
@@ -1627,9 +1633,11 @@ function renderPanier() {
                     <label>Prix unitaire (F)
                         <input type="number" class="form-control form-control-sm" value="${item.prix}" min="0" step="0.01" oninput="saisirPrix('${id}', this.value)" style="width: 105px;">
                     </label>
-                    <label>Remise&nbsp;(%)
+                    ${REMISE_EN_MONTANT ? `<label>Remise&nbsp;(F)
+                        <input type="number" class="form-control form-control-sm" value="${item.remise_montant ?? Math.round(sousTotal * remiseLigne / 100)}" min="0" step="1" oninput="saisirRemiseLigne('${id}', this.value)" style="width: 90px;">
+                    </label>` : `<label>Remise&nbsp;(%)
                         <input type="number" class="form-control form-control-sm" value="${remiseLigne}" min="0" max="100" step="0.01" oninput="saisirRemiseLigne('${id}', this.value)" style="width: 64px;">
-                    </label>
+                    </label>`}
                     <label>TVA
                         ${selecteurCodeTva(id, item)}
                     </label>
@@ -1823,8 +1831,31 @@ function saisirCodeTvaLigne(id, code) {
     calculerTotaux();
 }
 
+/**
+ * Remise en montant fixe (30/11/2026) : le montant saisi devient un taux à
+ * deux décimales, seul envoyé (la FNE et la base attendent un pourcentage).
+ * Le montant de la ligne est gardé : quantité ou prix changés, le taux suit.
+ */
+const REMISE_EN_MONTANT = @json((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant');
+function tauxDuMontant(montant, base) {
+    const m = parseFloat(montant) || 0;
+    return base > 0 && m > 0 ? Math.min(100, Math.round(m / base * 10000) / 100) : 0;
+}
+function recalerRemisesEnMontant() {
+    if (!REMISE_EN_MONTANT) return;
+    Object.keys(panier).forEach(id => {
+        const item = panier[id];
+        if (item.remise_montant !== undefined) item.remise_taux = tauxDuMontant(item.remise_montant, item.prix * item.qte);
+    });
+    majChampsArticles();
+}
+
 function saisirRemiseLigne(id, val) {
     if (!panier[id]) return;
+    if (REMISE_EN_MONTANT) {
+        panier[id].remise_montant = Math.max(0, parseFloat(val) || 0);
+        val = tauxDuMontant(panier[id].remise_montant, panier[id].prix * panier[id].qte);
+    }
 
     let taux = parseFloat(val);
     if (isNaN(taux) || taux < 0) taux = 0;
@@ -1934,6 +1965,7 @@ function supprimerTaxeTtc(bouton) {
 @include('admin::factures.partials.script-timbre')
 
 function calculerTotaux() {
+    recalerRemisesEnMontant();
     let totalHt = 0;
 
     Object.keys(panier).forEach(id => {
@@ -1942,6 +1974,9 @@ function calculerTotaux() {
         totalHt += item.prix * item.qte * (1 - remiseLigne / 100);
     });
 
+    if (REMISE_EN_MONTANT && document.getElementById('remiseMontantInput')) {
+        document.getElementById('remiseTauxInput').value = tauxDuMontant(document.getElementById('remiseMontantInput').value, totalHt);
+    }
     let remiseTaux = parseFloat(document.getElementById('remiseTauxInput')?.value || 0);
     if (isNaN(remiseTaux) || remiseTaux < 0) remiseTaux = 0;
     if (remiseTaux > 100) remiseTaux = 100;

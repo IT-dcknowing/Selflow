@@ -306,10 +306,18 @@
                         <span>Total HT</span><span id="totHt">0 F</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--text-2);padding:4px 0;">
+                        @if((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant')
+                        <span>Remise (F CFA)</span>
+                        <input type="number" id="remiseMontantInput" class="form-control"
+                               value="0" min="0" step="1" oninput="recalculer()"
+                               style="width:120px;height:28px;text-align:right;font-weight:700;padding:2px 8px;font-size:13px;margin:0;">
+                        <input type="hidden" id="remiseTauxInput" name="remise_taux" value="{{ old('remise_taux', 0) }}">
+                        @else
                         <span>Remise (%)</span>
                         <input type="number" id="remiseTauxInput" name="remise_taux" class="form-control"
                                value="{{ old('remise_taux', 0) }}" min="0" max="100" step="0.01" oninput="recalculer()"
                                style="width:100px;height:28px;text-align:right;font-weight:700;padding:2px 8px;font-size:13px;margin:0;">
+                        @endif
                     </div>
                     <div style="display:flex;justify-content:space-between;font-size:13px;color:#dc2626;padding:4px 0;">
                         <span>Montant de la remise sur le total HT</span><span id="totRemise">0 F</span>
@@ -502,8 +510,14 @@ function ajouterLigne(prefill = null) {
             <input type="number" name="articles[${idx}][prix_unitaire]" class="form-control prix-inp" min="0" step="1" value="${prefill ? prefill.prix_unitaire : 0}" oninput="recalculer(); savePanier();" required>
         </div>
         <div class="form-group" style="margin-bottom:0;">
+            ${REMISE_EN_MONTANT ? `
+            <label class="form-label">Remise (F)</label>
+            <input type="number" class="form-control remise-montant-inp" min="0" step="1" value="${prefill ? Math.round((parseFloat(prefill.remise_taux) || 0) / 100 * (parseFloat(prefill.quantite) || 0) * (parseFloat(prefill.prix_unitaire) || 0)) : 0}" oninput="recalculer(); savePanier();" style="width: 110px;">
+            <input type="hidden" name="articles[${idx}][remise_taux]" class="remise-inp" value="${prefill ? (prefill.remise_taux || 0) : 0}">
+            ` : `
             <label class="form-label">Remise (%)</label>
             <input type="number" name="articles[${idx}][remise_taux]" class="form-control remise-inp" min="0" max="100" step="0.01" value="${prefill ? (prefill.remise_taux || 0) : 0}" oninput="recalculer(); savePanier();" style="width: 90px;">
+            `}
         </div>
         <button type="button" class="btn-remove-ligne" onclick="supprimerLigne(${idx})"><i class="fas fa-trash"></i></button>
     `;
@@ -577,9 +591,28 @@ function supprimerLigne(i) {
      regle en especes, et la monnaie rendue etait fausse d'autant. --}}
 @include('admin::factures.partials.script-timbre')
 
+/**
+ * Remise en montant fixe (30/11/2026) : le montant saisi devient un taux à
+ * deux décimales, seul envoyé (la FNE et la base attendent un pourcentage).
+ */
+const REMISE_EN_MONTANT = @json((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant');
+function tauxDuMontant(montant, base) {
+    const m = parseFloat(montant) || 0;
+    return base > 0 && m > 0 ? Math.min(100, Math.round(m / base * 10000) / 100) : 0;
+}
+
 function recalculer() {
     let ht  = 0;
     let tva = 0;
+
+    if (REMISE_EN_MONTANT) {
+        document.querySelectorAll('.ligne').forEach(l => {
+            const champ = l.querySelector('.remise-montant-inp');
+            if (!champ) return;
+            const base = (parseFloat(l.querySelector('.qte-inp').value) || 0) * (parseFloat(l.querySelector('.prix-inp').value) || 0);
+            l.querySelector('.remise-inp').value = tauxDuMontant(champ.value, base);
+        });
+    }
 
     document.querySelectorAll('.ligne').forEach(l => {
         const q  = parseFloat(l.querySelector('.qte-inp').value) || 0;
@@ -602,6 +635,9 @@ function recalculer() {
 
     const fmt = n => new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
 
+    if (REMISE_EN_MONTANT && document.getElementById('remiseMontantInput')) {
+        document.getElementById('remiseTauxInput').value = tauxDuMontant(document.getElementById('remiseMontantInput').value, ht);
+    }
     let remiseTaux = parseFloat(document.getElementById('remiseTauxInput')?.value) || 0;
     remiseTaux = Math.min(Math.max(remiseTaux, 0), 100);
     const montantRemise = ht * (remiseTaux / 100);

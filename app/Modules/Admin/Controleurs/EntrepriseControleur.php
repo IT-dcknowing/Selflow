@@ -376,6 +376,11 @@ class EntrepriseControleur
             $data['masquer_ruptures_vente'] = $request->boolean('masquer_ruptures_vente');
         }
 
+        // La remise en pourcentage ou en montant fixe (30/11/2026).
+        if (in_array($request->input('mode_remise'), ['pourcentage', 'montant'], true) && \App\Support\Structure::aColonne('entreprises', 'mode_remise')) {
+            $data['mode_remise'] = $request->input('mode_remise');
+        }
+
         // Le solde du client sur ses factures (26/10/2026), même règle.
         if ($request->has('afficher_solde_client_facture') && \App\Support\Structure::aColonne('entreprises', 'afficher_solde_client_facture')) {
             $data['afficher_solde_client_facture'] = $request->boolean('afficher_solde_client_facture');

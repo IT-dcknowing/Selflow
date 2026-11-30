@@ -218,7 +218,7 @@ class ConnexionFneEtatTest extends TestCase
 
         $this->admin->unsetRelation('entreprise');
         $page = $this->parametres();
-        $this->assertStringContainsString('Le timbre de quittance est coché sur votre espace FNE.', $page);
+        $this->assertStringContainsString('toujours appliqué', $page);
         $this->assertStringContainsString('Option BAPA de votre espace FNE : <strong>cochée</strong>', $page);
     }
 
@@ -246,19 +246,20 @@ class ConnexionFneEtatTest extends TestCase
     public function test_decoche_sur_le_portail_decoche_dans_selflow_et_l_ecran_previent(): void
     {
         // Propriétaire, 08/10/2026 : coché → coché, décoché → décoché.
+        // Sauf le timbre depuis le 30/11/2026 : toujours actif, le robot le
+        // recoche au portail.
         $this->entreprise->update(['possede_compte_fne' => true, 'timbre_quittance' => true, 'bapa' => true]);
         $this->releve(['timbre_quittance' => false, 'bapa' => false]);
 
         SynchronisationPortailFneService::reprendre($this->entreprise->fresh());
 
         $e = $this->entreprise->fresh();
-        $this->assertFalse((bool) $e->timbre_quittance);
+        $this->assertTrue((bool) $e->timbre_quittance);
         $this->assertFalse((bool) $e->bapa);
 
         $this->admin->unsetRelation('entreprise');
         $page = $this->parametres();
-        $this->assertStringContainsString('Le timbre de quittance est décoché sur votre espace FNE', $page);
-        $this->assertStringContainsString('Il est nécessaire de garder cette case', $page);
+        $this->assertStringContainsString('toujours appliqué', $page);
 
         // Rien du BAPA dans l'écran d'achat, et le serveur le refuse.
         $nouvelAchat = $this->actingAs($this->admin)->withSession(['point_de_vente_actif_id' => $this->site->id])

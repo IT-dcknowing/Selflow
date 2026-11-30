@@ -12053,6 +12053,35 @@ option renommée « Prestataires », reprise des factures « apporteur »).
 - Tests : `SuppressionEtTracabiliteTest` (3), `LibellesEcritureTest` (+3).
   Suite : 212 (base).
 
+### Lot 182 — Remise en montant fixe, timbre toujours actif, conditions acceptées par tous — **TERMINÉ le 30/11/2026**
+
+- **Remise** : Paramètres › Ventes › « Saisie des remises » : pourcentage ou
+  montant fixe (`entreprises.mode_remise`, migration `2026_11_30_000004`).
+  En montant, la vente et l'achat saisissent des francs (ligne et total) ;
+  le montant devient un taux à deux décimales, seul envoyé : la base et le
+  payload FNE restent en pourcentage (rien de gelé n'est touché).
+- **Timbre de quittance toujours actif** (propriétaire, exception n° 3) :
+  migration `2026_11_30_000005` (défaut vrai, toutes les entreprises
+  activées) ; le relevé du portail ne le décoche plus ; le robot (`fne.js`,
+  `activerLeTimbre`) le coche sur la page Paramétrage et enregistre s'il y
+  est décoché (au mieux, journalisé). Paramètres : plus de choix, « toujours
+  appliqué ». Barème inchangé (`TimbreQuittanceService` non modifié).
+- **Politique d'utilisation** (version du 30/11/2026) : autorisation
+  d'appliquer le timbre, de l'activer sur l'espace FNE et de transmettre les
+  timbres collectés à la DGI ; journal des actions. Contenu partagé
+  (`vitrine/partials/politique-contenu`).
+- **Acceptation obligatoire** : `ImposerLesConditions` (groupe web) renvoie
+  tout utilisateur d'entreprise, quel que soit son mode d'inscription, vers
+  `/conditions-utilisation` tant qu'il n'a pas accepté la version en cours
+  (`App\Support\Conditions::VERSION`) ; colonnes `utilisateurs.
+  conditions_version` et `conditions_acceptees_le` (migration
+  `2026_11_30_000006`), trace `acceptation_conditions` au journal. Ni le
+  superadmin ni l'assistance n'acceptent à la place du client. Coupé dans
+  les épreuves (`SELFLOW_CONDITIONS_OBLIGATOIRES=false`), rallumé par
+  `ConditionsEtTimbreTest`.
+- Tests : `RemiseEnMontantTest`, `ConditionsEtTimbreTest` ;
+  `ConfigurationFneTest`, `ConnexionFneEtatTest` mis à la nouvelle règle.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
