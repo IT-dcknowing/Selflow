@@ -28,6 +28,25 @@
         @endif
     </div>
 </div>
+{{-- Un seul parcours pour toutes les pièces (30/11/2026) : filtrer par nature. --}}
+@php
+    $__natures = ['' => 'Toutes', 'vente' => 'Ventes', 'avoir_vente' => 'Avoirs émis', 'achat' => 'Achats', 'avoir_achat' => 'Avoirs reçus'];
+@endphp
+<div style="display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px;">
+    @foreach($__natures as $cle => $lib)
+        @php $__nb = $cle === '' ? collect($groupes)->sum('pieces') : ($groupes[$cle]['pieces'] ?? 0); $__actif = ($natureFiltre ?? '') === $cle && !$factureFiltre; @endphp
+        <a href="{{ route('admin.ventes.portail_fne.index', $cle === '' ? [] : ['nature' => $cle]) }}"
+           style="padding:6px 12px; border-radius:20px; font-size:12.5px; font-weight:700; text-decoration:none; {{ $__actif ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:1px solid var(--border);' }}">
+            {{ $lib }} <span style="opacity:.75;">{{ $__nb }}</span>
+        </a>
+    @endforeach
+    @if($factureFiltre)
+        <span style="padding:6px 12px; border-radius:20px; font-size:12.5px; font-weight:700; background:#eff6ff; color:#1d4ed8;">Une pièce · <a href="{{ route('admin.ventes.portail_fne.index') }}">tout voir</a></span>
+    @endif
+    @if(($natureFiltre ?? null) === 'achat' || ($natureFiltre ?? null) === 'avoir_achat')
+        <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => 'enregistrees']) }}" class="btn btn-outline btn-sm" style="margin-left:auto;"><i class="fas fa-arrow-left"></i> Factures d'achat</a>
+    @endif
+</div>
 <div id="progression-integration" style="display:none; margin:0 0 14px; padding:12px 16px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; color:var(--marque-800, #1e40af); font-size:14px;"></div>
 
 <script>
@@ -127,8 +146,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 </div>
             </div>
             <div style="text-align:right;">
-                <div style="font-size:12px; color:var(--text-3);">HT {{ number_format((float) $facture->montant_ht, 0, ',', ' ') }} F · TVA {{ number_format((float) $facture->montant_tva, 0, ',', ' ') }} F</div>
-                <div style="font-weight:800; font-size:16px;">{{ number_format((float) $facture->montant_ttc, 0, ',', ' ') }} F TTC</div>
+                @php $__t = $facture->totaux(); @endphp
+                <div style="font-size:12px; color:var(--text-3);">HT {{ number_format($__t['ht'], 0, ',', ' ') }} F · TVA {{ number_format($__t['tva'], 0, ',', ' ') }} F</div>
+                <div style="font-weight:800; font-size:16px;">{{ number_format($__t['ttc'], 0, ',', ' ') }} F TTC</div>
             </div>
         </div>
 

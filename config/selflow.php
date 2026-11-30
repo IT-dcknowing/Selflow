@@ -11,6 +11,10 @@ return [
     | de fond (relevé du portail FNE…) échoue. Le détail technique va au
     | journal ; l'écran ne montre que ce message et ce numéro.
     */
+    // Les conditions d'utilisation à accepter avant d'accéder (30/11/2026).
+    // Coupées dans les épreuves (phpunit.xml) : un test dédié les rallume.
+    'conditions_obligatoires' => (bool) env('SELFLOW_CONDITIONS_OBLIGATOIRES', true),
+
     'assistance_telephone' => env('SELFLOW_ASSISTANCE_TELEPHONE', '07 67 13 19 93'),
 
     /*

@@ -77,6 +77,18 @@ class BrouillonVenteControleur extends Controller
         return back()->with('succes', 'Brouillon supprimé.');
     }
 
+    /** « Dupliquer » une facture de vente : un brouillon complet, rouvert aussitôt (30/11/2026). */
+    public function dupliquer(\App\Modules\Admin\Modeles\Vente $vente): RedirectResponse
+    {
+        $vente->loadMissing('pointDeVente:id,entreprise_id');
+        abort_unless((int) ($vente->pointDeVente->entreprise_id ?? 0) === (int) Auth::user()->entreprise_id, 404);
+        $brouillon = \App\Modules\Admin\Services\DuplicationPieceService::brouillonDeVente($vente, Auth::id());
+        $prefixe = request()->routeIs('caissier.*') ? 'caissier' : 'admin';
+
+        return redirect()->route($prefixe . '.ventes.nouvelle', ['brouillon' => $brouillon->id])
+            ->with('succes', 'Duplicata de ' . $vente->numero_facture . ' prêt : vérifiez, puis validez.');
+    }
+
     /** Le brouillon d'une vente rouverte, pour l'écran de vente. */
     public static function pourLaVente(?int $id): ?BrouillonVente
     {

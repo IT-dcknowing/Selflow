@@ -341,6 +341,41 @@ class PortailFneFactureRecue extends Model
         ];
     }
 
+    /**
+     * HT, TVA et TTC de la pièce (30/11/2026). Le relevé n'apporte pas
+     * toujours les totaux d'en-tête d'une facture reçue : l'achat intégré et
+     * l'onglet DGI affichaient alors 0 F. À défaut, ils se recalculent sur les
+     * lignes (quantité × prix, remise, taux de TVA de la ligne).
+     *
+     * @return array{ht: float, tva: float, ttc: float}
+     */
+    public function totaux(): array
+    {
+        if ((float) $this->montant_ttc > 0 || (float) $this->montant_ht > 0) {
+            $ht = (float) $this->montant_ht;
+            $tva = (float) $this->montant_tva;
+
+            return ['ht' => $ht, 'tva' => $tva, 'ttc' => (float) $this->montant_ttc > 0 ? (float) $this->montant_ttc : $ht + $tva];
+        }
+
+        $ht = 0.0;
+        $tva = 0.0;
+        foreach ($this->lignes as $l) {
+            $base = round((float) $l->quantite * (float) $l->prix_unitaire * (1 - (float) ($l->remise ?? 0) / 100), 2);
+            $taux = 0.0;
+            foreach ((array) $l->taxes as $t) {
+                if (is_array($t) && str_starts_with(strtoupper((string) ($t['shortName'] ?? '')), 'TVA')) {
+                    $taux = (float) ($t['amount'] ?? 0);
+                    break;
+                }
+            }
+            $ht += $base;
+            $tva += round($base * $taux / 100, 2);
+        }
+
+        return ['ht' => round($ht, 2), 'tva' => round($tva, 2), 'ttc' => round($ht + $tva + (float) $this->autres_taxes, 2)];
+    }
+
     /** Le NCC débarrassé de ce qui ne l'identifie pas. */
     public static function nccComparable(?string $ncc): string
     {

@@ -155,6 +155,9 @@ class SuperadminTracabiliteControleur
             ->when($request->filled('entreprise'), fn ($q) => $q->where('entreprise_id', $request->integer('entreprise')))
             ->when($request->filled('utilisateur'), fn ($q) => $q->where('utilisateur_id', $request->integer('utilisateur')))
             ->when($request->filled('action'), fn ($q) => $q->where('action', 'like', '%' . $request->string('action') . '%'))
+            ->when($request->filled('type'), fn ($q) => $q->where('action', 'like', $request->string('type') . '%'))
+            ->when($request->filled('q') && \App\Support\Structure::aColonne('journal_audit', 'description'),
+                fn ($q) => $q->where('description', 'like', '%' . $request->string('q') . '%'))
             ->when($request->filled('du'), fn ($q) => $q->whereDate('created_at', '>=', $request->date('du')))
             ->when($request->filled('au'), fn ($q) => $q->whereDate('created_at', '<=', $request->date('au')))
             ->orderByDesc('id')
@@ -162,11 +165,16 @@ class SuperadminTracabiliteControleur
             ->withQueryString();
 
         $entreprises = \App\Modules\Admin\Modeles\Entreprise::orderBy('nom')->get(['id', 'nom']);
+        // Les utilisateurs de l'entreprise choisie, pour filtrer par personne (30/11/2026).
+        $utilisateurs = $request->filled('entreprise')
+            ? \App\Modules\Authentification\Modeles\Utilisateur::where('entreprise_id', $request->integer('entreprise'))->orderBy('nom')->get(['id', 'nom', 'prenom', 'email', 'role'])
+            : collect();
 
         return view('admin::superadmin.tracabilite.audit', [
             'journal'      => $journal,
             'entreprises'  => $entreprises,
-            'filtres'      => $request->only(['entreprise', 'utilisateur', 'action', 'du', 'au']),
+            'utilisateurs' => $utilisateurs,
+            'filtres'      => $request->only(['entreprise', 'utilisateur', 'action', 'type', 'q', 'du', 'au']),
         ]);
     }
 

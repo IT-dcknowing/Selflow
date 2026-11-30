@@ -810,7 +810,7 @@ class ComptabiliteService
     {
         $ventilation = self::ventilationVente($vente);
         $libelleGeneral = self::libelleGeneralVente($ventilation);
-        return 'Fact n° ' . self::numeroDeFacture($vente) . ' / ' . $libelleGeneral;
+        return self::designation('Vente', self::numeroDeFacture($vente), $vente->loadMissing('details.produit')->details);
     }
 
     /**
@@ -820,7 +820,7 @@ class ComptabiliteService
     {
         $ventilation = self::ventilationAchat($achat);
         $libelleGeneral = self::libelleGeneralAchat($ventilation);
-        return 'Fact n° ' . self::numeroDeFactureAchat($achat) . ' / ' . $libelleGeneral;
+        return self::designation('Achat', self::numeroDeFactureAchat($achat), $achat->loadMissing('details.produit')->details);
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -1263,9 +1263,12 @@ class ComptabiliteService
     {
         [$produits] = self::libelleEtDescriptionProduits($vente->loadMissing('details.produit')->details);
 
+        $fact = self::numeroDeFacture($vente);
+
         return [
             'piece'          => $refDoc,
-            'fact'           => self::numeroDeFacture($vente),
+            'fact'           => $fact,
+            'designation'    => self::designation('Vente', $fact, $vente->details),
             'tiers'          => $vente->client?->nom,
             'produits'       => $produits,
             'point_de_vente' => $vente->pointDeVente?->nom,
@@ -1284,9 +1287,12 @@ class ComptabiliteService
     {
         [$produits] = self::libelleEtDescriptionProduits($achat->loadMissing('details.produit')->details);
 
+        $fact = self::numeroDeFactureAchat($achat);
+
         return [
             'piece'          => $refDoc,
-            'fact'           => self::numeroDeFactureAchat($achat),
+            'fact'           => $fact,
+            'designation'    => self::designation('Achat', $fact, $achat->details),
             'tiers'          => $achat->fournisseur?->nom,
             'produits'       => $produits,
             'point_de_vente' => $achat->pointDeVente?->nom,
@@ -1337,6 +1343,29 @@ class ComptabiliteService
      * Même logique de seuil que libelleEtDescriptionDetailCompte() (3 max).
      * @return array{0: string, 1: ?string}
      */
+    /** Au-delà, le libellé ne cite plus les articles (30/11/2026). */
+    private const LONGUEUR_DESIGNATION = 120;
+
+    /**
+     * « Fact n° X / article1, article2, … » ; trop long : « Vente selon
+     * Fact n° X » (30/11/2026, propriétaire). Le numéro est celui de la FNE
+     * sans le NCC, sinon celui de Selflow.
+     */
+    private static function designation(string $sens, string $fact, $details): string
+    {
+        $noms = [];
+        foreach ($details as $detail) {
+            $nom = trim((string) ($detail->libelle_virtuel ?? $detail->produit?->nom));
+            if ($nom !== '') {
+                $noms[] = $nom;
+            }
+        }
+        $noms = array_values(array_unique($noms));
+        $texte = 'Fact n° ' . $fact . ($noms ? ' / ' . implode(', ', $noms) : '');
+
+        return mb_strlen($texte) <= self::LONGUEUR_DESIGNATION ? $texte : $sens . ' selon Fact n° ' . $fact;
+    }
+
     private static function libelleEtDescriptionProduits($details): array
     {
         $produits = [];

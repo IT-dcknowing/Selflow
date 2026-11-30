@@ -38,7 +38,10 @@ class DemoControleur extends Controller
             'whatsapp'   => ['required', 'string', 'max:40', 'regex:/^[0-9+ ().-]{8,40}$/'],
             'profils'    => ['required', 'array', 'min:1'],
             'profils.*'  => ['in:' . implode(',', array_keys(DemandeDemo::PROFILS))],
+            'mode'       => ['required', 'in:video,appel'],
         ], [
+            'mode.required'  => 'Choisissez : voir la vidéo ou un appel.',
+            'mode.in'        => 'Choisissez : voir la vidéo ou un appel.',
             'whatsapp.regex' => 'Le numéro WhatsApp n’est pas valide.',
             'profils.required' => 'Cochez au moins une case.',
             'profils.min'      => 'Cochez au moins une case.',
@@ -50,21 +53,79 @@ class DemoControleur extends Controller
 
         $donnees = $validateur->validated();
 
-        $demande = DemandeDemo::create([
+        $avecMode = \App\Support\Structure::aColonne('demandes_demo', 'mode');
+        $appel = $donnees['mode'] === 'appel';
+
+        $demande = DemandeDemo::create(array_merge([
             'email'    => mb_strtolower(trim($donnees['email'])),
             'whatsapp' => trim($donnees['whatsapp']),
             'profils'  => array_values(array_unique($donnees['profils'])),
             'ip'       => $request->ip(),
-        ]);
+        ], $avecMode ? [
+            'mode'     => $donnees['mode'],
+            'appel_le' => $appel ? \App\Modules\Admin\Services\DemoParAppelService::dateDeLAppel() : null,
+        ] : []));
 
         try {
             AlerteSuperadminService::alerter('demande_demo', 'Nouvelle demande de démo',
-                "Demande de démo de {$demande->email} (WhatsApp {$demande->whatsapp}), {$demande->libellesProfils()}.");
+                "Demande de démo ({$donnees['mode']}) de {$demande->email} (WhatsApp {$demande->whatsapp}), {$demande->libellesProfils()}."
+                . ($demande->appel_le ? ' Appel prévu le ' . $demande->appel_le->format('d/m/Y à H:i') . '.' : ''));
         } catch (\Throwable) {
             // L'alerte est un confort : la demande est enregistrée.
         }
 
-        return response()->json(['message' => 'Merci ! Votre demande est enregistrée : la démo vous sera envoyée par courriel et sur WhatsApp.']);
+        // Un appel : le courriel part tout de suite, mis en forme (30/11/2026).
+        if ($appel) {
+            \App\Modules\Admin\Services\DemoParAppelService::envoyer($demande);
+
+            return response()->json(['message' => 'Vous allez recevoir un mail concernant toutes les informations du visio.']);
+        }
+
+        // La vidéo : la page de visionnage s'ouvre et la lance.
+        return response()->json([
+            'message'    => 'Visualisation de la vidéo en cours.',
+            'redirection' => URL::temporarySignedRoute('vitrine.demo.video', now()->addDay()),
+        ]);
+    }
+
+    /** La page de visionnage : la vidéo déposée par le superadmin, lancée d'office. */
+    public function video(): View
+    {
+        $fichier = ParametrePlateforme::lire(self::CLE_FICHIER);
+        $source = null;
+        $integration = null;
+        if ($fichier && Storage::disk('local')->exists($fichier) && !str_ends_with(strtolower($fichier), '.pdf')) {
+            $source = URL::temporarySignedRoute('vitrine.demo.voir', now()->addDay());
+        } else {
+            $lien = trim((string) ParametrePlateforme::lire(self::CLE_LIEN));
+            if (preg_match('~(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{6,})~', $lien, $m)) {
+                $integration = 'https://www.youtube.com/embed/' . $m[1] . '?autoplay=1&mute=1&rel=0';
+            } elseif (preg_match('~vimeo\.com/(\d+)~', $lien, $m)) {
+                $integration = 'https://player.vimeo.com/video/' . $m[1] . '?autoplay=1&muted=1';
+            } elseif (preg_match('~\.(mp4|webm|mov)(\?|$)~i', $lien)) {
+                $source = $lien;
+            } elseif ($lien !== '') {
+                $integration = $lien;
+            }
+        }
+
+        return view('admin::vitrine.demo-video', ['source' => $source, 'integration' => $integration]);
+    }
+
+    /** Superadmin : le courriel de l'appel, le téléphone et l'adresse du cabinet. */
+    public function reglerAppel(Request $request): RedirectResponse
+    {
+        $donnees = $request->validate([
+            'sujet'     => ['required', 'string', 'max:190'],
+            'corps'     => ['required', 'string', 'max:5000'],
+            'telephone' => ['required', 'string', 'max:60'],
+            'adresse'   => ['required', 'string', 'max:255'],
+            'visio'     => ['nullable', 'url:http,https', 'max:500'],
+            'heure'     => ['required', 'date_format:H:i'],
+        ]);
+        \App\Modules\Admin\Services\DemoParAppelService::enregistrer($donnees);
+
+        return back()->with('succes', 'Courriel de l’appel enregistré.');
     }
 
     /** Le superadministrateur : les demandes rangées par client, et la démo à déposer. */
@@ -77,6 +138,8 @@ class DemoControleur extends Controller
             'lien'      => ParametrePlateforme::lire(self::CLE_LIEN),
             'fichier'   => ParametrePlateforme::lire(self::CLE_FICHIER),
             'texte'     => ParametrePlateforme::lire(self::CLE_MESSAGE),
+            'appel'     => \App\Modules\Admin\Services\DemoParAppelService::reglages(),
+            'modeles'   => \App\Modules\Admin\Services\DemoParAppelService::MODELES,
         ]);
     }
 

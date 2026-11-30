@@ -1038,58 +1038,27 @@
 
                     <div style="display:flex;flex-direction:column;gap:14px;">
 
-                        {{-- Le timbre de quittance ne se règle plus ici.
-                             Deux raisons. C'est un réglage de la plateforme FNE,
-                             et la configuration de la plateforme appartient au
-                             superadministrateur, comme les clés. Et surtout,
-                             cette case n'a jamais été informative : elle décide
-                             si le droit de timbre est réclamé au client, donc
-                             du net à payer imprimé sur la facture et du montant
-                             débité en caisse. La cocher à tort faisait payer au
-                             client un droit que la DGI ne retenait pas. --}}
+                        {{-- Le timbre de quittance est toujours appliqué (30/11/2026,
+                             propriétaire) : plus de choix ici. Une facture FNE
+                             porte toujours le timbre ; décoché sur l'espace FNE,
+                             le robot le recoche au prochain relevé. --}}
                         <div
                             style="display:flex;align-items:flex-start;gap:12px;padding:14px;background:var(--bg3);border-radius:10px;border:1px solid var(--border);">
-                            <i class="fas {{ $entreprise->timbre_quittance ? 'fa-circle-check' : 'fa-circle-minus' }}"
-                                style="margin-top:3px;font-size:16px;color:{{ $entreprise->timbre_quittance ? 'var(--success)' : 'var(--text-3)' }};"></i>
+                            <i class="fas fa-circle-check" style="margin-top:3px;font-size:16px;color:var(--success);"></i>
                             <div>
                                 <div style="font-weight:600;font-size:13px;color:var(--text);">
-                                    Timbre de quittance —
-                                    <span style="color:{{ $entreprise->timbre_quittance ? 'var(--success)' : 'var(--text-3)' }};">{{ $entreprise->timbre_quittance ? 'appliqué' : 'non appliqué' }}</span>
-                                    <span
-                                        style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#92400e;background:#fef3c7;border-radius:4px;padding:1px 6px;margin-left:6px;">Repris de votre espace FNE</span>
+                                    Timbre de quittance — <span style="color:var(--success);">toujours appliqué</span>
                                 </div>
-                                @if(!$entreprise->timbre_quittance)
-                                <div style="font-size:12.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-top:6px;line-height:1.6;">
-                                    <i class="fas fa-triangle-exclamation"></i>
-                                    <strong>Le timbre de quittance est décoché sur votre espace FNE</strong> : il n'est pas
-                                    appliqué aux montants encaissés en caisse. Il est nécessaire de garder cette case
-                                    cochée sur votre espace FNE.
-                                </div>
-                                @endif
-                                @if($entreprise->timbre_quittance)
-                                <div style="font-size:12.5px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:8px 10px;margin-top:6px;line-height:1.6;">
-                                    <i class="fas fa-circle-info"></i>
-                                    <strong>Le timbre de quittance est coché sur votre espace FNE.</strong>
-                                    Il est appliqué aux factures réglées en espèces, comme la DGI l'attend pour les normaliser.
-                                </div>
-                                @endif
                                 <div style="font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.6;">
                                     Ce droit est établi au barème de l'article 873 du CGI et
                                     <strong>réclamé au client sur les règlements en espèces</strong> :
-                                    il entre dans le net à payer de la facture et dans l'écriture de
-                                    caisse. Il suit l'option cochée sur votre espace FNE, reprise
-                                    automatiquement à chaque relevé du portail.
+                                    il entre dans le net à payer de la facture et dans l'écriture de caisse.
+                                    Selflow l'active aussi sur votre espace FNE s'il y est décoché, afin que les
+                                    timbres collectés soient transmis à la DGI, comme le prévoient les
+                                    <a href="{{ route('vitrine.politique') }}" target="_blank">conditions d'utilisation</a>.
                                 </div>
                             </div>
                         </div>
-                        @if($entreprise->timbre_quittance)
-                        <div style="font-size:12px;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:8px;padding:10px 12px;margin-top:8px;line-height:1.6;">
-                            <i class="fas fa-triangle-exclamation"></i>
-                            <strong>Il est nécessaire de garder cette option cochée sur votre espace FNE.</strong>
-                            La décocher sur la plateforme DGI supprimera automatiquement le timbre de vos factures
-                            lors du prochain relevé du portail.
-                        </div>
-                        @endif
 
                         {{-- Le BAPA était une case à cocher. Elle ne commandait
                              rien : aucune ligne du code ne la lisait, hors le
@@ -1173,6 +1142,23 @@
                             </div>
                         </div>
                     </label>
+                    {{-- La remise en pourcentage ou en montant fixe (30/11/2026). --}}
+                    @php $modeRemise = old('mode_remise', $entreprise->mode_remise ?? 'pourcentage'); @endphp
+                    <div style="margin-top:14px;padding:14px;background:var(--bg3);border-radius:10px;border:1px solid var(--border);">
+                        <div style="font-weight:600;font-size:13px;color:var(--text);">Saisie des remises (ventes et achats)</div>
+                        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:8px;font-size:13px;">
+                            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                <input type="radio" name="mode_remise" value="pourcentage" @checked($modeRemise !== 'montant')> En pourcentage (%)
+                            </label>
+                            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                <input type="radio" name="mode_remise" value="montant" @checked($modeRemise === 'montant')> En montant fixe (F CFA)
+                            </label>
+                        </div>
+                        <div style="font-size:12px;color:var(--text-3);margin-top:6px;">
+                            En montant fixe, la remise saisie en francs est convertie en taux sur la facture
+                            (la FNE attend un pourcentage) ; le montant appliqué s'affiche à côté.
+                        </div>
+                    </div>
                 </div>
 
                 {{-- ── Impression des factures ── --}}

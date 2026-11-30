@@ -427,8 +427,14 @@
                 <div class="total-box" data-pas="1 3 4">
                     <div class="total-row"><span>Total HT</span><span id="totalHt">0 F</span></div>
                     <div class="total-row" style="align-items:center;">
+                        @if((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant')
+                        <span>Remise (F CFA)</span>
+                        <input type="number" id="remiseMontantInput" name="remise_montant" class="form-control" value="0" min="0" step="1" oninput="calculerTotaux()" style="width: 120px; height: 28px; text-align: right; font-weight: 700; padding: 2px 8px; font-size: 13px; margin: 0;">
+                        <input type="hidden" id="remiseTauxInput" name="remise_taux" value="0">
+                        @else
                         <span>Remise (%)</span>
                         <input type="number" id="remiseTauxInput" name="remise_taux" class="form-control" value="0" min="0" max="100" step="0.01" oninput="calculerTotaux()" style="width: 100px; height: 28px; text-align: right; font-weight: 700; padding: 2px 8px; font-size: 13px; margin: 0;">
+                        @endif
                     </div>
                     <div class="total-row" style="color:#dc2626;">
                         <span>Montant de la remise sur le total HT</span>
@@ -962,6 +968,30 @@ document.addEventListener('DOMContentLoaded', function () {
     var d = @json($brouillon->donnees);
     var champ = function (nom, valeur) { var el = document.querySelector('#formVente [name="' + nom + '"]'); if (el && valeur !== undefined && valeur !== null) el.value = valeur; };
     champ('client_id', d.client_id); champ('date_vente', d.date_vente);
+    // Tout le reste de l'en-tête : paiement, remise, pièce, devise (30/11/2026,
+    // duplicata : « rien oublier, même le montant »).
+    ['mode_paiement', 'moyen_bancaire', 'reference_paiement', 'banque_id', 'type_piece', 'devise', 'taux_change',
+     'mobile_money_operateur', 'mobile_money_journal_id', 'date_validite', 'montant_paye', 'remise_taux', 'remise_montant'].forEach(function (nom) {
+        if (d[nom] === undefined || d[nom] === null || d[nom] === '') return;
+        var el = document.querySelector('#formVente [name="' + nom + '"]');
+        if (!el) return;
+        el.value = d[nom];
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    if (window.jQuery && jQuery.fn.select2) jQuery('#formVente select').trigger('change.select2');
+    (Array.isArray(d.taxes_ttc) ? d.taxes_ttc : Object.values(d.taxes_ttc || {})).forEach(function (t) {
+        if (t && t.nom && typeof ajouterTaxeTtc === 'function') ajouterTaxeTtc(t.nom, t.taux);
+    });
+    // Après le chargement du panier (écouteur posé plus bas dans la page).
+    setTimeout(function () {
+        var rm = document.getElementById('remiseMontantInput');
+        if (rm && d.remise_montant === undefined && parseFloat(d.remise_taux) > 0) {
+            var ht = 0;
+            Object.keys(panier || {}).forEach(function (id) { var it = panier[id]; ht += it.prix * it.qte * (1 - (parseFloat(it.remise_taux) || 0) / 100); });
+            rm.value = Math.round(ht * parseFloat(d.remise_taux) / 100);
+        }
+        if (typeof calculerTotaux === 'function') calculerTotaux();
+    }, 0);
     if (d.prestataire_nom || d.prestataire_id) {
         var ps = document.getElementById('prestataireSaisie');
         if (ps) { ps.value = d.prestataire_nom || (Array.prototype.find.call(document.getElementById('listePrestataires').options, function (o) { return o.dataset.id == d.prestataire_id; }) || {}).value || ''; ps.dispatchEvent(new Event('input')); }
@@ -971,7 +1001,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var nom = cle.indexOf('nom:') === 0 ? cle.slice(4) : ((Array.prototype.find.call((document.getElementById('listePatients') || {}).options || [], function (o) { return 'id:' + o.dataset.id === cle; }) || {}).value || cle);
         window.ajouterPatientVente(cle, nom);
     });
-    if (window.selflowToast) window.selflowToast({ type: 'info', titre: 'Brouillon rouvert', message: 'Vérifiez, modifiez si besoin, puis validez la facture.', duree: 4000 });
+    if (window.selflowToast) window.selflowToast({ type: 'info', titre: d.duplicata_de ? 'Duplicata de ' + d.duplicata_de : 'Brouillon rouvert', message: 'Vérifiez, modifiez si besoin, puis validez la facture.', duree: 4000 });
 });
 @endif
 function enregistrerBrouillonVente() {
@@ -1627,9 +1657,11 @@ function renderPanier() {
                     <label>Prix unitaire (F)
                         <input type="number" class="form-control form-control-sm" value="${item.prix}" min="0" step="0.01" oninput="saisirPrix('${id}', this.value)" style="width: 105px;">
                     </label>
-                    <label>Remise&nbsp;(%)
+                    ${REMISE_EN_MONTANT ? `<label>Remise&nbsp;(F)
+                        <input type="number" class="form-control form-control-sm" value="${item.remise_montant ?? Math.round(sousTotal * remiseLigne / 100)}" min="0" step="1" oninput="saisirRemiseLigne('${id}', this.value)" style="width: 90px;">
+                    </label>` : `<label>Remise&nbsp;(%)
                         <input type="number" class="form-control form-control-sm" value="${remiseLigne}" min="0" max="100" step="0.01" oninput="saisirRemiseLigne('${id}', this.value)" style="width: 64px;">
-                    </label>
+                    </label>`}
                     <label>TVA
                         ${selecteurCodeTva(id, item)}
                     </label>
@@ -1823,8 +1855,31 @@ function saisirCodeTvaLigne(id, code) {
     calculerTotaux();
 }
 
+/**
+ * Remise en montant fixe (30/11/2026) : le montant saisi devient un taux à
+ * deux décimales, seul envoyé (la FNE et la base attendent un pourcentage).
+ * Le montant de la ligne est gardé : quantité ou prix changés, le taux suit.
+ */
+const REMISE_EN_MONTANT = @json((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant');
+function tauxDuMontant(montant, base) {
+    const m = parseFloat(montant) || 0;
+    return base > 0 && m > 0 ? Math.min(100, Math.round(m / base * 10000) / 100) : 0;
+}
+function recalerRemisesEnMontant() {
+    if (!REMISE_EN_MONTANT) return;
+    Object.keys(panier).forEach(id => {
+        const item = panier[id];
+        if (item.remise_montant !== undefined) item.remise_taux = tauxDuMontant(item.remise_montant, item.prix * item.qte);
+    });
+    majChampsArticles();
+}
+
 function saisirRemiseLigne(id, val) {
     if (!panier[id]) return;
+    if (REMISE_EN_MONTANT) {
+        panier[id].remise_montant = Math.max(0, parseFloat(val) || 0);
+        val = tauxDuMontant(panier[id].remise_montant, panier[id].prix * panier[id].qte);
+    }
 
     let taux = parseFloat(val);
     if (isNaN(taux) || taux < 0) taux = 0;
@@ -1934,6 +1989,7 @@ function supprimerTaxeTtc(bouton) {
 @include('admin::factures.partials.script-timbre')
 
 function calculerTotaux() {
+    recalerRemisesEnMontant();
     let totalHt = 0;
 
     Object.keys(panier).forEach(id => {
@@ -1942,6 +1998,9 @@ function calculerTotaux() {
         totalHt += item.prix * item.qte * (1 - remiseLigne / 100);
     });
 
+    if (REMISE_EN_MONTANT && document.getElementById('remiseMontantInput')) {
+        document.getElementById('remiseTauxInput').value = tauxDuMontant(document.getElementById('remiseMontantInput').value, totalHt);
+    }
     let remiseTaux = parseFloat(document.getElementById('remiseTauxInput')?.value || 0);
     if (isNaN(remiseTaux) || remiseTaux < 0) remiseTaux = 0;
     if (remiseTaux > 100) remiseTaux = 100;

@@ -329,7 +329,7 @@
 <div class="voile" id="voile-demo" role="dialog" aria-modal="true" aria-labelledby="titre-demo">
     <form class="fenetre" id="formulaire-demo" novalidate>
         <h3 id="titre-demo">Recevoir une démo</h3>
-        <p class="aide">Nous vous l'envoyons par courriel et sur WhatsApp.</p>
+        <p class="aide">Regardez la vidéo tout de suite, ou réservez une démonstration en visio avec notre équipe.</p>
         <label for="demo-email">Adresse électronique</label>
         <input type="email" id="demo-email" name="email" required autocomplete="email" placeholder="vous@entreprise.ci">
         <label for="demo-whatsapp">Numéro WhatsApp</label>
@@ -338,6 +338,11 @@
         <div class="choix">
             <label><input type="checkbox" name="profils[]" value="chef_entreprise"> Chef d'entreprise</label>
             <label><input type="checkbox" name="profils[]" value="employe"> Employé</label>
+        </div>
+        <label>Vous préférez</label>
+        <div class="choix">
+            <label><input type="radio" name="mode" value="video"> Voir la vidéo</label>
+            <label><input type="radio" name="mode" value="appel"> Un call (démonstration)</label>
         </div>
         <div class="message" id="demo-message" role="status"></div>
         <div class="pied">
@@ -535,19 +540,26 @@
         var profils = Array.prototype.map.call(formulaire.querySelectorAll('input[name="profils[]"]:checked'), function (c) { return c.value; });
         var email = document.getElementById('demo-email').value.trim();
         var whatsapp = document.getElementById('demo-whatsapp').value.trim();
+        var choixMode = formulaire.querySelector('input[name="mode"]:checked');
+        var mode = choixMode ? choixMode.value : '';
         if (!email || !whatsapp || profils.length === 0) {
             message.className = 'message ko'; message.textContent = 'Renseignez votre adresse, votre numéro WhatsApp et cochez au moins une case.'; return;
+        }
+        if (!mode) {
+            message.className = 'message ko'; message.textContent = 'Choisissez : voir la vidéo ou un call (démonstration).'; return;
         }
         var bouton = document.getElementById('demo-envoyer'); bouton.disabled = true;
         fetch(@json(route('vitrine.demo')), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
-            body: JSON.stringify({ email: email, whatsapp: whatsapp, profils: profils })
+            body: JSON.stringify({ email: email, whatsapp: whatsapp, profils: profils, mode: mode })
         }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
           .then(function (x) {
               message.className = 'message ' + (x.ok ? 'ok' : 'ko');
               message.textContent = x.d.message || (x.ok ? 'Demande envoyée.' : 'Une erreur s’est produite. Veuillez réessayer plus tard.');
               if (x.ok) formulaire.reset();
+              // La vidéo : la page de visionnage s'ouvre et la lance.
+              if (x.ok && x.d.redirection) setTimeout(function () { window.location.href = x.d.redirection; }, 900);
           })
           .catch(function () { message.className = 'message ko'; message.textContent = 'Une erreur s’est produite. Veuillez réessayer plus tard.'; })
           .finally(function () { bouton.disabled = false; });

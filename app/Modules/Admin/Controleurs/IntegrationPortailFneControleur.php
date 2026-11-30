@@ -27,6 +27,17 @@ class IntegrationPortailFneControleur extends Controller
     {
         $entreprise = Auth::user()->entreprise;
         $toutes = $this->service->enAttente($entreprise);
+        $Service = \App\Modules\Admin\Services\IntegrationFacturePortailService::class;
+
+        // Un seul parcours pour toutes les pièces (30/11/2026) : l'onglet DGI
+        // des achats renvoie ici, filtré sur les achats, ou sur une pièce.
+        $nature = in_array(request('nature'), [$Service::VENTE, $Service::AVOIR_VENTE, $Service::ACHAT, $Service::AVOIR_ACHAT], true) ? request('nature') : null;
+        $toutesNatures = $toutes;
+        if (request()->filled('facture')) {
+            $toutes = $toutes->where('id', (int) request('facture'))->values();
+        } elseif ($nature) {
+            $toutes = $toutes->filter(fn ($f) => $Service::nature($f) === $nature)->values();
+        }
 
         // 25 par page : 158 formulaires d'un coup, chacun avec le catalogue
         // entier en liste déroulante, rendaient la page interminable.
@@ -53,13 +64,12 @@ class IntegrationPortailFneControleur extends Controller
         // toutes les factures à intégrer, même les avoirs ») : ventes, avoirs
         // émis, achats, avoirs reçus. Le nombre de pièces en attente compte
         // toutes les pages ; le détail des groupes, celles de la page.
-        $Service = \App\Modules\Admin\Services\IntegrationFacturePortailService::class;
         $courts = [$Service::VENTE => 'Ventes', $Service::AVOIR_VENTE => 'Avoirs émis', $Service::ACHAT => 'Achats', $Service::AVOIR_ACHAT => 'Avoirs reçus'];
         $groupes = [];
         foreach ($courts as $nature => $libelle) {
             $groupes[$nature] = ['libelle' => $libelle, 'pieces' => 0, 'sur_la_page' => 0, 'groupes' => []];
         }
-        foreach ($toutes as $f) {
+        foreach ($toutesNatures as $f) {
             $n = $Service::nature($f);
             if (isset($groupes[$n])) {
                 $groupes[$n]['pieces']++;
@@ -93,6 +103,8 @@ class IntegrationPortailFneControleur extends Controller
 
         return view('admin::portail-fne.integration', [
             'groupes'       => $groupes,
+            'natureFiltre'  => $nature,
+            'factureFiltre' => request()->integer('facture') ?: null,
             'arrierePlan'   => \App\Modules\Admin\Services\IntegrationPortailEnArrierePlan::etat($entreprise->id),
             'factures'      => $factures,
             'propositions'  => $propositions,

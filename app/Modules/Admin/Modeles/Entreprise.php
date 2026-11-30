@@ -45,6 +45,7 @@ class Entreprise extends Model
         // La case que l'entreprise coche elle-même dans ses paramètres.
         'comptabilite_activee',
         'masquer_ruptures_vente',
+        'mode_remise',
         'afficher_solde_client_facture',
         // `attributions` ne figure PAS ici, et c'est délibéré : c'est ce que
         // le superadministrateur accorde. Assignable en masse, le formulaire

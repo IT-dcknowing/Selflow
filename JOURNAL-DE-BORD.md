@@ -12031,6 +12031,147 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   (+1), `LibellesEcritureTest` (+1), `ReferentielTest` (comptes mis à jour).
   Suite : 212.
 
+### Lot 181 — Libellés avec les articles, « Annulé », suppression des factures, traçabilité — **TERMINÉ le 30/11/2026**
+
+- **Libellés** (propriétaire) : « Fact n° {n°} / article 1, article 2… » ;
+  au-delà de 120 caractères, « Vente selon Fact n° {n°} » (« Achat selon… »).
+  Le n° est le numéro FNE sans le NCC qui le précède, sinon celui de Selflow.
+  Règlements : « Rglt/{même désignation} / {référence} ».
+- **Statut DGI « Annulé »** : une facture annulée, ou l'avoir d'annulation
+  interne, n'affiche plus « En attente » et ne se coche plus pour le lot.
+- **Supprimer une facture** (admin de l'entreprise seulement, non
+  certifiée, sans avoir ni conversion) : `SuppressionPieceService`
+  contre-passe le stock et la comptabilité, retire la trésorerie, les
+  propositions de stock, remet la facture du portail « à rapprocher ».
+- **Traçabilité** : l'observateur `TraceurDActions` écrit chaque création,
+  modification, suppression faite par une personne (ventes, achats,
+  articles, clients, fournisseurs, trésorerie, sites, catégories,
+  utilisateurs, entreprise) avec une description brève (« Article « X »
+  modifié : prix vente : a → b »). Page superadmin › Traçabilité › audit :
+  filtres entreprise, utilisateur, type d'action, recherche. Migration
+  `2026_11_30_000003` (colonne `description`, gardée).
+- Tests : `SuppressionEtTracabiliteTest` (3), `LibellesEcritureTest` (+3).
+  Suite : 212 (base).
+
+### Lot 182 — Remise en montant fixe, timbre toujours actif, conditions acceptées par tous — **TERMINÉ le 30/11/2026**
+
+- **Remise** : Paramètres › Ventes › « Saisie des remises » : pourcentage ou
+  montant fixe (`entreprises.mode_remise`, migration `2026_11_30_000004`).
+  En montant, la vente et l'achat saisissent des francs (ligne et total) ;
+  le montant devient un taux à deux décimales, seul envoyé : la base et le
+  payload FNE restent en pourcentage (rien de gelé n'est touché).
+- **Timbre de quittance toujours actif** (propriétaire, exception n° 3) :
+  migration `2026_11_30_000005` (défaut vrai, toutes les entreprises
+  activées) ; le relevé du portail ne le décoche plus ; le robot (`fne.js`,
+  `activerLeTimbre`) le coche sur la page Paramétrage et enregistre s'il y
+  est décoché (au mieux, journalisé). Paramètres : plus de choix, « toujours
+  appliqué ». Barème inchangé (`TimbreQuittanceService` non modifié).
+- **Politique d'utilisation** (version du 30/11/2026) : autorisation
+  d'appliquer le timbre, de l'activer sur l'espace FNE et de transmettre les
+  timbres collectés à la DGI ; journal des actions. Contenu partagé
+  (`vitrine/partials/politique-contenu`).
+- **Acceptation obligatoire** : `ImposerLesConditions` (groupe web) renvoie
+  tout utilisateur d'entreprise, quel que soit son mode d'inscription, vers
+  `/conditions-utilisation` tant qu'il n'a pas accepté la version en cours
+  (`App\Support\Conditions::VERSION`) ; colonnes `utilisateurs.
+  conditions_version` et `conditions_acceptees_le` (migration
+  `2026_11_30_000006`), trace `acceptation_conditions` au journal. Ni le
+  superadmin ni l'assistance n'acceptent à la place du client. Coupé dans
+  les épreuves (`SELFLOW_CONDITIONS_OBLIGATOIRES=false`), rallumé par
+  `ConditionsEtTimbreTest`.
+- Tests : `RemiseEnMontantTest`, `ConditionsEtTimbreTest` ;
+  `ConfigurationFneTest`, `ConnexionFneEtatTest` mis à la nouvelle règle.
+
+### Lot 183 — Démo : la vidéo tout de suite ou un appel en visio — **TERMINÉ le 30/11/2026**
+
+- Le formulaire « Voir une démo » de la page d'accueil porte deux choix,
+  l'un obligatoire : « Voir la vidéo » ou « Un call (démonstration) »
+  (`demandes_demo.mode`, `appel_le`, `courriel_envoye_le` ; migration
+  `2026_11_30_000007`).
+- **Vidéo** : message vert « Visualisation de la vidéo en cours. », puis la
+  page `/presentation/demo/video` (lien signé, 24 h) lance la vidéo déposée
+  dans Superadmin › Démos (fichier MP4/WebM/MOV, ou lien YouTube, Vimeo…),
+  sans le son, comme l'exigent les navigateurs pour un lancement d'office.
+- **Appel** : fixé à J+7 pour tous (lundi si J+7 tombe un week-end), à
+  l'heure du cabinet. Courriel HTML mis en forme envoyé aussitôt
+  (`DemoParAppelService`, vue `vitrine/mail-demo-appel`) : date, lien de la
+  visio, téléphone et adresse du cabinet. Message vert « Vous allez recevoir
+  un mail concernant toutes les informations du visio. ».
+- Superadmin › Démos : objet et texte du courriel modifiables, trois modèles
+  proposés (cordial, professionnel, court), variables `{date}`, `{heure}`,
+  `{lien_visio}`, `{telephone_cabinet}`, `{adresse_cabinet}`… ; la liste
+  montre le choix du prospect et la date de l'appel. L'alerte au superadmin
+  reste.
+- Tests : `AccueilEtDemoTest` (+4).
+
+### Lot 184 — Dupliquer une facture, brouillons d'achat — **TERMINÉ le 30/11/2026**
+
+- **Dupliquer** (ventes et achats) : bouton sur chaque facture de la liste.
+  `DuplicationPieceService` fait de la pièce un brouillon complet, à la date
+  du jour : client ou fournisseur, articles (catalogue ou lignes libres),
+  quantités, prix, remises de ligne et globale, TVA, taxes, mode de
+  paiement ; l'écran de saisie s'ouvre dessus (« Duplicata de … »). Rien ne
+  bouge (stock, écritures, FNE) avant la validation.
+- **Brouillons d'achat** (table `brouillons_achat`, migration
+  `2026_11_30_000008`) : « Enregistrer en brouillon » dans l'écran d'achat,
+  liste Achats › Brouillons (onglet en tête des factures d'achat),
+  « Passer en facture », suppression ; l'achat enregistré retire son
+  brouillon.
+- Le brouillon de vente rouvert reprend désormais tout l'en-tête (paiement,
+  remise, taxes sur le TTC, devise), plus seulement le client et la date.
+- Tests : `DuplicataEtBrouillonsAchatTest` (2).
+
+### Lot 185 — Récurrences de factures (ventes et achats) — **TERMINÉ le 30/11/2026**
+
+- Section « Récurrences » (onglet en tête des factures de vente et d'achat,
+  routes `admin.ventes.recurrences` / `admin.achats.recurrences`) :
+  - **les factures les plus récurrentes** : même client (ou fournisseur) et
+    mêmes articles sur douze mois, avec « Programmer » ;
+  - **programmer** une facture (recherche dans la liste) : une seule fois,
+    chaque semaine, mois, trimestre, semestre ou année, première date, date
+    de fin facultative, libellé ; plusieurs programmations par facture ;
+  - liste filtrable (recherche n° / tiers / libellé, fréquence, statut,
+    prochaine date du… au…), modification en ligne (fréquence, date,
+    fin, libellé, active ou arrêtée), suppression.
+- À la date prévue, `selflow:recurrences` (planifiée chaque heure, à :07)
+  duplique la facture **en brouillon** à cette date (`DuplicationPieceService`)
+  puis calcule la date suivante ; « une seule fois » ou date de fin passée :
+  la programmation s'arrête. Une date du jour est traitée dès
+  l'enregistrement. Table `recurrences_factures` (migration
+  `2026_11_30_000009`).
+- Tests : `RecurrencesDeFacturesTest` (4).
+
+### Lot 186 — Achats FNE : même parcours que les ventes, tableau et modèles uniformisés — **TERMINÉ le 30/11/2026**
+
+- **« Tout affiche zéro en achat »** : le relevé n'apporte pas toujours les
+  totaux d'en-tête d'une facture reçue. `PortailFneFactureRecue::totaux()`
+  les recalcule alors sur les lignes (quantité × prix, remise, TVA de la
+  ligne) ; l'achat intégré porte ces montants (il était créé à 0 F, donc
+  compté nulle part), l'onglet DGI et la page d'intégration les affichent.
+- **Un seul parcours** : les factures d'achat FNE s'intègrent par
+  « Factures FNE à intégrer », comme les ventes (même intégration, mêmes
+  écritures, propositions de stock, fournisseur créé avec son NCC). La page
+  se filtre par nature (Toutes, Ventes, Avoirs émis, Achats, Avoirs reçus)
+  ou sur une pièce (`?facture=`). Dans Achats › Factures achat DGI, plus de
+  « Saisir l'achat » à côté : « Intégrer » mène à ce parcours ; une fois
+  intégrée, la pièce est un achat des « Factures enregistrées », comptée
+  dans les totaux. « Rattacher » reste quand un achat déjà saisi
+  correspond, pour ne pas le doubler.
+- **Tableau DGI au style des ventes** (colonnes des achats conservées) :
+  ligne verte de pièce certifiée, pastille « Oui », statut « À intégrer » /
+  « Intégrée », mode de paiement en français.
+- **Modèles d'impression** : la facture reçue (`factures-recues/{id}/
+  imprimer`) s'affiche sous les quatre modèles des achats et des ventes ;
+  intégrée, elle renvoie à son achat. La reproduction (achat non
+  enregistré) porte les mentions « Copie d'après le relevé du portail FNE
+  … l'originale certifiée … Il n'atteste rien de ce document-ci ».
+  L'ancienne présentation reste sous `?ancien=1`. Demande explicite du
+  propriétaire (exception n° 3) pour l'usage du gabarit de `Vues/factures` ;
+  le bloc de certification n'est pas modifié.
+- Tests : `IntegrationFacturesPortailFneTest` (+1) ;
+  `FacturesDuPortailAuxEcransAchatsTest`, `EcranFacturesRecuesTest` mis à
+  la nouvelle présentation.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

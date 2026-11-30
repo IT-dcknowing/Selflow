@@ -21,8 +21,26 @@
                 </select>
             </div>
             <div class="form-group" style="margin:0;">
-                <label class="form-label" style="font-size:11px;">Action contient</label>
-                <input type="text" name="action" class="form-control" value="{{ $filtres['action'] ?? '' }}" placeholder="creation, suppression…">
+                <label class="form-label" style="font-size:11px;">Utilisateur</label>
+                <select name="utilisateur" class="form-control" {{ $utilisateurs->isEmpty() ? 'disabled' : '' }}>
+                    <option value="">{{ $utilisateurs->isEmpty() ? 'Choisir une entreprise' : 'Tous' }}</option>
+                    @foreach($utilisateurs as $u)
+                        <option value="{{ $u->id }}" {{ (string) ($filtres['utilisateur'] ?? '') === (string) $u->id ? 'selected' : '' }}>{{ trim($u->prenom . ' ' . $u->nom) }} · {{ $u->role }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label class="form-label" style="font-size:11px;">Type d'action</label>
+                <select name="type" class="form-control">
+                    <option value="">Toutes</option>
+                    @foreach(['creation' => 'Créations', 'modification' => 'Modifications', 'suppression' => 'Suppressions', 'annulation' => 'Annulations', 'normalisation' => 'Normalisations', 'connexion' => 'Connexions'] as $cle => $lib)
+                        <option value="{{ $cle }}" @selected(($filtres['type'] ?? '') === $cle)>{{ $lib }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label class="form-label" style="font-size:11px;">Rechercher</label>
+                <input type="text" name="q" class="form-control" value="{{ $filtres['q'] ?? '' }}" placeholder="n° de facture, article, client…">
             </div>
             <div class="form-group" style="margin:0;">
                 <label class="form-label" style="font-size:11px;">Du</label>
@@ -48,13 +66,14 @@
             @if($journal->hasPages())<div>{{ $journal->links() }}</div>@endif
         </div>
         <table class="table" style="width:100%; font-size:12.5px;">
-            <thead><tr><th>Quand</th><th>Action</th><th>Entreprise</th><th>Qui</th><th>D'où (IP)</th><th>Pièce</th></tr></thead>
+            <thead><tr><th>Quand</th><th>Action</th><th>Description</th><th>Entreprise</th><th>Qui</th><th>D'où (IP)</th></tr></thead>
             <tbody>
             @foreach($journal as $ligne)
                 <tr>
                     <td style="white-space:nowrap;">{{ $ligne->created_at?->format('d/m/Y H:i:s') }}</td>
                     <td><strong>{{ $ligne->libelleAction() }}</strong></td>
-                    <td>{{ $ligne->entreprise?->nom ?? '—' }}</td>
+                    <td style="min-width:260px; white-space:normal;">{{ $ligne->description ?? ($ligne->nouvelle_valeur['description'] ?? ($ligne->entite ? $ligne->entite . ' #' . $ligne->entite_id : '·')) }}</td>
+                    <td>{{ $ligne->entreprise?->nom ?? '·' }}</td>
                     <td>
                         @if($ligne->utilisateur)
                             {{ trim(($ligne->utilisateur->prenom ?? '') . ' ' . ($ligne->utilisateur->nom ?? '')) ?: $ligne->utilisateur->email }}
@@ -63,8 +82,7 @@
                             <span style="color:var(--text-3);">système / anonyme</span>
                         @endif
                     </td>
-                    <td style="font-family:ui-monospace,monospace;">{{ $ligne->adresse_ip ?? '—' }}</td>
-                    <td style="color:var(--text-3);">{{ $ligne->entite ? $ligne->entite . ' #' . $ligne->entite_id : '—' }}</td>
+                    <td style="font-family:ui-monospace,monospace;">{{ $ligne->adresse_ip ?? '·' }}</td>
                 </tr>
             @endforeach
             </tbody>

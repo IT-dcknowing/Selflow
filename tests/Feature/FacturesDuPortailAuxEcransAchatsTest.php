@@ -231,9 +231,17 @@ class FacturesDuPortailAuxEcransAchatsTest extends TestCase
             ->assertOk()
             ->assertSee('B0000001X26000000042')
             ->assertSee('FOURNISSEUR SARL')
-            ->assertSee('Tilapia 500/800 20KG')
+            // Les lignes passent au modèle en JSON : la barre oblique y est échappée.
+            ->assertSee('Tilapia 500\\/800 20KG', false)
             ->assertSee('FACTURATION SIEGE')
-            // Les deux parties sont nommées : qui a émis, qui a reçu.
+            // 30/11/2026 (propriétaire) : les mêmes modèles que les achats et
+            // les ventes ; l'ancienne présentation reste sous `?ancien=1`.
+            ->assertSee('Modèle 1')
+            ->assertSee('Modèle 4');
+
+        $this->actingAs($utilisateur)
+            ->get(route('admin.achats.factures_recues.imprimer', ['facture' => $facture, 'ancien' => 1]))
+            ->assertOk()
             ->assertSee('Émetteur')
             ->assertSee('Destinataire');
     }

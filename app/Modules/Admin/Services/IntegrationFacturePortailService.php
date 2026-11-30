@@ -566,6 +566,11 @@ class IntegrationFacturePortailService
             $numero = NumerotationService::genererNumeroAchat($entreprise->id, 'Facture', $estAvoir ? 'avoir' : null, $pdv->id);
             $date   = $facture->date_facture?->toDateString() ?? now()->toDateString();
 
+            // Les totaux de l'en-tête, ou ceux des lignes quand le relevé ne les
+            // apporte pas : un achat intégré à 0 F n'était compté nulle part
+            // (30/11/2026, « tout affiche zéro en achat »).
+            $totaux = $facture->totaux();
+
             $achat = Achat::create(array_filter([
                 'point_de_vente_id'          => $pdv->id,
                 'utilisateur_id'             => $utilisateurId,
@@ -574,9 +579,9 @@ class IntegrationFacturePortailService
                 'numero_facture_fournisseur' => $facture->reference,
                 'date_achat'                 => $date,
                 'mode_paiement'              => $mode,
-                'montant_ht'                 => (float) $facture->montant_ht,
-                'montant_tva'                => (float) $facture->montant_tva,
-                'montant_ttc'                => (float) $facture->montant_ttc,
+                'montant_ht'                 => $totaux['ht'],
+                'montant_tva'                => $totaux['tva'],
+                'montant_ttc'                => $totaux['ttc'],
                 'remise'                     => 0,
                 'statut'                     => $estAvoir ? 'Payé' : ($credit ? 'Crédit' : 'Payé'),
                 'etape'                      => 'Facture',

@@ -53,11 +53,11 @@ class ModeleLibelle extends Model
         // libellé de l'opération », « Rglt/Fact n° … / … / {référence du
         // paiement} » pour le règlement, « Avoir n° … » pour l'avoir — pour
         // les ventes comme pour les achats.
-        'FactureVente'   => ['operation' => 'Fact n° {fact} / {nature}',      'ligne' => 'Fact n° {fact} / {role}'],
-        'ReglementVente' => ['operation' => 'Rglt/Fact n° {fact} / {nature}', 'ligne' => 'Rglt/Fact n° {fact} / {nature} / {reference}'],
+        'FactureVente'   => ['operation' => '{designation}',      'ligne' => 'Fact n° {fact} / {role}'],
+        'ReglementVente' => ['operation' => 'Rglt/{designation}', 'ligne' => 'Rglt/{designation} / {reference}'],
         'AvoirVente'     => ['operation' => 'Avoir n° {fact} / {nature}',     'ligne' => 'Avoir n° {fact} / {role}'],
-        'FactureAchat'   => ['operation' => 'Fact n° {fact} / {nature}',      'ligne' => 'Fact n° {fact} / {role}'],
-        'ReglementAchat' => ['operation' => 'Rglt/Fact n° {fact} / {nature}', 'ligne' => 'Rglt/Fact n° {fact} / {nature} / {reference}'],
+        'FactureAchat'   => ['operation' => '{designation}',      'ligne' => 'Fact n° {fact} / {role}'],
+        'ReglementAchat' => ['operation' => 'Rglt/{designation}', 'ligne' => 'Rglt/{designation} / {reference}'],
         'AvoirAchat'     => ['operation' => 'Avoir n° {fact} / {nature}',     'ligne' => 'Avoir n° {fact} / {role}'],
     ];
 
@@ -68,6 +68,7 @@ class ModeleLibelle extends Model
      */
     public const JETONS = [
         '{piece}'          => "Le numéro de la pièce — facture, avoir, opération diverse",
+        '{designation}'    => 'Fact n° … suivi des articles séparés par des virgules ; trop long : « Vente (Achat) selon Fact n° … »',
         '{fact}'           => 'Le numéro de la facture : celui de la FNE (sans le NCC) si elle est certifiée, sinon celui de Selflow',
         '{tiers}'          => 'Le nom du client ou du fournisseur',
         '{produits}'       => 'Les articles de la pièce, au plus trois, puis « … »',

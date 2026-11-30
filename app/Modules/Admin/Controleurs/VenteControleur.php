@@ -3066,4 +3066,24 @@ class VenteControleur
 
         return response()->json($grouped);
     }
+
+    /**
+     * Supprimer une facture saisie par erreur (30/11/2026) : l'administrateur
+     * de l'entreprise seulement ; stock et écritures contre-passés,
+     * règlements retirés, action tracée. Une pièce certifiée est refusée.
+     */
+    public function supprimerFacture(Vente $vente): RedirectResponse
+    {
+        abort_unless($vente->pointDeVente?->entreprise_id === Auth::user()->entreprise_id, 404);
+        abort_unless(Auth::user()->role === 'admin', 403, 'Seul l\'administrateur de l\'entreprise peut supprimer une facture.');
+
+        if ($refus = \App\Modules\Admin\Services\SuppressionPieceService::refusVente($vente)) {
+            return back()->with('erreur', $refus);
+        }
+
+        $numero = $vente->numero_facture;
+        \App\Modules\Admin\Services\SuppressionPieceService::supprimerVente($vente);
+
+        return back()->with('succes', "Facture {$numero} supprimée : stock et écritures contre-passés, règlements retirés.");
+    }
 }

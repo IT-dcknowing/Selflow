@@ -791,6 +791,64 @@ async function releverLaFiche(page) {
 }
 
 /**
+ * Le timbre de quittance doit être actif (30/11/2026, propriétaire) : une
+ * facture FNE porte toujours le timbre, et l'utilisateur l'a autorisé en
+ * acceptant les conditions de Selflow. S'il est décoché sur la page
+ * Paramétrage, le robot le coche et enregistre, puis relit la case.
+ *
+ * Au mieux : un échec ne perd pas le relevé (la fiche est déjà lue) ; il est
+ * dit dans le journal, et Selflow garde le timbre actif de son côté.
+ */
+async function activerLeTimbre(page, fiche) {
+  if (fiche['Timbre de quittance'] !== false) return false;
+
+  const trouve = await page.$$eval(
+    'input[type="checkbox"], [role="switch"], [role="checkbox"]',
+    elements => {
+      const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+      for (const el of elements) {
+        let noeud = el, texte = '';
+        for (let i = 0; i < 5 && noeud && !texte.includes('timbre de quittance'); i++) {
+          texte = norm(noeud.innerText || noeud.getAttribute('aria-label') || '');
+          if (el.id) {
+            const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+            if (lbl) texte += ' ' + norm(lbl.innerText);
+          }
+          noeud = noeud.parentElement;
+        }
+        if (texte.includes('timbre de quittance')) {
+          el.setAttribute('data-selflow-timbre', '1');
+          return true;
+        }
+      }
+      return false;
+    }
+  );
+  if (!trouve) throw new Error('interrupteur « Timbre de quittance » introuvable');
+
+  await page.click('[data-selflow-timbre="1"]');
+  await page.waitForTimeout(500);
+
+  const bouton = page.locator(
+    'button:has-text("Enregistrer"), button:has-text("Sauvegarder"), button:has-text("Mettre à jour"), button:has-text("Valider")'
+  ).first();
+  if (await bouton.count()) {
+    await bouton.click();
+    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+
+  const coche = await page.$eval('[data-selflow-timbre="1"]', el => {
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    return role === 'switch' || role === 'checkbox' ? el.getAttribute('aria-checked') === 'true' : !!el.checked;
+  }).catch(() => false);
+  if (!coche) throw new Error('le timbre ne reste pas coché après enregistrement');
+
+  fiche['Timbre de quittance'] = true;
+  return true;
+}
+
+/**
  * Export Excel du « Tableau des points de vente » : bouton icône en bas de la
  * section, puis « Excel » dans le menu déroulant.
  */
@@ -872,6 +930,11 @@ async function releverUnLogin(navigateur, login, motDePasse, dossier) {
     await allerAuParametrage(page);
 
     const { fiche, nombreReconnus, inconnus } = await releverLaFiche(page);
+    try {
+      if (await activerLeTimbre(page, fiche)) dire('INFO', '   Timbre de quittance activé et enregistré sur le portail.');
+    } catch (erreur) {
+      dire('ALERTE', `   /!\ Timbre de quittance non activé sur le portail : ${erreur.message}`);
+    }
     const cheminJson = path.join(dossier, `${nomDeBase(login)}.json`);
     fs.writeFileSync(cheminJson, JSON.stringify(fiche, null, 2), 'utf-8');
     dire('INFO', 
