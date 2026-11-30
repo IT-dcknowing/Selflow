@@ -1,0 +1,125 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Modules\Admin\Modeles\BrouillonVente;
+use App\Modules\Admin\Modeles\Client;
+use App\Modules\Admin\Modeles\Entreprise;
+use App\Modules\Admin\Modeles\PointDeVente;
+use App\Modules\Admin\Modeles\Produit;
+use App\Modules\Admin\Modeles\RecurrenceFacture;
+use App\Modules\Admin\Modeles\Vente;
+use App\Modules\Admin\Services\RecurrenceFactureService;
+use App\Modules\Authentification\Modeles\Utilisateur;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+/** 30/11/2026 : programmer la duplication d'une facture en brouillon. */
+class RecurrencesDeFacturesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Entreprise $e;
+    private PointDeVente $site;
+    private Utilisateur $admin;
+    private Client $client;
+    private Produit $conseil;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->e = Entreprise::create(['nom' => 'Récurrences SARL', 'modules_actifs' => ['principal', 'ventes', 'achats', 'stock', 'produits', 'tiers']]);
+        $this->site = PointDeVente::create(['entreprise_id' => $this->e->id, 'nom' => 'Siège', 'ville' => 'Abidjan', 'commune' => 'Cocody']);
+        $this->conseil = Produit::create(['entreprise_id' => $this->e->id, 'reference' => 'HON-1', 'nom' => 'Honoraires mensuels', 'type' => 'service',
+            'unite' => 'mois', 'prix_achat' => 0, 'prix_vente' => 150000, 'taux_tva' => 0]);
+        $this->client = Client::create(['entreprise_id' => $this->e->id, 'nom' => 'Cabinet Yao']);
+        $this->admin = Utilisateur::create(['nom' => 'A', 'prenom' => 'B', 'email' => 'rec@exemple.ci', 'password' => bcrypt('x-secret'),
+            'role' => 'admin', 'statut' => 'actif', 'entreprise_id' => $this->e->id, 'point_de_vente_id' => $this->site->id]);
+    }
+
+    private function moi(): self
+    {
+        $this->actingAs($this->admin)->withSession(['point_de_vente_actif_id' => $this->site->id]);
+
+        return $this;
+    }
+
+    private function facturer(string $date): Vente
+    {
+        $this->moi()->post(route('admin.ventes.enregistrer'), [
+            'client_id' => $this->client->id, 'date_vente' => $date, 'mode_paiement' => 'Virement', 'etape' => 'Facture',
+            'articles' => [['produit_id' => $this->conseil->id, 'quantite' => 1, 'unite' => 'mois']],
+        ]);
+
+        return Vente::latest('id')->firstOrFail();
+    }
+
+    public function test_programmer_creer_le_brouillon_a_la_date_et_avancer_au_mois_suivant(): void
+    {
+        $vente = $this->facturer(now()->toDateString());
+
+        $this->moi()->post(route('admin.ventes.recurrences.enregistrer'), [
+            'piece_id' => $vente->id, 'frequence' => 'mensuelle', 'prochaine_le' => now()->addDays(3)->toDateString(), 'libelle' => 'Honoraires',
+        ])->assertSessionHas('succes');
+        $r = RecurrenceFacture::firstOrFail();
+        $this->assertSame(0, BrouillonVente::count(), 'Rien avant la date.');
+
+        $this->travelTo(now()->addDays(3)->setTime(8, 0));
+        $this->assertSame(1, RecurrenceFactureService::executer());
+
+        $b = BrouillonVente::firstOrFail();
+        $this->assertSame(now()->toDateString(), $b->donnees['date_vente']);
+        $this->assertSame($this->client->id, $b->donnees['client_id']);
+        $r->refresh();
+        $this->assertSame(now()->addMonthNoOverflow()->toDateString(), $r->prochaine_le->toDateString(), 'La date est actualisée.');
+        $this->assertSame(1, $r->generations);
+        $this->assertSame(0, RecurrenceFactureService::executer(), 'Pas deux fois le même jour.');
+    }
+
+    public function test_plusieurs_programmations_modifier_supprimer_et_filtrer(): void
+    {
+        $vente = $this->facturer(now()->toDateString());
+        foreach (['mensuelle', 'annuelle'] as $f) {
+            $this->moi()->post(route('admin.ventes.recurrences.enregistrer'), ['piece_id' => $vente->id, 'frequence' => $f, 'prochaine_le' => now()->addWeek()->toDateString()]);
+        }
+        $this->assertSame(2, RecurrenceFacture::count());
+        [$a, $b] = RecurrenceFacture::orderBy('id')->get()->all();
+
+        $this->moi()->put(route('admin.ventes.recurrences.modifier', $a), [
+            'frequence' => 'trimestrielle', 'prochaine_le' => now()->addDays(10)->toDateString(), 'active' => '0', 'libelle' => 'Trimestre',
+        ])->assertSessionHas('succes');
+        $this->assertSame('trimestrielle', $a->fresh()->frequence);
+        $this->assertFalse($a->fresh()->active);
+
+        $this->moi()->get(route('admin.ventes.recurrences', ['statut' => 'active']))->assertOk()
+            ->assertSee('Chaque année')->assertDontSee('Trimestre');
+        $this->moi()->get(route('admin.ventes.recurrences', ['q' => 'cabinet yao']))->assertOk()->assertSee('Cabinet Yao');
+
+        $this->moi()->delete(route('admin.ventes.recurrences.supprimer', $b))->assertSessionHas('succes');
+        $this->assertSame(1, RecurrenceFacture::count());
+    }
+
+    public function test_une_programmation_unique_s_arrete_apres_son_passage(): void
+    {
+        $vente = $this->facturer(now()->toDateString());
+        $this->moi()->post(route('admin.ventes.recurrences.enregistrer'), ['piece_id' => $vente->id, 'frequence' => 'unique', 'prochaine_le' => now()->toDateString()]);
+
+        $this->assertSame(1, BrouillonVente::count(), 'Prévue aujourd\'hui : créée tout de suite.');
+        $this->assertFalse(RecurrenceFacture::firstOrFail()->active);
+    }
+
+    public function test_les_factures_les_plus_recurrentes_sont_proposees(): void
+    {
+        foreach ([3, 2, 1] as $mois) {
+            $this->facturer(now()->subMonths($mois)->toDateString());
+        }
+        $liste = RecurrenceFactureService::lesPlusRecurrentes($this->e->id, 'vente');
+        $this->assertCount(1, $liste);
+        $this->assertSame(3, $liste[0]->nombre);
+        $this->assertSame('Cabinet Yao', $liste[0]->tiers);
+
+        $this->moi()->get(route('admin.ventes.recurrences'))->assertOk()->assertSee('3×');
+        $this->moi()->get(route('admin.achats.recurrences'))->assertOk()->assertSee("Récurrences d'achat");
+    }
+}

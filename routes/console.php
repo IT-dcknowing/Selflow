@@ -281,6 +281,9 @@ Schedule::command('selflow:renouveler-cles-comptaflow')
     ->withoutOverlapping(30);
 
 // La corbeille des entreprises : effacement définitif après 30 jours (16/10/2026).
+// Les factures récurrentes, dupliquées en brouillon à leur date (30/11/2026).
+Schedule::command('selflow:recurrences')->hourlyAt(7)->withoutOverlapping();
+
 Schedule::command('selflow:purger-corbeille')->dailyAt('03:30')->withoutOverlapping();
 
 // Traçabilité : les visites de plus de 30 jours sont purgées (16/10/2026).

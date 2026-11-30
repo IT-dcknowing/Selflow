@@ -37,6 +37,12 @@
         <span style="background:#fef3c7; color:#92400e; border-radius:10px; padding:1px 8px; font-size:11.5px;">{{ $__nbBrouillonsAchat }}</span>
     </a>
     @endif
+    @if(Route::has('admin.achats.recurrences'))
+    <a href="{{ route('admin.achats.recurrences') }}"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-rotate" style="font-size:14px; color:var(--primary);"></i> Récurrences
+    </a>
+    @endif
     <a href="{{ route('admin.achats.factures', ['etape' => 'Demande de prix']) }}" 
        style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; transition:all 0.2s; 
               {{ $etapeActive === 'Demande de prix' ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:0.5px solid var(--border);' }}">

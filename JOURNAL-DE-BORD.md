@@ -12121,6 +12121,26 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   remise, taxes sur le TTC, devise), plus seulement le client et la date.
 - Tests : `DuplicataEtBrouillonsAchatTest` (2).
 
+### Lot 185 — Récurrences de factures (ventes et achats) — **TERMINÉ le 30/11/2026**
+
+- Section « Récurrences » (onglet en tête des factures de vente et d'achat,
+  routes `admin.ventes.recurrences` / `admin.achats.recurrences`) :
+  - **les factures les plus récurrentes** : même client (ou fournisseur) et
+    mêmes articles sur douze mois, avec « Programmer » ;
+  - **programmer** une facture (recherche dans la liste) : une seule fois,
+    chaque semaine, mois, trimestre, semestre ou année, première date, date
+    de fin facultative, libellé ; plusieurs programmations par facture ;
+  - liste filtrable (recherche n° / tiers / libellé, fréquence, statut,
+    prochaine date du… au…), modification en ligne (fréquence, date,
+    fin, libellé, active ou arrêtée), suppression.
+- À la date prévue, `selflow:recurrences` (planifiée chaque heure, à :07)
+  duplique la facture **en brouillon** à cette date (`DuplicationPieceService`)
+  puis calcule la date suivante ; « une seule fois » ou date de fin passée :
+  la programmation s'arrête. Une date du jour est traitée dès
+  l'enregistrement. Table `recurrences_factures` (migration
+  `2026_11_30_000009`).
+- Tests : `RecurrencesDeFacturesTest` (4).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
