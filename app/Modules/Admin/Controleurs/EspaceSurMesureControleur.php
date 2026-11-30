@@ -215,6 +215,14 @@ class EspaceSurMesureControleur extends Controller
             return back()->withErrors(['domaine' => 'Aucune adresse à vérifier.']);
         }
 
+        // Le certificat HTTPS de chaque adresse (30/11/2026) : la demande
+        // d'AutoSSL travaille en arrière-plan, ceci dit s'il est arrivé.
+        foreach ($espace->adresses() as $adresse) {
+            [$https, $detail] = $this->etatHttps($adresse);
+            $toutBon = $toutBon && $https;
+            $rapport[] = $adresse . ' : ' . $detail;
+        }
+
         if ($toutBon && $espace->domaine) {
             $espace->forceFill(['domaine_verifie_le' => now()])->save();
         }
@@ -240,6 +248,23 @@ class EspaceSurMesureControleur extends Controller
                 : [false, 'Saisissez et enregistrez d\'abord le domaine propre.'],
             'ssl' => $cpanel->lancerAutoSsl(),
         };
+
+        // AutoSSL travaille en arrière-plan : on dit tout de suite où en est
+        // chaque adresse, et quoi faire si le certificat tarde (30/11/2026).
+        if ($action === 'ssl' && $ok) {
+            $etats = [];
+            $tous = true;
+            foreach ($espace->adresses() as $adresse) {
+                [$https, $detail] = $this->etatHttps($adresse);
+                $tous = $tous && $https;
+                $etats[] = $adresse . ' : ' . $detail;
+            }
+            $message = $tous
+                ? 'Certificat HTTPS en place. ' . implode(' · ', $etats)
+                : 'Demande envoyée à AutoSSL (cPanel), qui travaille en arrière-plan : comptez 5 à 15 minutes, puis « 3. Vérifier les adresses ». '
+                    . implode(' · ', $etats)
+                    . '. Toujours rien au bout d\'une heure : dans cPanel › SSL/TLS Status, cocher l\'adresse et « Run AutoSSL » ; le DNS de l\'adresse doit pointer sur le serveur.';
+        }
 
         return back()->with($ok ? 'success' : 'error', $message);
     }
@@ -272,6 +297,29 @@ class EspaceSurMesureControleur extends Controller
         abort_unless(str_starts_with($chemin, 'sur-mesure/') && Storage::disk('public')->exists($chemin), 404);
 
         return Storage::disk('public')->response($chemin, null, ['Cache-Control' => 'public, max-age=86400']);
+    }
+
+    /**
+     * Le HTTPS d'une adresse répond-il avec un certificat valide ?
+     *
+     * @return array{0: bool, 1: string}
+     */
+    private function etatHttps(string $hote): array
+    {
+        try {
+            \Illuminate\Support\Facades\Http::timeout(8)->withOptions(['allow_redirects' => false])->get('https://' . $hote . '/');
+
+            return [true, 'certificat HTTPS valide'];
+        } catch (\Throwable $e) {
+            $m = $e->getMessage();
+            $raison = match (true) {
+                str_contains($m, 'SSL certificate') || str_contains($m, 'certificate') => 'certificat HTTPS pas encore valide',
+                str_contains($m, 'resolve') => 'adresse inconnue du DNS',
+                default => 'HTTPS ne répond pas encore',
+            };
+
+            return [false, $raison];
+        }
     }
 
     /** @return string[] */

@@ -184,4 +184,20 @@ class RecurrencesDeFacturesTest extends TestCase
         $libelles = BrouillonVente::all()->map(fn ($b) => collect($b->donnees['panier'])->first()['nom'])->sort()->values()->all();
         $this->assertSame(["HONORAIRES NOVEMBRE 2026", "Honoraire d'assistance du mois de novembre 2026", 'Loyer nov. 2026', 'Prestation 11/2026'], $libelles);
     }
+
+    /** Correction ciblée des brouillons créés avant la mise à jour : tout passe au mois de leur date. */
+    public function test_la_commande_met_les_brouillons_existants_au_mois_de_leur_date(): void
+    {
+        $b = BrouillonVente::create(['entreprise_id' => $this->e->id, 'point_de_vente_id' => $this->site->id, 'libelle' => 'B-HOME SARL', 'total' => 204082, 'lignes' => 1,
+            'donnees' => ['date_vente' => '2026-11-30', 'panier' => ['v_1' => ['nom' => "Honoraire d'assistance du mois d'octobre 2026", 'prix' => 204082, 'qte' => 1, 'isVirtual' => true]]]]);
+        $deja = BrouillonVente::create(['entreprise_id' => $this->e->id, 'point_de_vente_id' => $this->site->id, 'libelle' => 'X', 'total' => 1, 'lignes' => 1,
+            'donnees' => ['date_vente' => '2026-11-30', 'panier' => ['v_1' => ['nom' => 'Honoraires de novembre 2026', 'prix' => 1, 'qte' => 1, 'isVirtual' => true]]]]);
+
+        $this->artisan('selflow:corriger-mois-brouillons')->assertSuccessful();
+        $this->assertStringContainsString('octobre', $b->fresh()->donnees['panier']['v_1']['nom'], 'Aperçu : rien n\'est écrit.');
+
+        $this->artisan('selflow:corriger-mois-brouillons', ['--entreprise' => 'Récurrences SARL', '--appliquer' => true])->assertSuccessful();
+        $this->assertSame("Honoraire d'assistance du mois de novembre 2026", $b->fresh()->donnees['panier']['v_1']['nom']);
+        $this->assertSame('Honoraires de novembre 2026', $deja->fresh()->donnees['panier']['v_1']['nom']);
+    }
 }

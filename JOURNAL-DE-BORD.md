@@ -12308,6 +12308,18 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   logo blanc, l'icône et la photo se déposent dans Superadmin › Sur mesure
   (réglages 5 à 8). Sans module « accueil », l'adresse mène à la connexion.
 
+### Lot 196 — Correction ciblée des brouillons, certificat HTTPS suivi — **TERMINÉ le 30/11/2026**
+
+- `php artisan selflow:corriger-mois-brouillons [--entreprise=N] [--appliquer]` :
+  les brouillons créés avant la mise à jour reprennent le mois de leur date
+  (« octobre 2026 » sur un brouillon du 30/11 → « novembre 2026 »). Aperçu
+  sans `--appliquer`. Rien ne recule.
+- Sur mesure › « Demander le certificat HTTPS » : AutoSSL travaillant en
+  arrière-plan, le message dit maintenant l'état réel du HTTPS de chaque
+  adresse, combien attendre, et quoi faire s'il tarde ; « Vérifier les
+  adresses » contrôle aussi le certificat.
+- Test : `RecurrencesDeFacturesTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
