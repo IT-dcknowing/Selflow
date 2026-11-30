@@ -25,6 +25,18 @@
 
 {{-- Les onglets du cycle d'achat --}}
 <div style="display:flex; gap:10px; margin-bottom:20px; border-bottom:1.5px solid var(--border); padding-bottom:12px; flex-wrap:wrap;">
+    {{-- Les brouillons d'achat (30/11/2026), comme ceux des ventes. --}}
+    @php
+        $__nbBrouillonsAchat = \App\Support\Structure::aTable('brouillons_achat')
+            ? \App\Modules\Admin\Modeles\BrouillonAchat::where('entreprise_id', auth()->user()->entreprise_id)->count() : 0;
+    @endphp
+    @if(Route::has('admin.achats.brouillons'))
+    <a href="{{ route('admin.achats.brouillons') }}"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-file-pen" style="font-size:14px; color:#b45309;"></i> Brouillons
+        <span style="background:#fef3c7; color:#92400e; border-radius:10px; padding:1px 8px; font-size:11.5px;">{{ $__nbBrouillonsAchat }}</span>
+    </a>
+    @endif
     <a href="{{ route('admin.achats.factures', ['etape' => 'Demande de prix']) }}" 
        style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; transition:all 0.2s; 
               {{ $etapeActive === 'Demande de prix' ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:0.5px solid var(--border);' }}">
@@ -684,6 +696,16 @@
                                     <input type="hidden" name="motif" value="">
                                     <button type="submit" class="btn btn-sm" style="background:#fef2f2; color:#dc2626; border:0.5px solid #fca5a5; font-weight:700; font-size:11px; padding:4px 8px;" title="Annuler ce document">
                                         <i class="fas fa-ban"></i> Annuler
+                                    </button>
+                                </form>
+                            @endif
+
+                            {{-- Dupliquer (30/11/2026) : le nouvel achat s'ouvre avec tout repris. --}}
+                            @if($achat->details->isNotEmpty())
+                                <form method="POST" action="{{ route('admin.achats.dupliquer', $achat) }}" style="display:inline; margin:0;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#0D1B3E; border:0.5px solid var(--border); font-size:11px; padding:4px 8px;" title="Ouvrir un nouvel achat avec les mêmes éléments">
+                                        <i class="fas fa-copy"></i> Dupliquer
                                     </button>
                                 </form>
                             @endif

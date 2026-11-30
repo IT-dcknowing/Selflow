@@ -772,6 +772,15 @@
                                 <span style="color:var(--text-3); font-size:11px;">—</span>
                                 @endif
                             @endif
+                            {{-- Dupliquer (30/11/2026) : la nouvelle vente s'ouvre avec tout repris. --}}
+                            @if($vente->type_facture !== 'avoir' && !$voirArchives)
+                                <form method="POST" action="{{ route($isCaissier ? 'caissier.ventes.dupliquer' : 'admin.ventes.dupliquer', $vente) }}" style="display:inline; margin:0;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#0D1B3E; border:0.5px solid var(--border); font-size:11px; padding:4px 8px;" title="Ouvrir une nouvelle vente avec les mêmes éléments">
+                                        <i class="fas fa-copy"></i> Dupliquer
+                                    </button>
+                                </form>
+                            @endif
                             {{-- Supprimer une facture saisie par erreur : l'administrateur seulement,
                                  jamais une pièce certifiée (30/11/2026). --}}
                             @if(!$isCaissier && Auth::user()->role === 'admin' && $vente->etape === 'Facture' && !$vente->normalise && blank($vente->numero_fne))

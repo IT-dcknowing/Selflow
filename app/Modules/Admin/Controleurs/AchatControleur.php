@@ -55,7 +55,10 @@ class AchatControleur
             ->orderBy('intitule')
             ->get();
 
-        return view('admin::achats.nouveau', compact('fournisseurs', 'produits', 'pointDeVenteId', 'banques'));
+        // Un brouillon rouvert, ou le duplicata d'une facture (30/11/2026).
+        $brouillon = \App\Modules\Admin\Controleurs\BrouillonAchatControleur::pourLAchat(request()->integer('brouillon') ?: null);
+
+        return view('admin::achats.nouveau', compact('fournisseurs', 'produits', 'pointDeVenteId', 'banques', 'brouillon'));
     }
 
     public function enregistrer(Request $request): RedirectResponse
@@ -443,6 +446,11 @@ class AchatControleur
 
         // Journaliser la création de l'achat
         $this->journaliser('creation_achat', 'Achat', $achat->id);
+
+        // Le brouillon devenu achat disparaît de la liste des brouillons.
+        if ($request->filled('brouillon_id') && \App\Support\Structure::aTable('brouillons_achat')) {
+            \App\Modules\Admin\Modeles\BrouillonAchat::where('entreprise_id', Auth::user()->entreprise_id)->whereKey((int) $request->input('brouillon_id'))->delete();
+        }
 
         $routeRedirect = request()->routeIs('caissier.*') ? 'caissier.achats.factures' : 'admin.achats.factures';
         $successLabel = $achat->etape === 'Facture' ? 'Achat enregistré et facture générée avec succès.' : $achat->etape . ' enregistré(e) avec succès.';

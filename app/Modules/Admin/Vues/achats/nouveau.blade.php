@@ -62,6 +62,7 @@
 @endif
 
 <form method="POST" action="{{ route('admin.achats.enregistrer') }}" id="formAchat">
+<input type="hidden" name="brouillon_id" id="brouillonAchatId" value="{{ $brouillon?->id }}">
 @csrf
 {{-- Un formulaire ne s'enregistre qu'une fois (26/10/2026) : le serveur
      ignore un second envoi qui porte le même jeton. --}}
@@ -308,7 +309,7 @@
                     <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--text-2);padding:4px 0;">
                         @if((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant')
                         <span>Remise (F CFA)</span>
-                        <input type="number" id="remiseMontantInput" class="form-control"
+                        <input type="number" id="remiseMontantInput" name="remise_montant" class="form-control"
                                value="0" min="0" step="1" oninput="recalculer()"
                                style="width:120px;height:28px;text-align:right;font-weight:700;padding:2px 8px;font-size:13px;margin:0;">
                         <input type="hidden" id="remiseTauxInput" name="remise_taux" value="{{ old('remise_taux', 0) }}">
@@ -352,6 +353,11 @@
                     <button type="submit" id="btnValiderAchat" class="btn btn-primary" style="width:100%;justify-content:center;" disabled>
                         <i class="fas fa-check-circle"></i> <span id="labelBtnValider">Enregistrer le bon de commande</span>
                     </button>
+                    {{-- Le brouillon (30/11/2026), comme pour les ventes. --}}
+                    <button type="button" class="btn btn-outline" id="btnBrouillonAchat" onclick="enregistrerBrouillonAchat()" style="width:100%;justify-content:center;">
+                        <i class="fas fa-file-pen"></i> Enregistrer en brouillon
+                    </button>
+                    <a href="{{ route('admin.achats.brouillons') }}" style="font-size:12px; text-align:center; color:var(--text-3);">Voir les brouillons d'achat</a>
 
                     {{-- Le B2B transmet la demande à un fournisseur : sans
                          fournisseur choisi, il n'y a personne à qui l'adresser.
@@ -447,7 +453,8 @@ function savePanier() {
                 libelle_virtuel: isLibre ? nameInp.value : '',
                 unite: isLibre ? unitInp.value : 'Unité',
                 quantite: qInp.value,
-                prix_unitaire: prInp.value
+                prix_unitaire: prInp.value,
+                remise_taux: (l.querySelector('.remise-inp') || {}).value || 0
             });
         }
     });
@@ -1068,6 +1075,56 @@ document.getElementById('formAchat').addEventListener('submit', function() {
         localStorage.removeItem('selflow_achat_panier');
     }, 100);
 });
+
+// ── Brouillons d'achat et duplicata (30/11/2026) ──
+@if(session('brouillon_enregistre'))
+try { localStorage.removeItem('selflow_achat_panier'); } catch (e) {}
+@endif
+@if($brouillon)
+// Le brouillon rouvert remplace l'achat en cours.
+try { localStorage.setItem('selflow_achat_panier', JSON.stringify(@json($brouillon->donnees['lignes'] ?? []))); } catch (e) {}
+document.addEventListener('DOMContentLoaded', function () {
+    var d = @json(collect($brouillon->donnees)->except('lignes'));
+    Object.keys(d).forEach(function (nom) {
+        var v = d[nom];
+        if (v === null || typeof v === 'object') return;
+        document.querySelectorAll('#formAchat [name="' + nom + '"]').forEach(function (el) {
+            if (el.type === 'hidden' && nom !== 'remise_taux') return;
+            if (el.type === 'checkbox' || el.type === 'radio') { el.checked = String(el.value) === String(v); }
+            else { el.value = v; }
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+    if (window.jQuery && jQuery.fn.select2) jQuery('#formAchat select').trigger('change.select2');
+    // Un duplicata porte le taux : en saisie par montant, on le reconvertit.
+    var rm = document.getElementById('remiseMontantInput');
+    if (rm && d.remise_montant === undefined && parseFloat(d.remise_taux) > 0) {
+        var ht = 0;
+        document.querySelectorAll('.ligne').forEach(function (l) {
+            var q = parseFloat(l.querySelector('.qte-inp').value) || 0, p = parseFloat(l.querySelector('.prix-inp').value) || 0;
+            var r = parseFloat((l.querySelector('.remise-inp') || {}).value) || 0;
+            ht += q * p * (1 - r / 100);
+        });
+        rm.value = Math.round(ht * parseFloat(d.remise_taux) / 100);
+    }
+    if (typeof recalculer === 'function') recalculer();
+    if (window.selflowToast) window.selflowToast({ type: 'info', titre: @json(!empty($brouillon->donnees['duplicata_de']) ? 'Duplicata' : 'Brouillon rouvert'), message: 'Vérifiez, modifiez si besoin, puis enregistrez.', duree: 4000 });
+});
+@endif
+function enregistrerBrouillonAchat() {
+    var source = document.getElementById('formAchat');
+    if (!source.querySelector('.produit-sel option:checked[value]:not([value=""])') && !Array.prototype.some.call(source.querySelectorAll('.name-inp'), function (i) { return i.value.trim(); })) {
+        alert('Ajoutez au moins un article avant d\'enregistrer le brouillon.'); return;
+    }
+    var f = document.createElement('form');
+    f.method = 'POST';
+    f.action = @json(route('admin.achats.brouillons.enregistrer'));
+    new FormData(source).forEach(function (valeur, nom) {
+        var i = document.createElement('input'); i.type = 'hidden'; i.name = nom; i.value = valeur; f.appendChild(i);
+    });
+    document.body.appendChild(f);
+    f.submit();
+}
 
 // Charger le panier au chargement
 loadPanier();

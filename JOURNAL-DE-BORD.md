@@ -12104,6 +12104,23 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   reste.
 - Tests : `AccueilEtDemoTest` (+4).
 
+### Lot 184 — Dupliquer une facture, brouillons d'achat — **TERMINÉ le 30/11/2026**
+
+- **Dupliquer** (ventes et achats) : bouton sur chaque facture de la liste.
+  `DuplicationPieceService` fait de la pièce un brouillon complet, à la date
+  du jour : client ou fournisseur, articles (catalogue ou lignes libres),
+  quantités, prix, remises de ligne et globale, TVA, taxes, mode de
+  paiement ; l'écran de saisie s'ouvre dessus (« Duplicata de … »). Rien ne
+  bouge (stock, écritures, FNE) avant la validation.
+- **Brouillons d'achat** (table `brouillons_achat`, migration
+  `2026_11_30_000008`) : « Enregistrer en brouillon » dans l'écran d'achat,
+  liste Achats › Brouillons (onglet en tête des factures d'achat),
+  « Passer en facture », suppression ; l'achat enregistré retire son
+  brouillon.
+- Le brouillon de vente rouvert reprend désormais tout l'en-tête (paiement,
+  remise, taxes sur le TTC, devise), plus seulement le client et la date.
+- Tests : `DuplicataEtBrouillonsAchatTest` (2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
