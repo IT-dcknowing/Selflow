@@ -311,6 +311,30 @@ class IntegrationFacturesPortailFneTest extends TestCase
         $this->assertEqualsWithDelta(5, StockService::disponible($sucre, $this->marcory->id), 0.001);
     }
 
+    /** 30/11/2026 : « tout affiche zéro en achat » — les totaux viennent des lignes à défaut d'en-tête. */
+    public function test_une_facture_recue_sans_totaux_devient_un_achat_compte_a_son_montant(): void
+    {
+        $recue = $this->facture('B000777X26000000009', ['paymentMethod' => 'cash'], [['description' => 'Gasoil', 'quantity' => 10, 'amount' => 700]],
+            'Commerce', ['liste_portail' => 'received', 'emetteur_ncc' => '2207777K', 'emetteur_nom' => 'STATION SA',
+                'montant_ht' => 0, 'montant_tva' => 0, 'montant_ttc' => 0, 'net_a_payer' => 0]);
+
+        $this->assertEquals(['ht' => 7000.0, 'tva' => 1260.0, 'ttc' => 8260.0], $recue->totaux());
+
+        // La page d'intégration se filtre sur les achats, ou sur la pièce.
+        $this->entreprise->forceFill(['modules_actifs' => ['principal', 'ventes', 'achats', 'stock', 'comptabilite']])->save();
+        $this->get(route('admin.ventes.portail_fne.index', ['nature' => 'achat']))->assertOk()->assertSee('B000777X26000000009');
+        $this->get(route('admin.ventes.portail_fne.index', ['facture' => $recue->id]))->assertOk()->assertSee('B000777X26000000009')->assertSee('8 260 F TTC');
+
+        $achat = $this->service->integrer($recue->fresh('lignes'), $this->entreprise, Auth::id(), ['point_de_vente_id' => $this->siege->id]);
+        $this->assertEquals(8260, (float) $achat->montant_ttc);
+        $this->assertEquals(7000, (float) $achat->montant_ht);
+
+        $page = $this->withSession(['point_de_vente_actif_id' => $this->siege->id])
+            ->get(route('admin.achats.factures', ['etape' => 'Facture', 'section' => 'enregistrees']))->assertOk();
+        $page->assertSee($achat->numero_facture)->assertSee('8 260');
+        $this->get(route('admin.achats.factures_recues.imprimer', $recue))->assertRedirect(route('admin.achats.imprimer', $achat));
+    }
+
     public function test_un_avoir_recu_devient_l_avoir_de_son_achat(): void
     {
         $recue = $this->facture('B000123X26000000002', ['paymentMethod' => 'deferred'], [['description' => 'Prestation', 'quantity' => 1, 'amount' => 5000]],

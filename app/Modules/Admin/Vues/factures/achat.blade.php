@@ -143,7 +143,7 @@
             {{-- Un seul geste par étape (retest d'octobre 2026) : une demande de
                  prix se confirme, elle ne se réceptionne pas. Le bon de
                  réception n'a de sens qu'une fois la commande passée. --}}
-            @if($achat->etape !== 'Demande de prix')
+            @if($achat->etape !== 'Demande de prix' && $achat->exists)
             <button class="tab" id="receipt-toggle-btn" onclick="toggleReceiptMode()" style="border-color: var(--primary); color: var(--primary);">
                 <i class="fas fa-truck-ramp-box"></i> Passer en Bon de réception
             </button>
@@ -165,11 +165,25 @@
         </div>
         
         <div style="display: flex; gap: 8px; align-items: center;">
+            @if($achat->exists)
             <a class="print-btn" id="lien-pdf" data-base="{{ route('admin.achats.pdf', $achat) }}"
                href="{{ route('admin.achats.pdf', $achat) }}?modele=1"
                title="Enregistrer le document au format PDF, dans le modele affiche.">
                 <i class="fas fa-download"></i> Télécharger le PDF
             </a>
+            @elseif(isset($factureRecue))
+                {{-- Une facture reçue du portail, pas encore intégrée (30/11/2026). --}}
+                @if($factureRecue->pdfDisponible())
+                <a class="print-btn" href="{{ route('admin.achats.factures_recues.pdf', $factureRecue) }}" target="_blank" title="Le document de la DGI, tel que le fournisseur l'a établi">
+                    <i class="fas fa-file-pdf"></i> Document DGI
+                </a>
+                @endif
+                @if(Route::has('admin.ventes.portail_fne.index'))
+                <a class="print-btn" href="{{ route('admin.ventes.portail_fne.index', ['facture' => $factureRecue->id]) }}" title="Intégrer cette facture comme achat">
+                    <i class="fas fa-file-import"></i> Intégrer
+                </a>
+                @endif
+            @endif
             <button class="print-btn main" onclick="telechargerPdf()"
                     title="Choisissez la destination « Enregistrer au format PDF » pour obtenir le fichier, ou votre imprimante pour une sortie papier.">
                 <i class="fas fa-file-pdf"></i> Imprimer / PDF
@@ -213,8 +227,21 @@
     @endif
 @endif
 
-<div class="invoice-container">
+@if(isset($factureRecue))
+<div class="no-print" style="max-width:900px; margin:0 auto 12px; padding:10px 14px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; font-size:13px;">
+    <i class="fas fa-cloud-arrow-down"></i> <strong>Facture reçue du portail de la DGI</strong>, certifiée par {{ $factureRecue->emetteur_nom ?: 'le fournisseur' }} :
+    reproduction sous les modèles d'achat de Selflow. Elle n'est pas encore intégrée à vos achats.
+</div>
+@endif
+<div class="invoice-container" @if(isset($factureRecue)) style="flex-direction:column; align-items:center;" @endif>
     <div id="invoice-wrap"></div>
+    @if(isset($factureRecue))
+    <div style="max-width:760px; margin:8px auto 0; font-size:10px; color:#555; text-align:center; line-height:1.5;">
+        Copie d'après le relevé du portail FNE de la facture n° {{ $factureRecue->reference }} : l'originale certifiée est celle
+        qu'a émise {{ $factureRecue->emetteur_nom ?: 'le fournisseur' }}@if($factureRecue->emetteur_ncc) (NCC {{ $factureRecue->emetteur_ncc }})@endif.
+        Le code QR renvoie à la pièce détenue par la DGI. Il n'atteste rien de ce document-ci, établi par Selflow pour consultation.
+    </div>
+    @endif
 </div>
 
 {{-- Le modal « Générer une facture d'avoir fournisseur » vivait ici.

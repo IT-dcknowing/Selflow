@@ -172,11 +172,21 @@ class FactureRecueControleur
      * documents que Selflow émet : sous ce gabarit, la copie se donnerait pour
      * l'original.
      */
-    public function imprimer(PortailFneFactureRecue $facture): View
+    public function imprimer(PortailFneFactureRecue $facture): View|RedirectResponse
     {
         $this->siennes($facture);
 
-        $facture->load(['lignes', 'pointDeVente']);
+        $facture->load(['lignes', 'pointDeVente', 'achat']);
+
+        // Les modèles d'achat, comme ceux des ventes (30/11/2026, propriétaire :
+        // « uniformiser ») : intégrée, la pièce s'imprime par son achat ; pas
+        // encore, par une reproduction non enregistrée sous les mêmes modèles.
+        if ($facture->achat) {
+            return redirect()->route('admin.achats.imprimer', $facture->achat);
+        }
+        if (request()->query('ancien') !== '1') {
+            return view('admin::factures.achat', ['achat' => $this->reproduction($facture), 'dejaPaye' => 0, 'banques' => collect(), 'factureRecue' => $facture]);
+        }
 
         return view('admin::fne.facture-recue-impression', [
             'facture'    => $facture,
@@ -331,6 +341,59 @@ class FactureRecueControleur
      * par identifiant doit appartenir à l'entreprise connectée. Une facture
      * fiscale lue par une autre entreprise ne se répare pas.
      */
+    /**
+     * Un achat non enregistré qui reproduit la pièce reçue, pour les modèles
+     * d'impression des achats. Rien n'est écrit en base.
+     */
+    private function reproduction(PortailFneFactureRecue $facture): Achat
+    {
+        $entreprise = Auth::user()->entreprise;
+        $site = $facture->pointDeVente ?? PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('id')->first() ?? new PointDeVente(['nom' => $entreprise->nom]);
+        $site->setRelation('entreprise', $entreprise);
+
+        $fournisseur = \App\Modules\Admin\Modeles\Fournisseur::where('entreprise_id', $entreprise->id)
+            ->whereRaw('UPPER(TRIM(ncc)) = ?', [PortailFneFactureRecue::nccComparable($facture->emetteur_ncc)])
+            ->first() ?? new \App\Modules\Admin\Modeles\Fournisseur(['nom' => $facture->emetteur_nom ?: 'Fournisseur', 'ncc' => $facture->emetteur_ncc]);
+
+        $totaux = $facture->totaux();
+        $modes = ['cash' => 'Espèces', 'mobile-money' => 'Mobile Money', 'mobilemoney' => 'Mobile Money', 'card' => 'Banque', 'transfer' => 'Banque', 'check' => 'Banque', 'deferred' => 'Crédit'];
+
+        $achat = new Achat();
+        $achat->forceFill([
+            'numero_facture' => $facture->reference,
+            'numero_facture_fournisseur' => $facture->reference,
+            'date_achat' => $facture->date_facture ?? now(),
+            'etape' => 'Facture',
+            'type_facture' => $facture->subtype === 'refund' ? 'avoir' : 'normale',
+            'mode_paiement' => $modes[strtolower(trim((string) $facture->moyen_paiement))] ?? ($facture->moyen_paiement ?: 'Crédit'),
+            'statut' => 'Reçue',
+            'montant_ht' => $totaux['ht'],
+            'montant_tva' => $totaux['tva'],
+            'montant_ttc' => $totaux['ttc'],
+            'normalise' => true,
+            'numero_fne' => $facture->reference,
+            'qr_code_data' => $facture->urlDeVerification(),
+            // Le timbre que la pièce porte, pour l'affichage seulement.
+            'fne_timbre_fiscal' => (float) $facture->timbre_fiscal > 0 ? (float) $facture->timbre_fiscal : null,
+        ]);
+        $achat->setRelation('pointDeVente', $site);
+        $achat->setRelation('fournisseur', $fournisseur);
+        $achat->setRelation('parent', null);
+        $achat->setRelation('details', $facture->lignes->values()->map(function ($l, $i) {
+            $d = new \App\Modules\Admin\Modeles\AchatDetail();
+            $d->forceFill([
+                'id' => $i + 1, 'libelle_virtuel' => $l->designation ?: 'Article', 'reference_produit' => $l->reference_article,
+                'quantite' => (float) $l->quantite, 'unite' => $l->unite ?: 'Unité', 'prix_unitaire' => (float) $l->prix_unitaire,
+                'remise_taux' => (float) ($l->remise ?? 0),
+            ]);
+            $d->setRelation('produit', null);
+
+            return $d;
+        }));
+
+        return $achat;
+    }
+
     private function siennes(PortailFneFactureRecue $facture): void
     {
         abort_unless($facture->entreprise_id === Auth::user()->entreprise_id, 404);

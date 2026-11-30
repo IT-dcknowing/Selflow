@@ -58,7 +58,8 @@ class EcranFacturesRecuesTest extends TestCase
         $this->actingAs($utilisateur)
             ->get($this->sectionDgi())
             ->assertOk()
-            ->assertSee('Aucun fournisseur ne porte ce NCC');
+            // 30/11/2026 : l'intégration crée le fournisseur ; plus de cul-de-sac.
+            ->assertSee('Le fournisseur sera créé avec son NCC à l\'intégration.', false);
     }
 
     public function test_rattacher_relie_a_un_achat_existant_sans_en_creer(): void

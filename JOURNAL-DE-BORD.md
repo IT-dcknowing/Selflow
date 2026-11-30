@@ -12141,6 +12141,37 @@ option renommée « Prestataires », reprise des factures « apporteur »).
   `2026_11_30_000009`).
 - Tests : `RecurrencesDeFacturesTest` (4).
 
+### Lot 186 — Achats FNE : même parcours que les ventes, tableau et modèles uniformisés — **TERMINÉ le 30/11/2026**
+
+- **« Tout affiche zéro en achat »** : le relevé n'apporte pas toujours les
+  totaux d'en-tête d'une facture reçue. `PortailFneFactureRecue::totaux()`
+  les recalcule alors sur les lignes (quantité × prix, remise, TVA de la
+  ligne) ; l'achat intégré porte ces montants (il était créé à 0 F, donc
+  compté nulle part), l'onglet DGI et la page d'intégration les affichent.
+- **Un seul parcours** : les factures d'achat FNE s'intègrent par
+  « Factures FNE à intégrer », comme les ventes (même intégration, mêmes
+  écritures, propositions de stock, fournisseur créé avec son NCC). La page
+  se filtre par nature (Toutes, Ventes, Avoirs émis, Achats, Avoirs reçus)
+  ou sur une pièce (`?facture=`). Dans Achats › Factures achat DGI, plus de
+  « Saisir l'achat » à côté : « Intégrer » mène à ce parcours ; une fois
+  intégrée, la pièce est un achat des « Factures enregistrées », comptée
+  dans les totaux. « Rattacher » reste quand un achat déjà saisi
+  correspond, pour ne pas le doubler.
+- **Tableau DGI au style des ventes** (colonnes des achats conservées) :
+  ligne verte de pièce certifiée, pastille « Oui », statut « À intégrer » /
+  « Intégrée », mode de paiement en français.
+- **Modèles d'impression** : la facture reçue (`factures-recues/{id}/
+  imprimer`) s'affiche sous les quatre modèles des achats et des ventes ;
+  intégrée, elle renvoie à son achat. La reproduction (achat non
+  enregistré) porte les mentions « Copie d'après le relevé du portail FNE
+  … l'originale certifiée … Il n'atteste rien de ce document-ci ».
+  L'ancienne présentation reste sous `?ancien=1`. Demande explicite du
+  propriétaire (exception n° 3) pour l'usage du gabarit de `Vues/factures` ;
+  le bloc de certification n'est pas modifié.
+- Tests : `IntegrationFacturesPortailFneTest` (+1) ;
+  `FacturesDuPortailAuxEcransAchatsTest`, `EcranFacturesRecuesTest` mis à
+  la nouvelle présentation.
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

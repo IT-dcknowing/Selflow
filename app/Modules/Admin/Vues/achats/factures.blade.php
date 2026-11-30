@@ -126,7 +126,13 @@
         <i class="fas fa-circle-info" style="color:var(--marque-700, #1d4ed8);"></i>
         <strong>Ces factures viennent du portail de la DGI.</strong>
         Vos fournisseurs les ont établies et certifiées ; le relevé les rapporte.
-        Il n'y a rien à leur faire — seulement à les rapprocher de vos achats.
+        Elles s'intègrent comme les ventes, par « Factures FNE à intégrer » : une fois
+        intégrées, ce sont des achats comme les autres (stock, comptabilité, totaux des achats).
+        @if(Route::has('admin.ventes.portail_fne.index'))
+        <div style="margin-top:8px;">
+            <a href="{{ route('admin.ventes.portail_fne.index', ['nature' => 'achat']) }}" class="btn btn-primary btn-sm"><i class="fas fa-file-import"></i> Intégrer les factures d'achat FNE</a>
+        </div>
+        @endif
         {{-- Écarter n'est pas supprimer : la pièce reste, et le portail la
              redéposera. Ce qu'on a mis de côté doit pouvoir revenir, sinon
              l'écartement serait une suppression déguisée. --}}
@@ -364,18 +370,21 @@
                 @php
                     $propose = $recue->rapprochementPropose();
                 @endphp
-                <tr style="background:#eff6ff; border-left:4px solid #3b82f6;">
+                {{-- Le style des ventes (30/11/2026) : une pièce certifiée est
+                     verte, avec la pastille « Oui ». Les colonnes restent
+                     celles des achats. --}}
+                <tr style="background:#ecfdf5; border-left:4px solid #10b981;">
                     @if($activerSelectionGroup)
                     <td style="text-align: center; white-space: nowrap;">
-                        <i class="fas fa-cloud-arrow-down" style="color:#3b82f6;" title="Relevée au portail de la DGI — la normalisation groupée ne la concerne pas"></i>
+                        <i class="fas fa-check-circle" style="color: #10b981;" title="Facture déjà certifiée par le fournisseur"></i>
                     </td>
                     @endif
-                    <td style="font-weight:700; color:var(--marque-700, #1d4ed8);">
+                    <td style="font-weight:700; color:var(--primary); white-space: nowrap;">
                         {{ $recue->reference }}
-                        <span style="display:block; font-size:10px; font-weight:700; color:#3b82f6; text-transform:uppercase; letter-spacing:.03em;">Portail DGI</span>
+                        <span style="display:block; font-size:10px; font-weight:700; color:var(--text-3); text-transform:uppercase; letter-spacing:.03em;">Portail DGI</span>
                     </td>
-                    <td>{{ $recue->date_facture?->format('d/m/Y') ?? '—' }}</td>
-                    <td style="font-weight:600;">
+                    <td style="white-space: nowrap;">{{ $recue->date_facture?->format('d/m/Y') ?? '—' }}</td>
+                    <td style="white-space: nowrap;">
                         {{ $recue->emetteur_nom ?: '—' }}
                         @if($recue->emetteur_ncc)
                             <span style="display:block; font-size:11px; color:var(--text-3);">NCC {{ $recue->emetteur_ncc }}</span>
@@ -402,21 +411,28 @@
                             </form>
                         @endif
                     </td>
-                    <td style="color:var(--text-2);">{{ $recue->lignes->count() }}</td>
-                    <td>{{ number_format($recue->montant_ht, 0, ',', ' ') }} F</td>
-                    <td>{{ number_format($recue->montant_tva, 0, ',', ' ') }} F</td>
-                    <td style="font-weight:700; color:var(--danger);">{{ number_format($recue->montant_ttc, 0, ',', ' ') }} F</td>
-                    <td>{{ $recue->moyen_paiement ?: '—' }}</td>
-                    <td>
-                        <span class="badge" style="background:#eff6ff; color:var(--marque-700, #1d4ed8); padding:4px 10px; border-radius:20px; font-weight:700; border:1px solid #bfdbfe;">
-                            {{ $recue->libelleDuSousType() }}
-                        </span>
+                    <td style="color:var(--text-2); white-space: nowrap;">{{ $recue->lignes->count() }}</td>
+                    @php
+                        $__t = $recue->totaux();
+                        $__modes = ['cash' => 'Espèces', 'mobile-money' => 'Mobile Money', 'mobilemoney' => 'Mobile Money', 'card' => 'Carte', 'transfer' => 'Virement', 'check' => 'Chèque', 'deferred' => 'Crédit'];
+                    @endphp
+                    <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">{{ number_format($__t['ht'], 0, ',', ' ') }} F</td>
+                    <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">{{ number_format($__t['tva'], 0, ',', ' ') }} F</td>
+                    <td style="font-weight:700; color:var(--text); white-space: nowrap;">{{ number_format($__t['ttc'], 0, ',', ' ') }} F</td>
+                    <td style="white-space: nowrap;">{{ $__modes[strtolower(trim((string) $recue->moyen_paiement))] ?? ($recue->moyen_paiement ?: '—') }}</td>
+                    <td style="white-space: nowrap;">
+                        @if($recue->achat_id)
+                            <span style="background:#e6fdf5; color:#0f766e; padding:4px 10px; border-radius:20px; font-weight:700;">Intégrée</span>
+                        @else
+                            <span style="background:#fffbeb; color:#92400e; padding:4px 10px; border-radius:20px; font-weight:700;">À intégrer</span>
+                        @endif
+                        <div style="font-size:11px; color:var(--text-3); margin-top:3px;">{{ $recue->libelleDuSousType() }}</div>
                     </td>
-                    <td style="text-align: center;">
-                        {{-- Certifiée, mais par le fournisseur. L'afficher « en
-                             cours » laisserait croire qu'un envoi nous incombe. --}}
-                        <span style="background:#dbeafe; color:var(--marque-800, #1e40af); border:1px solid #93c5fd; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Pièce certifiée par le fournisseur et détenue par la DGI">
-                            <i class="fas fa-check-circle"></i> Fournisseur
+                    <td style="text-align: center; white-space: nowrap;">
+                        {{-- Certifiée, par le fournisseur : « Oui », comme une vente
+                             normalisée ; le titre dit qui l'a certifiée. --}}
+                        <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Pièce certifiée par le fournisseur et détenue par la DGI">
+                            <i class="fas fa-check-circle" style="color:#16a34a;"></i> Oui
                         </span>
                     </td>
                     <td>
@@ -469,7 +485,8 @@
 
                             @if($recue->achat_id)
                                 <span style="display:inline-flex; align-items:center; gap:5px; color:#047857; font-size:11px; font-weight:800;">
-                                    <i class="fas fa-link"></i> Rapproché à l'achat {{ $recue->achat?->numero_facture ?? 'associé' }}
+                                    <i class="fas fa-link"></i> Intégrée : achat
+                                    {{ $recue->achat?->numero_facture ?? 'associé' }}
                                 </span>
                                 <form method="POST" action="{{ route('admin.achats.factures_recues.detacher', $recue) }}" style="display:inline; margin:0;">
                                     @csrf
@@ -498,8 +515,9 @@
                                         </button>
                                     </form>
                                 @else
-                                    <a href="{{ route('admin.achats.nouveau') }}" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;">
-                                        <i class="fas fa-magnifying-glass"></i> Saisir l'achat d'origine
+                                    <a href="{{ route('admin.ventes.portail_fne.index', ['facture' => $recue->id]) }}" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;"
+                                       title="Intégrer cet avoir par « Factures FNE à intégrer », comme les ventes">
+                                        <i class="fas fa-file-import"></i> Intégrer
                                     </a>
                                 @endif
                             @elseif($propose['achat'])
@@ -516,13 +534,16 @@
                                     </span>
                                 @endif
                             @elseif(!$propose['fournisseur'])
-                                <span style="font-size:11px; color:var(--text-3);" title="Créez d'abord la fiche de ce fournisseur, avec son NCC.">
-                                    <i class="fas fa-circle-question"></i> Aucun fournisseur ne porte ce NCC
-                                </span>
+                                <a href="{{ route('admin.ventes.portail_fne.index', ['facture' => $recue->id]) }}" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;"
+                                   title="Le fournisseur sera créé avec son NCC à l'intégration.">
+                                    <i class="fas fa-file-import"></i> Intégrer
+                                </a>
                             @else
-                                <a href="{{ route('admin.achats.nouveau') }}" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;"
-                                   title="Aucun achat de Selflow ne correspond encore. Saisissez-le, puis revenez le rattacher.">
-                                    <i class="fas fa-magnifying-glass"></i> Saisir l'achat
+                                {{-- Le même parcours que les ventes (30/11/2026) : l'achat
+                                     naît de l'intégration, pas d'une saisie à côté. --}}
+                                <a href="{{ route('admin.ventes.portail_fne.index', ['facture' => $recue->id]) }}" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;"
+                                   title="Intégrer cette facture par « Factures FNE à intégrer » : elle devient un achat (stock, comptabilité, totaux).">
+                                    <i class="fas fa-file-import"></i> Intégrer
                                 </a>
                             @endif
                             @if($recue->statut_rapprochement === \App\Modules\Admin\Modeles\PortailFneFactureRecue::ECARTEE)
