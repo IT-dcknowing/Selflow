@@ -113,7 +113,7 @@ class BrouillonVenteControleur extends Controller
         $prefixe = request()->routeIs('caissier.*') ? 'caissier' : 'admin';
 
         return redirect()->route($prefixe . '.ventes.nouvelle', ['brouillon' => $brouillon->id])
-            ->with('succes', 'Duplicata de ' . $vente->numero_facture . ' prêt : vérifiez, puis validez.');
+            ->with('succes', 'Nouvelle facture préparée : vérifiez, puis validez.');
     }
 
     /** Le brouillon d'une vente rouverte, pour l'écran de vente. */

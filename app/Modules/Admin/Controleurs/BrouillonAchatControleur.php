@@ -120,7 +120,7 @@ class BrouillonAchatControleur extends Controller
         $brouillon = DuplicationPieceService::brouillonDAchat($achat, Auth::id());
 
         return redirect()->route('admin.achats.nouveau', ['brouillon' => $brouillon->id])
-            ->with('succes', 'Duplicata de ' . $achat->numero_facture . ' prêt : vérifiez, puis enregistrez.');
+            ->with('succes', 'Nouvel achat préparé : vérifiez, puis enregistrez.');
     }
 
     public static function pourLAchat(?int $id): ?BrouillonAchat

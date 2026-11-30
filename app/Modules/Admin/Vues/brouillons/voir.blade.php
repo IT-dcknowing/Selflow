@@ -16,8 +16,7 @@
 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
     <div>
         <h1 style="font-size:20px; margin:0;"><i class="fas fa-file-pen" style="color:#b45309;"></i> Brouillon {{ $nature === 'achat' ? "d'achat" : 'de vente' }}</h1>
-        <div style="font-size:12.5px; color:var(--text-3);">Enregistré le {{ $brouillon->updated_at->format('d/m/Y H:i') }} · rien n'est facturé ni enregistré tant qu'il n'est pas validé
-            @if(!empty($donnees['duplicata_de'])) · duplicata de {{ $donnees['duplicata_de'] }} @endif</div>
+        <div style="font-size:12.5px; color:var(--text-3);">Enregistré le {{ $brouillon->updated_at->format('d/m/Y H:i') }} · rien n'est facturé ni enregistré tant qu'il n'est pas validé</div>
     </div>
     <div style="display:flex; gap:6px;">
         <a href="{{ $lienListe }}" class="btn btn-outline btn-sm"><i class="fas fa-arrow-left"></i> Brouillons</a>

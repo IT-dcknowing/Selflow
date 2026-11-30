@@ -147,4 +147,23 @@ class RecurrencesDeFacturesTest extends TestCase
 
         $this->moi()->get(route('admin.ventes.recurrences'))->assertOk()->assertSee('brouillon(s) créé(s)');
     }
+
+    /** 30/11/2026 : « Honoraires d'octobre » sur une facture de novembre, dupliquée en décembre → « Honoraires de novembre ». */
+    public function test_le_mois_du_libelle_avance_avec_la_date_du_duplicata(): void
+    {
+        $this->moi()->post(route('admin.ventes.enregistrer'), [
+            'client_id' => $this->client->id, 'date_vente' => '2026-11-05', 'mode_paiement' => 'Virement', 'etape' => 'Facture',
+            'articles' => [['libelle_virtuel' => "Honoraires d'octobre 2026", 'quantite' => 1, 'prix_unitaire' => 150000, 'ajouter_catalogue' => '0']],
+        ]);
+        $vente = Vente::latest('id')->firstOrFail();
+
+        $b = \App\Modules\Admin\Services\DuplicationPieceService::brouillonDeVente($vente, null, '2026-12-01');
+        $this->assertSame('Honoraires de novembre 2026', collect($b->donnees['panier'])->first()['nom']);
+
+        // La duplication en lot fait de même.
+        $this->moi()->post(route('admin.ventes.duplication_lot'), [
+            'du' => '2026-11-01', 'au' => '2026-11-30', 'executer_le' => now()->toDateString(), 'date_brouillons' => '2027-01-03',
+        ])->assertSessionHas('succes');
+        $this->assertSame('Honoraires de décembre 2026', collect(BrouillonVente::latest('id')->first()->donnees['panier'])->first()['nom']);
+    }
 }

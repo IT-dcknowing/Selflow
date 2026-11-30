@@ -1108,7 +1108,7 @@ document.addEventListener('DOMContentLoaded', function () {
         rm.value = Math.round(ht * parseFloat(d.remise_taux) / 100);
     }
     if (typeof recalculer === 'function') recalculer();
-    if (window.selflowToast) window.selflowToast({ type: 'info', titre: @json(!empty($brouillon->donnees['duplicata_de']) ? 'Duplicata' : 'Brouillon rouvert'), message: 'Vérifiez, modifiez si besoin, puis enregistrez.', duree: 4000 });
+    if (window.selflowToast) window.selflowToast({ type: 'info', titre: 'Brouillon rouvert', message: 'Vérifiez, modifiez si besoin, puis enregistrez.', duree: 4000 });
 });
 @endif
 function enregistrerBrouillonAchat() {

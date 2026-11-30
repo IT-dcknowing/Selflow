@@ -68,7 +68,7 @@ class DuplicataEtBrouillonsAchatTest extends TestCase
         $this->assertSame(now()->toDateString(), $b->donnees['date_vente'], 'À la date du jour.');
         $this->assertEquals(10 - 3, Stock::where('produit_id', $this->riz->id)->value('quantite_disponible'), 'Le duplicata ne touche pas au stock.');
 
-        $this->moi()->get(route('admin.ventes.nouvelle', ['brouillon' => $b->id]))->assertOk()->assertSee('Duplicata de', false);
+        $this->moi()->get(route('admin.ventes.nouvelle', ['brouillon' => $b->id]))->assertOk()->assertSee('Brouillon rouvert', false);
         // « Voir » : le brouillon en entier (30/11/2026).
         $this->moi()->get(route('admin.ventes.brouillons'))->assertOk()->assertSee(route('admin.ventes.brouillons.voir', $b));
         $this->moi()->get(route('admin.ventes.brouillons.voir', $b))->assertOk()->assertSee('Riz 25 kg')->assertSee('Kouassi')->assertSee('Passer en facture');

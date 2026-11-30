@@ -1001,7 +1001,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var nom = cle.indexOf('nom:') === 0 ? cle.slice(4) : ((Array.prototype.find.call((document.getElementById('listePatients') || {}).options || [], function (o) { return 'id:' + o.dataset.id === cle; }) || {}).value || cle);
         window.ajouterPatientVente(cle, nom);
     });
-    if (window.selflowToast) window.selflowToast({ type: 'info', titre: d.duplicata_de ? 'Duplicata de ' + d.duplicata_de : 'Brouillon rouvert', message: 'Vérifiez, modifiez si besoin, puis validez la facture.', duree: 4000 });
+    if (window.selflowToast) window.selflowToast({ type: 'info', titre: 'Brouillon rouvert', message: 'Vérifiez, modifiez si besoin, puis validez la facture.', duree: 4000 });
 });
 @endif
 function enregistrerBrouillonVente() {
