@@ -1050,6 +1050,17 @@
             {{-- « Ventes », et non « Caisse » (20/10/2026). --}}
             <div class="nav-section"><span>Ventes</span></div>
             @endif
+            @if($ouvre('caissier.ventes.nouvelle') && \App\Modules\Admin\Modeles\Passage::moduleActif(auth()->user()->entreprise) && Route::has('caissier.passages.index'))
+            {{-- Les passages en salon, pour le caissier aussi (01/12/2026, FOR MEN). --}}
+            <a href="{{ route('caissier.passages.index') }}" class="nav-item {{ request()->routeIs('caissier.passages.index', 'caissier.passages.voir') ? 'active' : '' }}">
+                <i class="fas fa-chair"></i> Passages en cours
+                @php $__nbPassages = \App\Modules\Admin\Modeles\Passage::where('entreprise_id', auth()->user()->entreprise_id)->where('statut', 'ouvert')->count(); @endphp
+                @if($__nbPassages)<span style="margin-left:auto; background:#f59e0b; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__nbPassages }}</span>@endif
+            </a>
+            <a href="{{ route('caissier.passages.regler') }}" class="nav-item {{ request()->routeIs('caissier.passages.regler') ? 'active' : '' }}">
+                <i class="fas fa-hand-holding-dollar"></i> Régler un client
+            </a>
+            @endif
             @if($ouvre('caissier.ventes.nouvelle'))
             <a href="{{ route('caissier.ventes.nouvelle') }}" class="nav-item {{ request()->routeIs('caissier.ventes.nouvelle') ? 'active' : '' }}">
                 <i class="fas fa-cash-register"></i> Nouvelle vente
@@ -1132,6 +1143,8 @@
             {{-- Les passages en salon (30/11/2026, module sur mesure). --}}
             <a href="{{ route('admin.passages.index') }}" class="nav-item {{ request()->routeIs('admin.passages.index', 'admin.passages.voir') ? 'active' : '' }}">
                 <i class="fas fa-chair"></i> Passages en cours
+                @php $__nbPassages = \App\Modules\Admin\Modeles\Passage::where('entreprise_id', auth()->user()->entreprise_id)->where('statut', 'ouvert')->count(); @endphp
+                @if($__nbPassages)<span style="margin-left:auto; background:#f59e0b; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__nbPassages }}</span>@endif
             </a>
             <a href="{{ route('admin.passages.regler') }}" class="nav-item {{ request()->routeIs('admin.passages.regler') ? 'active' : '' }}">
                 <i class="fas fa-hand-holding-dollar"></i> Régler un client

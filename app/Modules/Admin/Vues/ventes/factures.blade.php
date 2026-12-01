@@ -792,16 +792,17 @@
                                 $__suivi = $__robot ? \App\Modules\Admin\Modeles\NormalisationRobot::where('vente_id', $vente->id)->latest('id')->first() : null;
                             @endphp
                             @if($__robot)
-                                @if($__suivi && $__suivi->statut !== 'echec')
+                                @if($__suivi && in_array($__suivi->statut, ['en_attente', 'generee'], true))
                                     <span style="font-size:11px; font-weight:700; color:{{ $__suivi->statut === 'en_attente' ? '#b45309' : '#047857' }};" title="{{ $__suivi->message }}">
                                         <i class="fas fa-robot"></i> {{ \App\Modules\Admin\Modeles\NormalisationRobot::STATUTS[$__suivi->statut] ?? $__suivi->statut }}
+                                        @if(($__suivi->portail ?? 'test') !== 'production') <span style="color:#7c3aed;">(portail de test)</span> @endif
                                     </span>
                                 @else
                                     <form method="POST" action="{{ route('admin.ventes.normaliser_robot', $vente) }}" style="display:inline; margin:0;">
                                         @csrf
                                         <button type="submit" class="btn btn-sm" style="background:#fff; color:#1d4ed8; border:0.5px solid #93c5fd; font-size:11px; padding:4px 8px;"
                                                 title="{{ $__suivi ? 'Dernier essai : ' . $__suivi->message : 'Le robot saisit la facture sur le portail FNE' }}">
-                                            <i class="fas fa-robot"></i> {{ $__suivi ? 'Relancer le robot' : 'Normaliser par le robot' }}
+                                            <i class="fas fa-robot"></i> {{ $__suivi ? ($__suivi->statut === 'sauvegardee' ? 'Enregistrée sur la FNE · relancer' : 'Relancer le robot') : 'Normaliser par le robot' }}
                                         </button>
                                     </form>
                                 @endif

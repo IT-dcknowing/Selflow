@@ -91,4 +91,23 @@ class PassagesEnSalonTest extends TestCase
         EspaceSurMesure::oublierLesAdresses();
         $this->moi()->get(route('admin.passages.index'))->assertNotFound();
     }
+
+    /** 01/12/2026 : le caissier du salon sert et règle aussi. */
+    public function test_le_caissier_du_salon_sert_et_regle(): void
+    {
+        $caissier = Utilisateur::create(['nom' => 'K', 'prenom' => 'Awa', 'email' => 'caisse@formen.ci', 'password' => bcrypt('x-secret'), 'role' => 'caissier',
+            'statut' => 'actif', 'entreprise_id' => $this->salon->id, 'point_de_vente_id' => $this->site->id, 'habilitations' => ['nouvelle_vente']]);
+        $this->actingAs($caissier)->withSession(['point_de_vente_actif_id' => $this->site->id]);
+
+        $this->get(route('caissier.passages.index'))->assertOk()->assertSee('Nouveau passage')->assertSee(route('caissier.passages.regler'));
+        $this->post(route('caissier.passages.creer'), ['client_nom' => 'Traoré Ibrahim'])->assertRedirect();
+        $p = Passage::latest('id')->firstOrFail();
+        $this->post(route('caissier.passages.lignes.ajouter', $p), ['produit_id' => $this->coupe->id, 'quantite' => 1, 'intervenant_id' => $this->ali->id])->assertSessionHas('succes');
+        $this->get(route('caissier.passages.regler', ['client_id' => $p->client_id]))->assertOk()->assertSee($p->numero());
+
+        $this->post(route('caissier.passages.encaisser'), ['client_id' => $p->client_id, 'passages' => [$p->id], 'mode_paiement' => 'Caisse'])
+            ->assertRedirect();
+        $this->assertSame(Passage::REGLE, $p->fresh()->statut);
+        $this->assertNotNull($p->fresh()->vente_id);
+    }
 }

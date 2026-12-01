@@ -25,11 +25,99 @@ use Illuminate\Support\Facades\Log;
  */
 class NormalisationParRobotService
 {
+    /**
+     * Le bordereau d'achat (BAPA) confié au robot (01/12/2026) : le vendeur
+     * (producteur), les articles, le paiement, et le total attendu.
+     */
+    public static function demanderBapa(\App\Modules\Admin\Modeles\Achat $achat, ?int $utilisateurId = null): NormalisationRobot
+    {
+        $achat->loadMissing(['pointDeVente.entreprise', 'fournisseur', 'details.produit']);
+        $entreprise = $achat->pointDeVente->entreprise;
+        $acces = self::accesPour($entreprise);
+        if (! $acces) {
+            throw new \DomainException('La normalisation de cette entreprise passe par l\'API.');
+        }
+        if ($achat->normalise || filled($achat->numero_fne)) {
+            throw new \DomainException('Ce bordereau est déjà certifié.');
+        }
+        if (NormalisationRobot::where('achat_id', $achat->id)->where('statut', 'en_attente')->exists()) {
+            throw new \DomainException('Ce bordereau est déjà confié au robot.');
+        }
+
+        $login = strtoupper(trim((string) $acces->ncc_associe));
+        $demande = NormalisationRobot::create([
+            'entreprise_id' => $entreprise->id, 'achat_id' => $achat->id, 'document' => 'bapa', 'login' => $login,
+            'mode' => $acces->mode_normalisation_robot === 'generer' ? 'generer' : 'sauvegarder',
+            'portail' => self::portail($acces), 'statut' => 'en_attente', 'utilisateur_id' => $utilisateurId,
+        ]);
+
+        $ht = 0.0;
+        $articles = [];
+        foreach ($achat->details as $d) {
+            $base = (float) $d->quantite * (float) $d->prix_unitaire * (1 - (float) $d->remise_taux / 100);
+            $ht += $base;
+            $articles[] = [
+                'quantite' => (float) $d->quantite, 'reference' => (string) ($d->produit->reference ?? $d->reference_produit ?? ''),
+                'designation' => (string) ($d->libelle_virtuel ?: ($d->produit->nom ?? 'Article')), 'unite' => (string) ($d->unite ?: 'Unité'),
+                'pu_ht' => (float) $d->prix_unitaire, 'remise' => (float) $d->remise_taux,
+                // Le bordereau ne porte aucune TVA (règle FNE gelée).
+                'code_tva' => 'TVAD', 'taux_tva' => 0.0, 'autres_taxes' => [], 'total_ht' => round($base, 2),
+            ];
+        }
+        $vendeur = $achat->fournisseur;
+        $formulaire = [
+            'demande_id' => $demande->id, 'document' => 'bapa', 'achat_id' => $achat->id, 'numero_selflow' => $achat->numero_facture,
+            'login' => $login, 'mode' => $demande->mode, 'portail' => $demande->portail,
+            'mode_paiement' => self::modePaiementTexte((string) $achat->mode_paiement, $achat->moyen_bancaire),
+            'rne' => (bool) $achat->est_rne, 'numero_rne' => $achat->numero_rne,
+            'client' => [
+                'nom' => (string) ($vendeur->nom ?? $achat->fournisseur_nom_bapa ?? 'Producteur'),
+                'telephone' => (string) ($vendeur->telephone ?? ''), 'email' => (string) ($vendeur->email ?? ''), 'ncc' => (string) ($vendeur->ncc ?? ''),
+            ],
+            'autres_mentions' => (string) ($achat->autres_mentions ?? ''), 'pied_de_page' => (string) ($achat->pied_de_page ?? ''),
+            'articles' => $articles, 'remise' => (float) ($achat->remise_taux ?? 0), 'taxes_ttc' => [],
+            'attendu' => ['total_ht' => round($ht, 2), 'total_tva' => 0.0, 'total_ttc' => round((float) $achat->montant_ttc, 2), 'autres_taxes' => 0.0],
+        ];
+        file_put_contents(self::dossier('demandes/' . $login) . '/' . $demande->id . '.json', json_encode($formulaire, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        return $demande;
+    }
+
+    /** À la place de l'API pour un bordereau : rend vrai quand le robot prend la relève. */
+    public static function aLaPlaceDeLApiAchat(\App\Modules\Admin\Modeles\Achat $achat): bool
+    {
+        $achat->loadMissing('pointDeVente.entreprise');
+        if (! self::routeRobot($achat->pointDeVente?->entreprise)) {
+            return false;
+        }
+        try {
+            $demande = self::demanderBapa($achat, auth()->id());
+            ScraperPortailFneService::lancerNormalisation($demande->login);
+        } catch (\DomainException $e) {
+            Log::info('[normalisation robot] ' . $achat->numero_facture . ' : ' . $e->getMessage());
+        }
+
+        return true;
+    }
+
     /** Les modes de paiement du portail. */
     public const MODES = [
         'especes' => 'Espèces', 'carte' => 'Carte bancaire', 'cheque' => 'Chèque', 'mobile' => 'Mobile money',
         'virement' => 'Virement', 'terme' => 'À terme',
     ];
+
+    /**
+     * Le portail où le robot normalise pour cette entreprise : « test » par
+     * défaut (01/12/2026), « production » une fois choisi dans Gestion FNE.
+     */
+    public static function portail(?FneCredential $acces = null): string
+    {
+        $choix = $acces && \App\Support\Structure::aColonne('fne_credentials', 'portail_normalisation_robot')
+            ? $acces->portail_normalisation_robot
+            : config('selflow.portail_fne.normalisation_robot.portail');
+
+        return $choix === 'production' ? 'production' : 'test';
+    }
 
     public static function actif(): bool
     {
@@ -37,18 +125,56 @@ class NormalisationParRobotService
             && \App\Support\Structure::aTable('normalisations_robot');
     }
 
-    /** Les accès portail de l'entreprise, si le robot peut normaliser pour elle (pas de clé d'API, accès confiés). */
+    /**
+     * Les accès portail de l'entreprise si SA route de normalisation est le
+     * robot (01/12/2026) : choisie dans Gestion FNE, téléchargement activé,
+     * NCC et mot de passe du portail confiés. La route « api » reste celle
+     * par défaut ; l'une coupe l'autre.
+     */
     public static function accesPour(?Entreprise $entreprise): ?FneCredential
     {
         if (! $entreprise || ! self::actif()) {
             return null;
         }
         $acces = $entreprise->fneCredential;
-        if (! $acces || filled($acces->cleActive()) || blank($acces->acces_mot_de_passe) || blank($acces->ncc_associe) || ! $acces->telechargement_actif) {
+        if (! $acces || ! \App\Support\Structure::aColonne('fne_credentials', 'route_normalisation')
+            || $acces->route_normalisation !== 'robot'
+            || ! $acces->telechargement_actif || blank($acces->acces_mot_de_passe) || blank($acces->ncc_associe)) {
             return null;
         }
 
         return $acces;
+    }
+
+    /** La route de l'entreprise est-elle le robot ? */
+    public static function routeRobot(?Entreprise $entreprise): bool
+    {
+        return self::accesPour($entreprise) !== null;
+    }
+
+    /**
+     * À appeler là où une vente partirait à l'API : si la route de son
+     * entreprise est le robot, la vente part au robot à la place, et l'API
+     * n'est pas appelée. Rend vrai quand le robot a pris la relève.
+     */
+    public static function aLaPlaceDeLApi(Vente $vente): bool
+    {
+        $vente->loadMissing('pointDeVente.entreprise');
+        $entreprise = $vente->pointDeVente?->entreprise;
+        if (! self::routeRobot($entreprise)) {
+            return false;
+        }
+        try {
+            if (! NormalisationRobot::where('vente_id', $vente->id)->where('statut', 'en_attente')->exists()
+                && ! $vente->normalise && blank($vente->numero_fne)) {
+                $demande = self::demander($vente, auth()->id());
+                ScraperPortailFneService::lancerNormalisation($demande->login);
+            }
+        } catch (\DomainException $e) {
+            Log::info('[normalisation robot] ' . $vente->numero_facture . ' : ' . $e->getMessage());
+        }
+
+        return true;
     }
 
     public static function refus(Vente $vente): ?string
@@ -57,8 +183,10 @@ class NormalisationParRobotService
             (bool) $vente->normalise || filled($vente->numero_fne) => 'Cette facture est déjà certifiée.',
             $vente->etape !== 'Facture' => 'Seule une facture se normalise.',
             $vente->estAnnulee() => 'Une facture annulée ne se normalise pas.',
-            $vente->type_facture === 'avoir' => 'Le robot ne saisit pas encore les avoirs.',
-            NormalisationRobot::where('vente_id', $vente->id)->whereIn('statut', ['en_attente', 'generee'])->exists() => 'Cette facture est déjà confiée au robot.',
+            // L'avoir client (01/12/2026) s'établit sur le portail depuis la
+            // facture d'origine certifiée : sans elle, il n'a rien à corriger.
+            $vente->type_facture === 'avoir' && blank($vente->parent?->numero_fne) => 'L\'avoir corrige une facture qui n\'est pas encore certifiée : normalisez d\'abord la facture d\'origine.',
+            NormalisationRobot::where('vente_id', $vente->id)->where('statut', 'en_attente')->exists() => 'Cette facture est déjà confiée au robot.',
             default => null,
         };
     }
@@ -66,22 +194,29 @@ class NormalisationParRobotService
     /** Dépose la demande pour le robot et la note en attente. */
     public static function demander(Vente $vente, ?int $utilisateurId = null): NormalisationRobot
     {
-        $vente->loadMissing(['pointDeVente.entreprise', 'client', 'details.produit', 'details.taxes', 'taxesPersonnalisees']);
+        $vente->loadMissing(['pointDeVente.entreprise', 'client', 'details.produit', 'details.taxes', 'taxesPersonnalisees', 'parent']);
         $entreprise = $vente->pointDeVente->entreprise;
         $acces = self::accesPour($entreprise);
         if (! $acces) {
-            throw new \DomainException('Le robot ne peut pas normaliser pour cette entreprise (accès au portail non confiés, ou clé d\'API présente).');
+            throw new \DomainException('La normalisation de cette entreprise passe par l\'API : la route « robot » se choisit dans Superadmin › Gestion FNE (téléchargement activé).');
         }
         if ($raison = self::refus($vente)) {
             throw new \DomainException($raison);
         }
 
         $login = strtoupper(trim((string) $acces->ncc_associe));
-        $mode = config('selflow.portail_fne.normalisation_robot.mode') === 'generer' ? 'generer' : 'sauvegarder';
-        $demande = NormalisationRobot::create([
+        // Le geste choisi pour l'entreprise dans Gestion FNE (01/12/2026) :
+        // enregistrer sur la FNE (défaut) ou normaliser directement.
+        $mode = \App\Support\Structure::aColonne('fne_credentials', 'mode_normalisation_robot')
+            ? ($acces->mode_normalisation_robot === 'generer' ? 'generer' : 'sauvegarder')
+            : (config('selflow.portail_fne.normalisation_robot.mode') === 'sauvegarder' ? 'sauvegarder' : 'generer');
+        // Le portail de l'entreprise, test par défaut.
+        $demande = NormalisationRobot::create(array_filter([
             'entreprise_id' => $entreprise->id, 'vente_id' => $vente->id, 'login' => $login, 'mode' => $mode,
+            'portail' => \App\Support\Structure::aColonne('normalisations_robot', 'portail') ? self::portail($acces) : null,
             'statut' => 'en_attente', 'utilisateur_id' => $utilisateurId,
-        ]);
+            'document' => \App\Support\Structure::aColonne('normalisations_robot', 'document') ? ($vente->type_facture === 'avoir' ? 'avoir' : 'facture') : null,
+        ], fn ($v) => $v !== null));
 
         $dossier = self::dossier('demandes/' . $login);
         file_put_contents($dossier . '/' . $demande->id . '.json', json_encode(self::formulaire($vente, $demande), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
@@ -116,10 +251,15 @@ class NormalisationParRobotService
 
         return [
             'demande_id'     => $demande->id,
+            'document'       => $vente->type_facture === 'avoir' ? 'avoir' : 'facture',
+            // L'avoir : la facture certifiée qu'il corrige, et sa raison.
+            'facture_origine' => $vente->type_facture === 'avoir' ? (string) ($vente->parent?->numero_fne ?? '') : null,
+            'raison'         => $vente->type_facture === 'avoir' ? (string) ($vente->raison_avoir ?? '') : null,
             'vente_id'       => $vente->id,
             'numero_selflow' => $vente->numero_facture,
             'login'          => $demande->login,
             'mode'           => $demande->mode,
+            'portail'        => $demande->portail ?? 'test',
             'type_facture'   => 'Vente',
             'mode_paiement'  => self::modePaiement($vente),
             'type_facturation' => self::typeFacturation($vente),
@@ -148,12 +288,17 @@ class NormalisationParRobotService
 
     public static function modePaiement(Vente $vente): string
     {
-        $mode = mb_strtolower((string) $vente->mode_paiement);
+        return self::modePaiementTexte((string) $vente->mode_paiement, $vente->moyen_bancaire);
+    }
+
+    public static function modePaiementTexte(string $modeSelflow, ?string $moyen): string
+    {
+        $mode = mb_strtolower($modeSelflow);
 
         return match (true) {
             str_starts_with($mode, 'crédit') || str_starts_with($mode, 'credit') => self::MODES['terme'],
             str_starts_with($mode, 'mobile') => self::MODES['mobile'],
-            str_starts_with($mode, 'banque') => match ((string) $vente->moyen_bancaire) {
+            str_starts_with($mode, 'banque') => match ((string) $moyen) {
                 'carte' => self::MODES['carte'], 'cheque' => self::MODES['cheque'], default => self::MODES['virement'],
             },
             default => self::MODES['especes'],
@@ -207,6 +352,20 @@ class NormalisationParRobotService
             'statut' => $statut, 'message' => mb_substr((string) ($r['message'] ?? ''), 0, 2000) ?: null,
             'reference' => $reference, 'capture' => $r['capture'] ?? null, 'ecarts' => $r['ecarts'] ?? null, 'traitee_le' => now(),
         ]);
+
+        // Certifiée sur le portail de TEST : comme avec la clé de test de
+        // l'API, la facture revient dans Selflow normalisée (01/12/2026,
+        // propriétaire) ; le passage en production purge ces données de test.
+
+        if ($statut === 'generee' && $demande->achat_id) {
+            // Le bordereau certifié par le portail (exception n° 3).
+            $achat = \App\Modules\Admin\Modeles\Achat::withoutGlobalScopes()->find($demande->achat_id);
+            if ($achat && ! $achat->normalise) {
+                $achat->forceFill(['normalise' => true, 'numero_fne' => $reference])->save();
+            }
+
+            return;
+        }
 
         if ($statut === 'generee') {
             // La vente certifiée par le portail (exception n° 3) : la référence,

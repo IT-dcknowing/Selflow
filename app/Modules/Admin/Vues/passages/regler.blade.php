@@ -6,7 +6,7 @@
 @php $fmt = fn ($n) => number_format((float) $n, 0, ',', ' ') . ' F'; @endphp
 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
     <h1 style="font-size:20px; margin:0;"><i class="fas fa-hand-holding-dollar" style="color:var(--primary);"></i> Régler un client</h1>
-    <a href="{{ route('admin.passages.index') }}" class="btn btn-outline btn-sm"><i class="fas fa-arrow-left"></i> Passages en cours</a>
+    <a href="{{ route($p . '.passages.index') }}" class="btn btn-outline btn-sm"><i class="fas fa-arrow-left"></i> Passages en cours</a>
 </div>
 @if(session('error'))<div class="alert alert-danger" style="margin-bottom:12px;">{{ session('error') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger" style="margin-bottom:12px;">{{ $errors->first() }}</div>@endif
@@ -24,7 +24,7 @@
 </form>
 
 @if($clientId && $passages->isNotEmpty())
-<form method="POST" action="{{ route('admin.passages.encaisser') }}" class="card" style="padding:16px;" id="formRegler">
+<form method="POST" action="{{ route($p . '.passages.encaisser') }}" class="card" style="padding:16px;" id="formRegler">
     @csrf
     <input type="hidden" name="client_id" value="{{ $clientId }}">
     <h3 style="margin:0 0 10px; font-size:15px;">Ce que le client doit</h3>
@@ -66,8 +66,13 @@
             <input type="text" name="reference_paiement" class="form-control" maxlength="255">
         </div>
         <div class="bloc-mobile" style="display:none;">
-            <label class="form-label">Opérateur</label>
-            <input type="text" name="mobile_money_operateur" class="form-control" maxlength="60" placeholder="Wave, Orange, MTN, Moov…">
+            @if($mobiles->isNotEmpty())
+                <label class="form-label">Compte Mobile Money</label>
+                <select name="mobile_money_journal_id" class="form-control">@foreach($mobiles as $m)<option value="{{ $m->id }}">{{ $m->intitule }}</option>@endforeach</select>
+            @else
+                <label class="form-label">Opérateur</label>
+                <input type="text" name="mobile_money_operateur" class="form-control" maxlength="60" placeholder="Wave, Orange, MTN, Moov…">
+            @endif
         </div>
     </div>
     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; gap:10px; flex-wrap:wrap;">

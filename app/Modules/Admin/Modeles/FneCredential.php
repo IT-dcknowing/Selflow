@@ -28,6 +28,11 @@ class FneCredential extends Model
         'acces_mot_de_passe',
         'acces_fourni_at',
         'telechargement_actif',
+        // La route de normalisation (01/12/2026) : « api » ou « robot », et
+        // le portail du robot, « test » par défaut.
+        'route_normalisation',
+        'portail_normalisation_robot',
+        'mode_normalisation_robot',
         // Le portail des relevés, choisi par le superadmin (24/11/2026) :
         // 'test', 'production', ou vide (déduit des clés).
         'portail_releve',

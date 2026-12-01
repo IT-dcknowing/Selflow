@@ -37,6 +37,12 @@ class PassageControleur extends Controller
         return $entreprise;
     }
 
+    /** « admin » ou « caissier » : les mêmes écrans, dans l'un ou l'autre espace. */
+    private function prefixe(): string
+    {
+        return request()->routeIs('caissier.*') ? 'caissier' : 'admin';
+    }
+
     private function sien(Passage $passage): void
     {
         abort_unless((int) $passage->entreprise_id === (int) Auth::user()->entreprise_id, 404);
@@ -66,6 +72,7 @@ class PassageControleur extends Controller
             'passages' => $passages,
             'clients'  => Client::where('entreprise_id', $entreprise->id)->where(fn ($q) => $q->whereNull('est_apporteur')->orWhere('est_apporteur', false))->orderBy('nom')->get(['id', 'nom', 'telephone']),
             'statut'   => $request->input('statut') === 'regle' ? Passage::REGLE : Passage::OUVERT,
+            'p'        => $this->prefixe(),
         ]);
     }
 
@@ -95,7 +102,7 @@ class PassageControleur extends Controller
             'client_id' => $client->id, 'statut' => Passage::OUVERT, 'utilisateur_id' => Auth::id(),
         ]);
 
-        return redirect()->route('admin.passages.voir', $passage)->with('succes', 'Passage ouvert pour ' . $client->nom . '.');
+        return redirect()->route($this->prefixe() . '.passages.voir', $passage)->with('succes', 'Passage ouvert pour ' . $client->nom . '.');
     }
 
     /** Le passage : ses lignes, qui les exécute, et l'ajout. */
@@ -111,6 +118,7 @@ class PassageControleur extends Controller
             'intervenants' => $this->intervenants($entreprise),
             'autres'       => Passage::where('entreprise_id', $entreprise->id)->where('client_id', $passage->client_id)
                 ->where('statut', Passage::OUVERT)->where('id', '!=', $passage->id)->count(),
+            'p'            => $this->prefixe(),
         ]);
     }
 
@@ -196,7 +204,7 @@ class PassageControleur extends Controller
         abort_unless($passage->statut === Passage::OUVERT, 422);
         $passage->update(['statut' => Passage::ANNULE]);
 
-        return redirect()->route('admin.passages.index')->with('succes', 'Passage ' . $passage->numero() . ' annulé.');
+        return redirect()->route($this->prefixe() . '.passages.index')->with('succes', 'Passage ' . $passage->numero() . ' annulé.');
     }
 
     private function intervenantValide($entreprise, $id): ?int
@@ -223,6 +231,8 @@ class PassageControleur extends Controller
             'passages'   => $clientId ? ($dus->get($clientId) ?? collect()) : collect(),
             'banques'    => CodeJournal::banques()->where('entreprise_id', $entreprise->id)->orderBy('intitule')->get(),
             'cocher'     => collect((array) $request->input('passages'))->map(fn ($v) => (int) $v)->all(),
+            'mobiles'    => CodeJournal::mobileMoney()->where('entreprise_id', $entreprise->id)->orderBy('intitule')->get(['id', 'intitule']),
+            'p'          => $this->prefixe(),
         ]);
     }
 
@@ -263,7 +273,7 @@ class PassageControleur extends Controller
             ], fn ($v) => $v !== null && $v !== '');
         })->all();
 
-        $sousRequete = Request::create('/admin/ventes/enregistrer', 'POST', array_merge($request->only([
+        $sousRequete = Request::create('/' . $this->prefixe() . '/ventes/enregistrer', 'POST', array_merge($request->only([
             'mode_paiement', 'montant_paye', 'banque_id', 'moyen_bancaire', 'reference_paiement', 'mobile_money_operateur', 'mobile_money_journal_id',
         ]), [
             'client_id' => (int) $donnees['client_id'], 'date_vente' => now()->toDateString(), 'etape' => 'Facture',
@@ -286,14 +296,14 @@ class PassageControleur extends Controller
         if (! $vente) {
             $erreur = session('error') ?: 'La facture n\'a pas pu être établie.';
 
-            return redirect()->route('admin.passages.regler', ['client_id' => $donnees['client_id'], 'passages' => $donnees['passages']])->with('error', $erreur);
+            return redirect()->route($this->prefixe() . '.passages.regler', ['client_id' => $donnees['client_id'], 'passages' => $donnees['passages']])->with('error', $erreur);
         }
 
         DB::transaction(fn () => Passage::whereIn('id', $passages->pluck('id'))->update([
             'statut' => Passage::REGLE, 'vente_id' => $vente->id, 'regle_le' => now(),
         ]));
 
-        return redirect()->route('admin.ventes.imprimer', $vente)
+        return redirect()->route($this->prefixe() . '.ventes.imprimer', $vente)
             ->with('succes', 'Facture ' . $vente->numero_facture . ' établie pour ' . $passages->count() . ' passage(s).');
     }
 }

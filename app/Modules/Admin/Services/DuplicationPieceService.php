@@ -119,7 +119,7 @@ class DuplicationPieceService
         $bas = mb_strtolower(trim($mode));
         $intitule = trim((string) \Illuminate\Support\Str::after($mode, ':'));
         if (str_starts_with($bas, 'banque') || in_array($bas, ['virement', 'chèque', 'cheque', 'carte', 'carte bancaire'], true)) {
-            $banques = \App\Modules\Admin\Modeles\CodeJournal::banques()->where('entreprise_id', $entrepriseId)->orderBy('id')->get(['id', 'code', 'intitule']);
+            $banques = \App\Modules\Admin\Modeles\CodeJournal::banques()->where('entreprise_id', $entrepriseId)->orderBy('intitule')->get(['id', 'code', 'intitule']);
             $banque = (str_contains($mode, ':') ? $banques->first(fn ($b) => mb_strtolower($b->intitule) === mb_strtolower($intitule)) : null)
                 ?? $banques->first(fn ($b) => strtoupper((string) $b->code) === 'BQ')
                 ?? $banques->first();

@@ -7,8 +7,8 @@
 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
     <h1 style="font-size:20px; margin:0;"><i class="fas fa-chair" style="color:var(--primary);"></i> {{ $statut === 'regle' ? 'Passages réglés' : 'Passages en cours' }}</h1>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <a href="{{ route('admin.passages.index', $statut === 'regle' ? [] : ['statut' => 'regle']) }}" class="btn btn-outline btn-sm">{{ $statut === 'regle' ? 'Passages en cours' : 'Passages réglés' }}</a>
-        <a href="{{ route('admin.passages.regler') }}" class="btn btn-primary btn-sm"><i class="fas fa-hand-holding-dollar"></i> Régler un client</a>
+        <a href="{{ route($p . '.passages.index', $statut === 'regle' ? [] : ['statut' => 'regle']) }}" class="btn btn-outline btn-sm">{{ $statut === 'regle' ? 'Passages en cours' : 'Passages réglés' }}</a>
+        <a href="{{ route($p . '.passages.regler') }}" class="btn btn-primary btn-sm"><i class="fas fa-hand-holding-dollar"></i> Régler un client</a>
     </div>
 </div>
 @if(session('succes'))<div class="alert alert-success" style="margin-bottom:12px;"><i class="fas fa-circle-check"></i> {{ session('succes') }}</div>@endif
@@ -17,7 +17,7 @@
 @if($statut !== 'regle')
 <div class="card" style="padding:16px; margin-bottom:16px;">
     <h3 style="margin:0 0 10px; font-size:15px;"><i class="fas fa-user-plus"></i> Nouveau passage</h3>
-    <form method="POST" action="{{ route('admin.passages.creer') }}" style="display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); align-items:end;">
+    <form method="POST" action="{{ route($p . '.passages.creer') }}" style="display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); align-items:end;">
         @csrf
         <div>
             <label class="form-label" for="choixClient">Client existant</label>
@@ -48,7 +48,7 @@
 
 <div style="display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));">
 @forelse($passages as $p)
-    <a href="{{ route('admin.passages.voir', $p) }}" class="card" style="padding:14px; text-decoration:none; color:inherit; display:block; border-left:4px solid {{ $p->statut === 'regle' ? '#10b981' : '#f59e0b' }};">
+    <a href="{{ route($p . '.passages.voir', $p) }}" class="card" style="padding:14px; text-decoration:none; color:inherit; display:block; border-left:4px solid {{ $p->statut === 'regle' ? '#10b981' : '#f59e0b' }};">
         <div style="display:flex; justify-content:space-between; gap:8px;">
             <strong>{{ $p->client?->nom ?? 'Client' }}</strong>
             <span style="font-size:11px; color:var(--text-3);">{{ $p->numero() }}</span>

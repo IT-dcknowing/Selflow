@@ -67,6 +67,14 @@ class NormaliserFactureFne implements ShouldQueue
         try {
             Log::info("NormaliserFactureFne: Début normalisation async - Vente #{$this->vente->id} / Facture: {$this->vente->numero_facture}");
 
+            // La route « robot » de l'entreprise coupe l'API (01/12/2026,
+            // propriétaire) : la vente part au robot du portail à la place.
+            if (\App\Modules\Admin\Services\NormalisationParRobotService::aLaPlaceDeLApi($this->vente)) {
+                Log::info("NormaliserFactureFne: Vente #{$this->vente->id} confiée au robot du portail (route robot), API non appelée.");
+
+                return;
+            }
+
             $fneResult = FneService::normaliserFacture($this->vente, $this->emissionRecuDePassage);
 
             if ($fneResult['success']) {

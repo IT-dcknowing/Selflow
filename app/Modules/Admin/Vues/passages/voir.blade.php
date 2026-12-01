@@ -13,12 +13,12 @@
         </div>
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <a href="{{ route('admin.passages.index') }}" class="btn btn-outline btn-sm"><i class="fas fa-arrow-left"></i> Passages</a>
+        <a href="{{ route($p . '.passages.index') }}" class="btn btn-outline btn-sm"><i class="fas fa-arrow-left"></i> Passages</a>
         @if($ouvert && $passage->lignes->isNotEmpty())
-            <a href="{{ route('admin.passages.regler', ['client_id' => $passage->client_id, 'passages' => [$passage->id]]) }}" class="btn btn-primary btn-sm"><i class="fas fa-hand-holding-dollar"></i> Régler</a>
+            <a href="{{ route($p . '.passages.regler', ['client_id' => $passage->client_id, 'passages' => [$passage->id]]) }}" class="btn btn-primary btn-sm"><i class="fas fa-hand-holding-dollar"></i> Régler</a>
         @endif
         @if($passage->vente)
-            <a href="{{ route('admin.ventes.imprimer', $passage->vente) }}" class="btn btn-outline btn-sm"><i class="fas fa-file-invoice"></i> Facture</a>
+            <a href="{{ route($p . '.ventes.imprimer', $passage->vente) }}" class="btn btn-outline btn-sm"><i class="fas fa-file-invoice"></i> Facture</a>
         @endif
     </div>
 </div>
@@ -28,7 +28,7 @@
 @if($ouvert)
 <div class="card" style="padding:16px; margin-bottom:16px;">
     <h3 style="margin:0 0 10px; font-size:15px;"><i class="fas fa-plus"></i> Ajouter une prestation ou un produit</h3>
-    <form method="POST" action="{{ route('admin.passages.lignes.ajouter', $passage) }}" style="display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); align-items:end;">
+    <form method="POST" action="{{ route($p . '.passages.lignes.ajouter', $passage) }}" style="display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); align-items:end;">
         @csrf
         <div style="grid-column:span 2; min-width:0;">
             <label class="form-label">Prestation ou produit</label>
@@ -63,7 +63,7 @@
             @if($ouvert)
             <tr>
                 <td colspan="7" style="padding:6px 10px;">
-                    <form method="POST" action="{{ route('admin.passages.lignes.modifier', [$passage, $l]) }}" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    <form method="POST" action="{{ route($p . '.passages.lignes.modifier', [$passage, $l]) }}" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                         @csrf @method('PUT')
                         <input type="text" name="libelle" value="{{ $l->libelle }}" class="form-control form-control-sm" style="flex:2; min-width:160px;" maxlength="255" required>
                         <select name="intervenant_id" class="form-control form-control-sm" style="flex:1; min-width:120px;">
@@ -76,7 +76,7 @@
                         <strong style="min-width:90px; text-align:right;">{{ $fmt($l->montant()) }}</strong>
                         <button class="btn btn-outline btn-sm" title="Enregistrer la ligne"><i class="fas fa-check"></i></button>
                     </form>
-                    <form method="POST" action="{{ route('admin.passages.lignes.supprimer', [$passage, $l]) }}" style="display:inline;">
+                    <form method="POST" action="{{ route($p . '.passages.lignes.supprimer', [$passage, $l]) }}" style="display:inline;">
                         @csrf @method('DELETE')
                         <button class="btn btn-outline btn-sm" style="color:var(--danger); margin-top:4px;"><i class="fas fa-trash"></i> Retirer</button>
                     </form>
@@ -96,7 +96,7 @@
     </table>
     <div style="padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         @if($ouvert)
-        <form method="POST" action="{{ route('admin.passages.annuler', $passage) }}">
+        <form method="POST" action="{{ route($p . '.passages.annuler', $passage) }}">
             @csrf <button class="btn btn-outline btn-sm" style="color:var(--danger);">Annuler le passage</button>
         </form>
         @else <span></span> @endif

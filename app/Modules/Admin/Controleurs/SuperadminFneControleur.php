@@ -54,6 +54,9 @@ class SuperadminFneControleur extends Controller
                     'informations_manquantes' => $e->informationsFneManquantes(),
                     'timbre_quittance'        => (bool) $e->timbre_quittance,
                     'telechargement_actif'    => (bool) ($cred?->telechargement_actif ?? false),
+                    'route_normalisation'     => $cred?->route_normalisation ?? 'api',
+                    'portail_normalisation_robot' => $cred?->portail_normalisation_robot ?? 'test',
+                    'mode_normalisation_robot' => $cred?->mode_normalisation_robot ?? 'sauvegarder',
                 ];
             });
 
@@ -93,31 +96,15 @@ class SuperadminFneControleur extends Controller
     }
 
     /**
-     * Ajouter/mettre à jour la clé RÉELLE (production) d'une entreprise.
-     * Mot de passe requis : bascule l'entreprise en émission de factures
-     * fiscalement opposables — action à haut risque si mal utilisée.
+     * La purge des données de test d'une entreprise au passage en production :
+     * celle de la clé réelle (API), et depuis le 01/12/2026 celle du robot
+     * quand son portail passe du test à la production (propriétaire).
      */
-    public function ajouterCleReelle(Request $request, Entreprise $entreprise): RedirectResponse
+    private static function purgerLesDonneesDeTest(Entreprise $entreprise, callable $apres): void
     {
-        $request->validate([
-            'cle_reelle'    => ['required', 'string', 'min:8', 'max:500'],
-            'mot_de_passe'  => ['required', 'string'],
-        ]);
-
-        if (!Hash::check($request->mot_de_passe, Auth::user()->password)) {
-            return back()->with('error', '❌ Mot de passe incorrect. Action annulée.');
-        }
-
-        $cred = FneCredential::firstOrNew(['entreprise_id' => $entreprise->id]);
-        $cred->cle_reelle = $request->cle_reelle;
-        $cred->cle_reelle_ajoutee_at = now();
-        $cred->cle_reelle_ajoutee_par = Auth::id();
-        $cred->statut = 'validee';
-
-        // PURGE DES DONNÉES DE TEST DE L'ENTREPRISE (passage en production)
         $pdvIds = \App\Modules\Admin\Modeles\PointDeVente::where('entreprise_id', $entreprise->id)->pluck('id')->toArray();
 
-        \Illuminate\Support\Facades\DB::transaction(function() use ($pdvIds, $entreprise, $cred) {
+        \Illuminate\Support\Facades\DB::transaction(function() use ($pdvIds, $entreprise, $apres) {
             // Réinitialiser le solde stickers pour la production
             $entreprise->update(['fne_sticker_balance' => 0]);
 
@@ -177,8 +164,43 @@ class SuperadminFneControleur extends Controller
                     ->delete();
             }
 
-            $cred->save();
+            // Les opérations comptables (en-têtes des écritures) et le suivi du
+            // robot de l'entreprise (01/12/2026).
+            foreach (['operations', 'normalisations_robot'] as $table) {
+                if (\Illuminate\Support\Facades\Schema::hasTable($table) && \Illuminate\Support\Facades\Schema::hasColumn($table, 'entreprise_id')) {
+                    \Illuminate\Support\Facades\DB::table($table)->where('entreprise_id', $entreprise->id)->delete();
+                }
+            }
+
+            $apres();
         });
+
+    }
+
+    /**
+     * Ajouter/mettre à jour la clé RÉELLE (production) d'une entreprise.
+     * Mot de passe requis : bascule l'entreprise en émission de factures
+     * fiscalement opposables — action à haut risque si mal utilisée.
+     */
+    public function ajouterCleReelle(Request $request, Entreprise $entreprise): RedirectResponse
+    {
+        $request->validate([
+            'cle_reelle'    => ['required', 'string', 'min:8', 'max:500'],
+            'mot_de_passe'  => ['required', 'string'],
+        ]);
+
+        if (!Hash::check($request->mot_de_passe, Auth::user()->password)) {
+            return back()->with('error', '❌ Mot de passe incorrect. Action annulée.');
+        }
+
+        $cred = FneCredential::firstOrNew(['entreprise_id' => $entreprise->id]);
+        $cred->cle_reelle = $request->cle_reelle;
+        $cred->cle_reelle_ajoutee_at = now();
+        $cred->cle_reelle_ajoutee_par = Auth::id();
+        $cred->statut = 'validee';
+
+        // PURGE DES DONNÉES DE TEST DE L'ENTREPRISE (passage en production)
+        self::purgerLesDonneesDeTest($entreprise, fn () => $cred->save());
 
         Log::warning("[FNE] Clé RÉELLE (production) activée et base de données purgée pour l'entreprise #{$entreprise->id} par l'utilisateur #" . Auth::id());
 
@@ -387,6 +409,66 @@ class SuperadminFneControleur extends Controller
             . ($credential->telechargement_actif ? ' Relevé relancé.' : ''));
     }
 
+    /**
+     * La route de normalisation de l'entreprise (01/12/2026, propriétaire) :
+     * l'API (par défaut) ou le robot du portail. L'une coupe l'autre. Le
+     * robot demande le téléchargement activé ; son portail est le test par
+     * défaut, la production une fois choisie.
+     */
+    public function choisirRouteNormalisation(Request $request, Entreprise $entreprise): RedirectResponse
+    {
+        $donnees = $request->validate([
+            'route_normalisation'         => ['required', 'in:api,robot'],
+            'portail_normalisation_robot' => ['nullable', 'in:test,production'],
+            'mode_normalisation_robot'    => ['nullable', 'in:sauvegarder,generer'],
+            'mot_de_passe'                => ['nullable', 'string'],
+        ]);
+        if (! \App\Support\Structure::aColonne('fne_credentials', 'route_normalisation')) {
+            return back()->with('error', 'Jouez d\'abord les migrations (php artisan migrate).');
+        }
+        $credential = FneCredential::firstOrNew(['entreprise_id' => $entreprise->id]);
+
+        if ($donnees['route_normalisation'] === 'api') {
+            $credential->route_normalisation = 'api';
+            $credential->save();
+
+            return back()->with('success', '« ' . $entreprise->nom . ' » : normalisation par l\'API. Le robot est coupé.');
+        }
+
+        if (! $credential->telechargement_actif || blank($credential->ncc_associe) || blank($credential->acces_mot_de_passe)) {
+            return back()->with('error', '« ' . $entreprise->nom . ' » : activez d\'abord le téléchargement FNE (NCC et mot de passe du portail) ; la normalisation par le robot passe par lui.');
+        }
+
+        $avant = $credential->route_normalisation === 'robot' ? ($credential->portail_normalisation_robot ?: 'test') : null;
+        $portail = $donnees['portail_normalisation_robot'] ?? ($credential->portail_normalisation_robot ?: 'test');
+        $purger = $portail === 'production' && $avant !== 'production';
+
+        // Passer le robot en production purge les données de test, comme la
+        // clé réelle de l'API : le mot de passe se confirme dans la page.
+        if ($purger && ! Hash::check((string) ($donnees['mot_de_passe'] ?? ''), Auth::user()->password)) {
+            return back()->with('error', '❌ Passage en production : saisissez votre mot de passe (les factures, écritures et mouvements de test seront supprimés). Rien n\'a changé.');
+        }
+
+        $credential->route_normalisation = 'robot';
+        $credential->portail_normalisation_robot = $portail;
+        if (\App\Support\Structure::aColonne('fne_credentials', 'mode_normalisation_robot')) {
+            $credential->mode_normalisation_robot = $donnees['mode_normalisation_robot'] ?? ($credential->mode_normalisation_robot ?: 'sauvegarder');
+        }
+
+        if ($purger) {
+            self::purgerLesDonneesDeTest($entreprise, fn () => $credential->save());
+            Log::warning("[FNE] Robot passé en PRODUCTION et données de test purgées pour l'entreprise #{$entreprise->id} par l'utilisateur #" . Auth::id());
+        } else {
+            $credential->save();
+        }
+
+        $mode = ($credential->mode_normalisation_robot ?? 'sauvegarder') === 'generer' ? 'normalise directement' : 'enregistre seulement (sans certifier)';
+
+        return back()->with('success', '« ' . $entreprise->nom . ' » : normalisation par le robot, sur le portail '
+            . ($portail === 'production' ? 'de PRODUCTION' : 'de TEST') . ' ; le robot ' . $mode . '. La normalisation par l\'API est coupée.'
+            . ($purger ? ' Les données de test ont été supprimées.' : ''));
+    }
+
     public function basculerTelechargement(Request $request, Entreprise $entreprise): RedirectResponse
     {
         $request->validate(['telechargement_actif' => ['required', 'in:0,1']]);
@@ -417,6 +499,11 @@ class SuperadminFneControleur extends Controller
             }
         } else {
             \App\Modules\Admin\Services\IdentifiantsScraperService::retirer((string) $credential->ncc_associe);
+            // Sans téléchargement, pas de robot : la normalisation revient à l'API (01/12/2026).
+            if (\App\Support\Structure::aColonne('fne_credentials', 'route_normalisation') && $credential->route_normalisation === 'robot') {
+                $credential->route_normalisation = 'api';
+                $credential->save();
+            }
         }
 
         Log::notice('[FNE] Téléchargement ' . ($actif ? 'activé' : 'désactivé') . ' pour entreprise #' . $entreprise->id . ' par superadmin #' . Auth::id());

@@ -1431,6 +1431,11 @@ class FneDashboardControleur
                         continue;
                     }
 
+                    // Route « robot » : la vente part au robot, pas à l'API (01/12/2026).
+                    if (\App\Modules\Admin\Services\NormalisationParRobotService::aLaPlaceDeLApi($vente)) {
+                        $errors[] = "{$vente->numero_facture} : confiée au robot du portail (route robot de l'entreprise).";
+                        continue;
+                    }
                     $fneResult = \App\Modules\Admin\Services\FneService::normaliserFacture($vente);
 
                     if ($fneResult['success']) {
@@ -1488,6 +1493,10 @@ class FneDashboardControleur
                         continue;
                     }
 
+                    if (\App\Modules\Admin\Services\NormalisationParRobotService::aLaPlaceDeLApiAchat($achat)) {
+                        $errors[] = "{$achat->numero_facture} : confié au robot du portail (route robot de l'entreprise).";
+                        continue;
+                    }
                     $fneResult = \App\Modules\Admin\Services\FneService::normaliserAchatBapa($achat);
 
                     if ($fneResult['success']) {

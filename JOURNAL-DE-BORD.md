@@ -12392,6 +12392,85 @@ la facture dans le formulaire « Générer la facture » du portail.
 - « Passer en facture » d'un brouillon « Banque » sans compte : banque BQ.
 - Tests : `DuplicataEtBrouillonsAchatTest` (+2).
 
+### Lot 200 — Robot de normalisation : le portail de test d'abord — **01/12/2026**
+
+- Le robot normalise sur le **portail de test** (`http://54.247.95.108`)
+  tant que `PORTAIL_FNE_NORMALISATION_PORTAIL` n'est pas « production », quel
+  que soit le portail des relevés (production par défaut depuis le 25/11).
+- Une pièce certifiée sur le test **ne normalise pas la vente** : la demande
+  dit « essai réussi sur le portail de test » ; la facture reste à normaliser
+  et le robot peut être relancé (en production une fois basculé).
+- Mode par défaut « generer » (le test certifie pour de faux) ;
+  `PORTAIL_FNE_NORMALISATION_MODE=sauvegarder` reste possible.
+- Colonne `normalisations_robot.portail` (migration `2026_12_01_000001`).
+- Test : `NormalisationParRobotTest` (+1).
+
+### Lot 201 — Deux routes de normalisation, choisies par entreprise — **TERMINÉ le 01/12/2026**
+
+Règle du propriétaire : la normalisation reste celle de l'**API** jusqu'à
+preuve du contraire ; une seconde route, le **robot**, se choisit entreprise
+par entreprise ; **l'une coupe l'autre**.
+
+- Superadmin › Gestion FNE : colonne **Normalisation** (API / Robot).
+  « Robot » demande le **téléchargement activé** (NCC et mot de passe du
+  portail) ; le choisir coupe l'API, choisir « API » coupe le robot ; couper
+  le téléchargement ramène l'API. Avec le robot : liste **Portail de test**
+  (défaut) / **Portail de production**.
+- Colonnes `fne_credentials.route_normalisation` (défaut `api`) et
+  `portail_normalisation_robot` (défaut `test`), migration
+  `2026_12_01_000002`.
+- Aiguillage aux quatre points d'envoi à l'API (`NormaliserFactureFne`,
+  `BatchNormalisationJob`, `FneDashboardControleur`, `NormaliserAchatBapaJob`) :
+  route robot → la vente part au robot, l'API n'est pas appelée ;
+  `FneService` n'est pas touché. Les bordereaux d'achat (BAPA) ne partent pas
+  tant que le robot ne les saisit pas (API coupée).
+- Le portail du robot est celui de l'entreprise (test par défaut) ; une pièce
+  certifiée sur le test ne normalise pas la vente.
+- `PORTAIL_FNE_NORMALISATION_ROBOT` n'est plus qu'un interrupteur général
+  (allumé par défaut) ; `PORTAIL_FNE_NORMALISATION_PORTAIL` ne sert plus.
+- Tests : `NormalisationParRobotTest` (5).
+
+### Lot 202 — Robot : avoirs clients, bordereaux, « enregistrer / normaliser », test comme l'API — **TERMINÉ le 01/12/2026**
+
+- **Fiche du robot** (Gestion FNE, route « Robot ») : portail **Test** (défaut)
+  / **Production**, et geste **Enregistrer sur la FNE (sans certifier)**
+  (défaut) / **Normaliser directement**, gardé jusqu'à ce qu'on le change
+  (`fne_credentials.mode_normalisation_robot`, migration `2026_12_01_000003`).
+- **Le portail de test se comporte comme la clé de test de l'API** : une
+  pièce certifiée sur le test revient dans Selflow normalisée (numéro FNE de
+  test). **Passer le robot en production** demande le mot de passe dans la
+  page et **purge les données de test** de l'entreprise (factures, écritures,
+  opérations, mouvements, trésorerie, suivi du robot), la même purge que la
+  clé réelle de l'API (`SuperadminFneControleur::purgerLesDonneesDeTest`).
+- **Avoirs clients** : le robot les établit depuis la facture d'origine
+  certifiée (liste des factures émises du portail, bouton « Avoir »),
+  quantités à rendre et motif ; refusé tant que la facture d'origine n'est
+  pas certifiée. Pas d'avoir fournisseur (règle du 25/09/2026).
+- **Bordereaux d'achat (BAPA)** : confiés au robot en route robot (formulaire
+  du bordereau du portail) au lieu d'être bloqués ; certifiés → l'achat est
+  normalisé. `normalisations_robot.document` (facture/avoir/bapa) et
+  `achat_id` (migration `2026_12_01_000004`).
+- La reconnaissance relève aussi la page du bordereau et la liste des
+  factures émises (adresses à fixer au besoin : `FNE_URL_NOUVEAU_BORDEREAU`,
+  `FNE_URL_FACTURES_EMISES`).
+- Tests : `NormalisationParRobotTest` (8).
+
+### Lot 203 — FOR MEN bouclé : le caissier du salon — **TERMINÉ le 01/12/2026**
+
+- Les passages sont aussi dans l'**espace caissier** (routes `caissier.passages.*`,
+  mêmes écrans, mêmes droits que « Nouvelle vente ») : le caissier ouvre le
+  passage, ajoute prestations et employé, et règle le client.
+- Menu : nombre de passages en cours en pastille (admin et caissier).
+- Règlement Mobile Money : choix du compte Mobile Money de l'entreprise
+  (comme à l'écran de vente), l'opérateur saisi à défaut de compte.
+- Récapitulatif FOR MEN (`formen.dc-knowing.com`) : modules sur mesure
+  « Passages en salon », « Prestataires », « Connexion personnalisée »
+  (sans « Page d'accueil » : l'adresse mène à la connexion), « Fiche client
+  enrichie », « Facture en attente », « Facture par e-mail » au choix ;
+  logo, logo blanc, icône et photo dans Superadmin › Sur mesure ; sous-domaine
+  déjà créé sur le serveur, puis « Demander le certificat HTTPS ».
+- Test : `PassagesEnSalonTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

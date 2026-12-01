@@ -228,15 +228,94 @@ async function lireTotal(page, libelle) {
   return texte ? montant(texte.slice(libelle.length)) : null;
 }
 
+/* ------------------------- Avoir client et bordereau ------------------------ */
+
+const LIENS_BAPA = ["Bordereau d'achat", 'Bordereau d’achat', 'Nouveau bordereau', 'BAPA', "Bordereau d'achat de produits agricoles"];
+const LIENS_AVOIR = ['Avoir', 'Créer un avoir', 'Faire un avoir', 'Générer un avoir', 'Generer un avoir', 'Remboursement'];
+
+/** Le formulaire du bordereau d'achat : adresse donnée, ou par le menu. */
+async function allerAuBordereau(page) {
+  const direct = process.env.FNE_URL_NOUVEAU_BORDEREAU;
+  if (direct) {
+    await page.goto(direct, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+    return direct;
+  }
+  await page.goto(base() + '/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+  for (const libelle of LIENS_BAPA) {
+    for (const role of ['link', 'button', 'menuitem', 'tab']) {
+      const cible = page.getByRole(role, { name: libelle, exact: false }).first();
+      if ((await cible.count()) === 0) continue;
+      await cible.click().catch(() => {});
+      await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+      const texte = norm(await page.evaluate(() => document.body.innerText).catch(() => ''));
+      if (texte.includes('ajouter un article') || texte.includes('designation')) return libelle;
+    }
+  }
+  throw new Error('Formulaire du bordereau d\'achat introuvable. Lancer la reconnaissance, ou donner son adresse dans FNE_URL_NOUVEAU_BORDEREAU.');
+}
+
+/**
+ * L'avoir client : sur le portail, il s'établit depuis la facture certifiée
+ * qu'il corrige. Le robot la cherche dans les factures émises, ouvre l'avoir,
+ * et met chaque quantité à rendre.
+ */
+async function allerALAvoir(page, referenceOrigine) {
+  if (!referenceOrigine) throw new Error('Facture d\'origine inconnue : l\'avoir ne peut pas être établi.');
+  const liste = process.env.FNE_URL_FACTURES_EMISES || (base() + '/invoice-management?type=issued');
+  await page.goto(liste, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+  const recherche = page.locator('input[type=search], input[placeholder*="echerch"], input[placeholder*="earch"]').first();
+  if ((await recherche.count()) > 0) {
+    await recherche.fill(referenceOrigine);
+    await page.keyboard.press('Enter').catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+  const ligne = page.locator('tr, [role=row], li, .card').filter({ hasText: referenceOrigine }).first();
+  if ((await ligne.count()) === 0) throw new Error(`Facture d'origine ${referenceOrigine} introuvable dans les factures émises du portail.`);
+  for (const libelle of LIENS_AVOIR) {
+    for (const cible of [ligne.getByRole('button', { name: libelle, exact: false }), ligne.getByRole('link', { name: libelle, exact: false })]) {
+      if ((await cible.count()) > 0) {
+        await cible.first().click();
+        await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+        return libelle;
+      }
+    }
+  }
+  // Un menu d'actions (« ⋮ », « Actions ») sur la ligne.
+  const menu = ligne.locator('button').last();
+  if ((await menu.count()) > 0) {
+    await menu.click().catch(() => {});
+    await page.waitForTimeout(400);
+    for (const libelle of LIENS_AVOIR) {
+      const item = page.getByRole('menuitem', { name: libelle, exact: false }).or(page.getByText(libelle, { exact: false })).first();
+      if ((await item.count()) > 0) { await item.click(); await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {}); return libelle; }
+    }
+  }
+  throw new Error(`Bouton « Avoir » introuvable sur la facture ${referenceOrigine}. Lancer la reconnaissance.`);
+}
+
+async function saisirLAvoir(page, d) {
+  // Les quantités à rendre, ligne à ligne, dans l'ordre de la facture.
+  for (let i = 0; i < d.articles.length; i++) {
+    await saisir(page, 'Quantité', d.articles[i].quantite, i).catch(async () => saisir(page, 'Quantité à rembourser', d.articles[i].quantite, i));
+  }
+  if (d.raison) {
+    await saisir(page, 'Motif', d.raison).catch(() => saisir(page, 'Raison', d.raison).catch(() => {}));
+  }
+  await page.waitForTimeout(800);
+}
+
 /* --------------------------------- Saisie ---------------------------------- */
 
 async function saisirLaFacture(page, d) {
-  await choisir(page, 'Type de facture', d.type_facture || 'Vente');
+  if (d.type_facture !== null) await choisir(page, 'Type de facture', d.type_facture || 'Vente');
   await choisir(page, 'Mode de paiement', d.mode_paiement);
-  await choisir(page, 'Type de facturation', d.type_facturation);
+  if (d.type_facturation) await choisir(page, 'Type de facturation', d.type_facturation);
   await cocher(page, 'RNE', d.rne);
 
-  await saisir(page, 'Nom de la société', d.client.nom).catch(() => saisir(page, 'Nom du client', d.client.nom));
+  await saisir(page, 'Nom de la société', d.client.nom).catch(() => saisir(page, 'Nom du client', d.client.nom))
+    .catch(() => saisir(page, 'Nom du producteur', d.client.nom)).catch(() => saisir(page, 'Nom du vendeur', d.client.nom));
   await saisir(page, 'Téléphone du client', d.client.telephone).catch(() => {});
   await saisir(page, 'Email du client', d.client.email).catch(() => {});
   if (d.client.ncc) await saisir(page, 'NCC', d.client.ncc).catch(() => {});
@@ -314,11 +393,19 @@ async function traiterUneDemande(navigateur, login, motDePasse, d) {
     } catch (_) { /* corps illisible */ }
   });
 
-  const resultat = { demande_id: d.demande_id, vente_id: d.vente_id, statut: 'echec', message: null, reference: null, ecarts: null, capture: null };
+  const resultat = { demande_id: d.demande_id, vente_id: d.vente_id, achat_id: d.achat_id || null, document: d.document || 'facture', statut: 'echec', message: null, reference: null, ecarts: null, capture: null };
   try {
     await seConnecter(page, login, motDePasse);
-    await allerAuFormulaire(page);
-    await saisirLaFacture(page, d);
+    if (d.document === 'avoir') {
+      await allerALAvoir(page, d.facture_origine);
+      await saisirLAvoir(page, d);
+    } else if (d.document === 'bapa') {
+      await allerAuBordereau(page);
+      await saisirLaFacture(page, { ...d, type_facture: null, type_facturation: null });
+    } else {
+      await allerAuFormulaire(page);
+      await saisirLaFacture(page, d);
+    }
 
     const { lus, ecarts } = await comparerLesTotaux(page, d);
     resultat.ecarts = Object.keys(ecarts).length ? ecarts : null;
@@ -328,9 +415,9 @@ async function traiterUneDemande(navigateur, login, motDePasse, d) {
 
     const avant = reponses.length;
     if (d.mode === 'generer') {
-      await cliquerBouton(page, ['Générer la facture', 'Generer la facture']);
+      await cliquerBouton(page, ['Générer la facture', 'Generer la facture', "Générer l'avoir", 'Générer le bordereau', 'Générer', 'Valider']);
     } else {
-      await cliquerBouton(page, ['Sauvegarder la facture', 'Sauvegarder']);
+      await cliquerBouton(page, ['Sauvegarder la facture', "Sauvegarder l'avoir", 'Sauvegarder le bordereau', 'Sauvegarder', 'Enregistrer']);
     }
     // Une confirmation éventuelle (« Confirmer », « Oui »).
     await page.waitForTimeout(800);
@@ -346,7 +433,7 @@ async function traiterUneDemande(navigateur, login, motDePasse, d) {
     resultat.statut = d.mode === 'generer' ? 'generee' : 'sauvegardee';
     resultat.message = d.mode === 'generer'
       ? (resultat.reference ? `Certifiée : ${resultat.reference}.` : 'Validée sur le portail, mais aucune référence lue.')
-      : `Saisie et sauvegardée sur le portail (total TTC lu : ${lus.total_ttc ?? '?'} F). Rien n'est certifié.`;
+      : `Enregistrée sur la FNE (total TTC lu : ${lus.total_ttc ?? '?'} F). Rien n'est certifié.`;
   } catch (erreur) {
     resultat.message = erreur.message;
     try {
@@ -388,8 +475,21 @@ async function reconnaitre(navigateur, login, motDePasse) {
     });
     if (!fs.existsSync(DOSSIER_RECONNAISSANCE)) fs.mkdirSync(DOSSIER_RECONNAISSANCE, { recursive: true });
     const chemin = path.join(DOSSIER_RECONNAISSANCE, `normalisation_${nomDeBase(login)}.json`);
-    fs.writeFileSync(chemin, JSON.stringify({ trouve_par: ou, ...formulaire }, null, 2), 'utf-8');
     await page.screenshot({ path: chemin.replace(/\.json$/, '.png'), fullPage: true }).catch(() => {});
+
+    // Le bordereau d'achat et la liste des factures émises (pour l'avoir).
+    const autres = {};
+    for (const [nom, aller] of [['bordereau', () => allerAuBordereau(page)], ['factures_emises', async () => { await page.goto(process.env.FNE_URL_FACTURES_EMISES || (base() + '/invoice-management?type=issued'), { waitUntil: 'domcontentloaded', timeout: 45000 }); return page.url(); }]]) {
+      try {
+        const trouve = await aller();
+        await page.waitForTimeout(1200);
+        autres[nom] = { trouve_par: trouve, url: page.url(), boutons: await page.evaluate(() => [...document.querySelectorAll('button, [role=button], a')].map(e => (e.innerText || '').replace(/\s+/g, ' ').trim()).filter(t => t && t.length < 60)) };
+        await page.screenshot({ path: chemin.replace(/\.json$/, `_${nom}.png`), fullPage: true }).catch(() => {});
+      } catch (e) {
+        autres[nom] = { erreur: e.message };
+      }
+    }
+    fs.writeFileSync(chemin, JSON.stringify({ trouve_par: ou, ...formulaire, autres_pages: autres }, null, 2), 'utf-8');
     dire('INFO', `   Formulaire relevé : ${chemin} (${formulaire.champs.length} champ(s), rien n'a été envoyé).`);
   } finally {
     await contexte.close();
