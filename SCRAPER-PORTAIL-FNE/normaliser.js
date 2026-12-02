@@ -507,7 +507,10 @@ async function passage() {
   if (!login) throw new Error('Login (NCC) manquant.');
   const motDePasse = positions[1] || motDePassePour(login, lireMagasin());
 
-  const dossierDemandes = path.join(dossierDepot(), 'normalisations', 'demandes', login);
+  // La file du portail visé (02/12/2026) : `<NCC>` pour la production,
+  // `<NCC>_TEST` pour le test — Selflow la désigne par FNE_DOSSIER_DEMANDES.
+  const file = String(process.env.FNE_DOSSIER_DEMANDES || login).replace(/[^0-9A-Za-z_]/g, '');
+  const dossierDemandes = path.join(dossierDepot(), 'normalisations', 'demandes', file || login);
   const dossierResultats = path.join(dossierDepot(), 'normalisations', 'resultats');
   const fichiers = reconnaissance ? [] : (fs.existsSync(dossierDemandes) ? fs.readdirSync(dossierDemandes).filter(f => f.endsWith('.json')).sort() : []);
   // Une erreur avant ou pendant le passage (navigateur, connexion) laissait

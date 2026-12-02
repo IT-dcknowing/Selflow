@@ -35,17 +35,18 @@ class EntreprisePortailFne
             return null;
         }
 
-        $acces = FneCredential::query()
+        $acces = self::ordonner(FneCredential::query()
             ->with('entreprise')
             ->where('telechargement_actif', true)
             ->whereNotNull('ncc_associe')
             ->whereNotNull('acces_mot_de_passe')
             ->orderByDesc('updated_at')
             ->get()
-            ->filter(fn (FneCredential $c) => $c->entreprise && self::comparable($c->ncc_associe) === $recherche)
-            ->values();
+            ->filter(fn (FneCredential $c) => $c->entreprise && self::comparable($c->ncc_associe) === $recherche));
 
-        if ($acces->count() > 1) {
+        // Deux entreprises de production sur un même NCC : là seulement le
+        // choix reste arbitraire, et le journal le dit.
+        if ($acces->count() > 1 && self::estProduction($acces[0]) === self::estProduction($acces[1])) {
             self::tracer("plusieurs entreprises ont des accès FNE autorisés pour le NCC {$login} : "
                 . $acces->map(fn ($c) => "n° {$c->entreprise_id}")->implode(', ')
                 . ". Le relevé va à la plus récemment mise à jour (n° {$acces->first()->entreprise_id}).");
@@ -80,6 +81,29 @@ class EntreprisePortailFne
         }
 
         return $candidates->first();
+    }
+
+    /**
+     * L'entreprise de production d'abord (02/12/2026, propriétaire) : le NCC
+     * 1864699A porte DC-KNOWING Test (n° 10, clé de test, robot sur le
+     * portail de test) et DC-KNOWING CGA (n° 29, clé de production). Le
+     * relevé du portail de production revenait à la n° 10, plus récemment
+     * modifiée. La production, c'est la clé validée (règle de `FneService`)
+     * ou le portail de relevé choisi « production ».
+     */
+    public static function estProduction(FneCredential $c): bool
+    {
+        if (($c->portail_releve ?? null) === 'test') {
+            return false;
+        }
+
+        return $c->statut === 'validee' || ($c->portail_releve ?? null) === 'production';
+    }
+
+    /** @param \Illuminate\Support\Collection<int, FneCredential> $acces */
+    public static function ordonner($acces): \Illuminate\Support\Collection
+    {
+        return $acces->sortBy(fn (FneCredential $c) => self::estProduction($c) ? 0 : 1)->values();
     }
 
     public static function pour(string $login): ?Entreprise

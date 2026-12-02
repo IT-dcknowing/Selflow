@@ -78,7 +78,7 @@ class NormalisationParRobotService
             'articles' => $articles, 'remise' => (float) ($achat->remise_taux ?? 0), 'taxes_ttc' => [],
             'attendu' => ['total_ht' => round($ht, 2), 'total_tva' => 0.0, 'total_ttc' => round((float) $achat->montant_ttc, 2), 'autres_taxes' => 0.0],
         ];
-        file_put_contents(self::dossier('demandes/' . $login) . '/' . $demande->id . '.json', json_encode($formulaire, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        file_put_contents(self::dossier('demandes/' . self::file($login, $demande->portail)) . '/' . $demande->id . '.json', json_encode($formulaire, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
         return $demande;
     }
@@ -218,7 +218,7 @@ class NormalisationParRobotService
             'document' => \App\Support\Structure::aColonne('normalisations_robot', 'document') ? ($vente->type_facture === 'avoir' ? 'avoir' : 'facture') : null,
         ], fn ($v) => $v !== null));
 
-        $dossier = self::dossier('demandes/' . $login);
+        $dossier = self::dossier('demandes/' . self::file($login, $demande->portail));
         file_put_contents($dossier . '/' . $demande->id . '.json', json_encode(self::formulaire($vente, $demande), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
         return $demande;
@@ -424,7 +424,7 @@ class NormalisationParRobotService
      * raison quand on la connaît, et retirées de la file pour qu'une relance
      * ne les envoie jamais deux fois.
      */
-    public static function surveiller(?string $raison = null, ?string $login = null, bool $immediat = false): int
+    public static function surveiller(?string $raison = null, ?string $login = null, bool $immediat = false, ?string $portail = null): int
     {
         if (! \App\Support\Structure::aTable('normalisations_robot')) {
             return 0;
@@ -433,12 +433,14 @@ class NormalisationParRobotService
         $n = 0;
         NormalisationRobot::where('statut', 'en_attente')
             ->when($login, fn ($q) => $q->where('login', $login))
+            ->when($portail, fn ($q) => $q->where(fn ($p) => $portail === 'test' ? $p->where('portail', 'test')->orWhereNull('portail') : $p->where('portail', $portail)))
             ->when(! $immediat, fn ($q) => $q->where('created_at', '<=', $limite))
             ->orderBy('id')->each(function (NormalisationRobot $d) use ($raison, &$n) {
-                $enFile = self::dossier('demandes/' . $d->login) . '/' . $d->id . '.json';
-                $prise = is_file(self::dossier('demandes/' . $d->login . '/traitees') . '/' . $d->id . '.json');
+                $file = self::file($d->login, $d->portail);
+                $enFile = self::dossier('demandes/' . $file) . '/' . $d->id . '.json';
+                $prise = is_file(self::dossier('demandes/' . $file . '/traitees') . '/' . $d->id . '.json');
                 if (is_file($enFile)) {
-                    @rename($enFile, self::dossier('demandes/' . $d->login . '/traitees') . '/' . $d->id . '.json');
+                    @rename($enFile, self::dossier('demandes/' . $file . '/traitees') . '/' . $d->id . '.json');
                 }
                 $message = $raison
                     ? 'Robot non lancé : ' . $raison . '.'
@@ -456,12 +458,12 @@ class NormalisationParRobotService
     /** Lance le robot pour cette demande ; s'il ne peut pas partir, la pièce le dit aussitôt. */
     public static function lancer(NormalisationRobot $demande): bool
     {
-        if (ScraperPortailFneService::lancerNormalisation($demande->login)) {
+        if (ScraperPortailFneService::lancerNormalisation($demande->login, $demande->portail ?: 'test', (int) $demande->entreprise_id)) {
             return true;
         }
         $raison = ScraperPortailFneService::$raisonNonLancement;
         if ($raison && ScraperPortailFneService::$nonLancementDefinitif) {
-            self::surveiller($raison, $demande->login, true);
+            self::surveiller($raison, $demande->login, true, $demande->portail ?: 'test');
         } elseif ($raison) {
             // La cause peut se lever (robot rallumé) : la pièce attend, avec
             // sa raison, jusqu'au délai de surveillance.
@@ -469,5 +471,19 @@ class NormalisationParRobotService
         }
 
         return false;
+    }
+
+    /**
+     * La file d'un login sur un portail (02/12/2026) : un même NCC peut servir
+     * une entreprise de test et une entreprise de production (n° 10 et n° 29
+     * pour 1864699A). Une seule file mêlait leurs demandes, parties toutes au
+     * portail et avec le mot de passe de la plus récemment modifiée.
+     * Production : `<NCC>` (inchangé) ; test : `<NCC>_TEST`.
+     */
+    public static function file(string $login, ?string $portail): string
+    {
+        $login = strtoupper(trim($login));
+
+        return ($portail ?: 'test') === 'production' ? $login : $login . '_TEST';
     }
 }

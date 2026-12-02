@@ -12571,6 +12571,28 @@ par entreprise ; **l'une coupe l'autre**.
   (`deferred`) ; un chèque payé plus tard reste « Chèque ».
 - Tests : `RetoursDuDeuxDecembreTest` (+2).
 
+### Lot 207 — Un NCC, deux entreprises : le test et la production ne se mêlent plus — **TERMINÉ le 02/12/2026**
+
+- **Constat** : le NCC 1864699A porte DC-KNOWING Test (n° 10 : clé de test,
+  robot sur le portail de test) et DC-KNOWING CGA (n° 29 : clé de
+  production, API). Le relevé du portail et le robot choisissaient « la plus
+  récemment modifiée » : les relevés de production allaient à la n° 10.
+- **Relevés** : `EntreprisePortailFne::ordonner()` met l'entreprise de
+  production en tête (clé « validee », règle de `FneService`, ou portail de
+  relevé « production » ; un portail de relevé « test » l'exclut).
+  `parAccesFne` et `AdressePortailFne::pourLogin` s'en servent. Le journal ne
+  signale plus l'ambiguïté que si deux entreprises du même environnement se
+  disputent le NCC.
+- **Robot** : une file par portail — `demandes/<NCC>` (production),
+  `demandes/<NCC>_TEST` (test), `NormalisationParRobotService::file()`.
+  `lancerNormalisation(login, portail, entreprise)` prend le portail de la
+  demande et le mot de passe de SON entreprise, et passe la file à
+  `normaliser.js` (`FNE_DOSSIER_DEMANDES`). La commande planifiée lance une
+  file par login, portail et entreprise.
+- Une demande de test déjà en attente dans l'ancienne file commune n'est plus
+  lue : la surveillance la passe en échec après 10 min ; la relancer.
+- Test : `RetoursDuDeuxDecembreTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

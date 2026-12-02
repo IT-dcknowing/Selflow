@@ -90,8 +90,8 @@ class RetoursDuDeuxDecembreTest extends TestCase
         $vieille->forceFill(['created_at' => now()->subMinutes(25)])->save();
         $recente = NormalisationRobot::create(['entreprise_id' => $this->e->id, 'vente_id' => $vente->id, 'document' => 'facture', 'login' => '1864699A',
             'mode' => 'generer', 'portail' => 'test', 'statut' => 'en_attente']);
-        @unlink(NormalisationParRobotService::dossier('demandes/1864699A/traitees') . '/' . $vieille->id . '.json');
-        $fichier = NormalisationParRobotService::dossier('demandes/1864699A') . '/' . $vieille->id . '.json';
+        @unlink(NormalisationParRobotService::dossier('demandes/1864699A_TEST/traitees') . '/' . $vieille->id . '.json');
+        $fichier = NormalisationParRobotService::dossier('demandes/1864699A_TEST') . '/' . $vieille->id . '.json';
         file_put_contents($fichier, '{}');
 
         $this->assertSame(1, NormalisationParRobotService::surveiller());
@@ -100,7 +100,7 @@ class RetoursDuDeuxDecembreTest extends TestCase
         $this->assertFileDoesNotExist($fichier);
         $this->assertSame('en_attente', $recente->fresh()->statut);
 
-        @unlink(NormalisationParRobotService::dossier('demandes/1864699A/traitees') . '/' . $vieille->id . '.json');
+        @unlink(NormalisationParRobotService::dossier('demandes/1864699A_TEST/traitees') . '/' . $vieille->id . '.json');
     }
 
     public function test_la_correction_des_duplicatas_retient_les_bonnes_factures_en_apercu(): void
@@ -173,5 +173,21 @@ class RetoursDuDeuxDecembreTest extends TestCase
         $this->assertEquals(150000, (float) $vente->montant_recu);
         $this->assertSame('Payé', $vente->statut);
         $this->assertSame('1864699A26000000169', $vente->numero_fne);
+    }
+
+    public function test_le_releve_d_un_ncc_partage_va_a_l_entreprise_de_production(): void
+    {
+        $test = Entreprise::create(['nom' => 'DC-KNOWING Test', 'ncc' => '1864699A', 'modules_actifs' => ['principal']]);
+        $prod = Entreprise::create(['nom' => 'DC-KNOWING CGA', 'ncc' => '1864699A', 'modules_actifs' => ['principal']]);
+        \App\Modules\Admin\Modeles\FneCredential::create(['entreprise_id' => $prod->id, 'ncc_associe' => '1864699A', 'telechargement_actif' => true,
+            'acces_mot_de_passe' => 'prod-secret', 'statut' => 'validee']);
+        // L'entreprise de test, modifiée en dernier, ne prend plus le relevé de production.
+        \App\Modules\Admin\Modeles\FneCredential::create(['entreprise_id' => $test->id, 'ncc_associe' => '1864699A', 'telechargement_actif' => true,
+            'acces_mot_de_passe' => 'test-secret', 'statut' => 'en_attente', 'route_normalisation' => 'robot', 'portail_normalisation_robot' => 'test']);
+
+        $this->assertSame($prod->id, \App\Modules\Admin\Services\EntreprisePortailFne::pour('1864699A')->id);
+        $this->assertSame($prod->id, \App\Modules\Admin\Services\AdressePortailFne::pourLogin('1864699A')->entreprise_id);
+        $this->assertSame('1864699A_TEST', NormalisationParRobotService::file('1864699A', 'test'));
+        $this->assertSame('1864699A', NormalisationParRobotService::file('1864699A', 'production'));
     }
 }

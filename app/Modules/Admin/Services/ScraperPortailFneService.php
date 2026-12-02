@@ -498,12 +498,9 @@ class ScraperPortailFneService
      * Le fichier JSON n'est qu'un cache d'exécution : il ne doit jamais être
      * l'unique copie des identifiants. Chaque lancement le réconcilie avec la DB.
      */
-    private static function synchroniserIdentifiants(string $login): bool
+    private static function synchroniserIdentifiants(string $login, ?FneCredential $credential = null): bool
     {
-        $credential = FneCredential::with('entreprise')
-            ->where('telechargement_actif', true)
-            ->whereRaw('UPPER(ncc_associe) = ?', [strtoupper(trim($login))])
-            ->first();
+        $credential ??= AdressePortailFne::pourLogin($login);
 
         if (!$credential || blank($credential->acces_mot_de_passe)) {
             self::tracer('error', "fne[{$login}] : accès absent de la base chiffrée.");
@@ -534,9 +531,15 @@ class ScraperPortailFneService
     /** Vrai quand la cause ne se lèvera pas seule (login, mot de passe) : la pièce échoue aussitôt. */
     public static bool $nonLancementDefinitif = false;
 
-    public static function lancerNormalisation(string $login): bool
+    public static function lancerNormalisation(string $login, ?string $portailDemande = null, ?int $entrepriseId = null): bool
     {
         $login = strtoupper(trim($login));
+        // Les accès de l'entreprise de la demande (02/12/2026) : un même NCC
+        // peut porter une entreprise de test et une de production, chacune
+        // avec son portail et son mot de passe.
+        $acces = $entrepriseId
+            ? FneCredential::with('entreprise')->where('entreprise_id', $entrepriseId)->first()
+            : AdressePortailFne::pourLogin($login);
         self::$raisonNonLancement = null;
         self::$nonLancementDefinitif = false;
         // Un refus silencieux laissait la pièce « En attente du robot » des
@@ -557,7 +560,7 @@ class ScraperPortailFneService
 
             return false;
         }
-        if (! self::synchroniserIdentifiants($login)) {
+        if (! self::synchroniserIdentifiants($login, $acces)) {
             self::$raisonNonLancement = "l'accès au portail (mot de passe) de {$login} est absent ou illisible";
             self::$nonLancementDefinitif = true;
 
@@ -570,11 +573,17 @@ class ScraperPortailFneService
             // production n'est pas allumée, quel que soit celui des relevés.
             // Le dernier `env FNE_URL=…` l'emporte sur celui que `detacher` pose.
             $arguments = [$node, $script, $login];
-            $portail = \App\Modules\Admin\Services\NormalisationParRobotService::portail(AdressePortailFne::pourLogin($login));
+            $portail = $portailDemande === 'production' || $portailDemande === 'test'
+                ? $portailDemande
+                : \App\Modules\Admin\Services\NormalisationParRobotService::portail($acces);
             if ($portail === 'test') {
                 $test = rtrim(preg_replace('#/ws/?$#', '', (string) config('selflow.fne_api_url_sandbox', 'http://54.247.95.108/ws')), '/');
-                $arguments = array_merge(['env', 'FNE_URL=' . $test . '/fr/login'], $arguments);
+                $url = $test . '/fr/login';
+            } else {
+                $url = AdressePortailFne::connexion((new FneCredential())->forceFill(['portail_releve' => 'production']));
             }
+            $arguments = array_merge(['env', 'FNE_URL=' . $url,
+                'FNE_DOSSIER_DEMANDES=' . \App\Modules\Admin\Services\NormalisationParRobotService::file($login, $portail)], $arguments);
             self::detacher($arguments, self::sorties(), $login);
             self::tracer('info', "fne[{$login}] : normalisation par le robot lancée sur le portail {$portail}.", ['script' => $script]);
 

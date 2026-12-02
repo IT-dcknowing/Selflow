@@ -35,17 +35,21 @@ class NormaliserParLeRobot extends Command
             $this->line("{$expirees} demande(s) sans réponse passée(s) en échec.");
         }
 
-        $logins = NormalisationRobot::where('statut', 'en_attente')->distinct()->pluck('login');
-        foreach ($logins as $login) {
-            $lance = ScraperPortailFneService::lancerNormalisation($login);
-            $this->line($login . ' : ' . ($lance ? 'robot lancé' : 'non lancé — ' . (ScraperPortailFneService::$raisonNonLancement ?? 'voir le journal')));
+        // Une file par login et par portail (02/12/2026) : le test et la
+        // production d'un même NCC ne partent plus ensemble.
+        $files = NormalisationRobot::where('statut', 'en_attente')->get(['login', 'portail', 'entreprise_id'])
+            ->unique(fn ($d) => $d->login . '|' . ($d->portail ?: 'test') . '|' . $d->entreprise_id);
+        foreach ($files as $f) {
+            $portail = $f->portail ?: 'test';
+            $lance = ScraperPortailFneService::lancerNormalisation($f->login, $portail, (int) $f->entreprise_id);
+            $this->line($f->login . ' (' . $portail . ') : ' . ($lance ? 'robot lancé' : 'non lancé — ' . (ScraperPortailFneService::$raisonNonLancement ?? 'voir le journal')));
             // Rien ne changera tant que la cause demeure : la pièce le dit
             // tout de suite au lieu d'attendre.
             if (! $lance && ScraperPortailFneService::$raisonNonLancement) {
                 if (ScraperPortailFneService::$nonLancementDefinitif) {
-                    NormalisationParRobotService::surveiller(ScraperPortailFneService::$raisonNonLancement, $login, true);
+                    NormalisationParRobotService::surveiller(ScraperPortailFneService::$raisonNonLancement, $f->login, true, $portail);
                 } else {
-                    NormalisationRobot::where('statut', 'en_attente')->where('login', $login)
+                    NormalisationRobot::where('statut', 'en_attente')->where('login', $f->login)->where('entreprise_id', $f->entreprise_id)
                         ->update(['message' => 'Robot non lancé : ' . ScraperPortailFneService::$raisonNonLancement . '.']);
                 }
             }

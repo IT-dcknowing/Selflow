@@ -71,12 +71,14 @@ class AdressePortailFne
     {
         $recherche = EntreprisePortailFne::comparable($login);
 
-        return FneCredential::query()
+        // L'entreprise de production d'abord, s'il y en a une (02/12/2026).
+        return EntreprisePortailFne::ordonner(FneCredential::query()
             ->where('telechargement_actif', true)
             ->whereNotNull('ncc_associe')
             ->orderByDesc('updated_at')
             ->get()
-            ->first(fn (FneCredential $c) => EntreprisePortailFne::comparable($c->ncc_associe) === $recherche);
+            ->filter(fn (FneCredential $c) => EntreprisePortailFne::comparable($c->ncc_associe) === $recherche))
+            ->first();
     }
 
     private static function racine(string $url): string
