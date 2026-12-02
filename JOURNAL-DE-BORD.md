@@ -12592,6 +12592,12 @@ par entreprise ; **l'une coupe l'autre**.
 - Une demande de test déjà en attente dans l'ancienne file commune n'est plus
   lue : la surveillance la passe en échec après 10 min ; la relancer.
 - Test : `RetoursDuDeuxDecembreTest` (+1).
+- **Robot, formulaire introuvable** (reconnaissance du 02/12/2026 sur le portail
+  de test) : la connexion passe (tableau de bord `/fr/dashboard`), mais le
+  bouton « Générer la facture » est sur « Reçus et factures émis »
+  (`/fr/invoice-management?type=issued`), et toutes les pages portent `/fr`.
+  `normaliser.js` part désormais de cette page (puis du tableau de bord), avec
+  le préfixe de langue ; même chose pour l'avoir et le bordereau.
 
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 

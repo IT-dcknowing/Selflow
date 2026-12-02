@@ -71,6 +71,17 @@ function base() {
   return String(process.env.FNE_URL || '').replace(/\/(fr\/)?login\/?$/, '');
 }
 
+/** La langue du portail (`/fr`), que toutes ses pages portent : `/fr/dashboard`, `/fr/invoice-management`. */
+function langue() {
+  return /\/fr\/login\/?$/.test(String(process.env.FNE_URL || '')) ? '/fr' : '';
+}
+
+/** Les pages d'où partir à la recherche d'un bouton : la liste de la pièce, puis le tableau de bord. */
+function pagesDeDepart(type) {
+  const l = langue();
+  return [base() + l + '/invoice-management?type=' + type, base() + l + '/dashboard', base() + '/'];
+}
+
 /* ------------------------------- Le formulaire ---------------------------- */
 
 async function estLeFormulaire(page) {
@@ -80,7 +91,7 @@ async function estLeFormulaire(page) {
 
 async function allerAuFormulaire(page) {
   const direct = process.env.FNE_URL_NOUVELLE_FACTURE;
-  const essais = direct ? [direct] : CHEMINS_FORMULAIRE.map(c => base() + c);
+  const essais = direct ? [direct] : [...new Set(CHEMINS_FORMULAIRE.flatMap(c => [base() + langue() + c, base() + c]))];
   for (const url of essais) {
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -88,15 +99,22 @@ async function allerAuFormulaire(page) {
       if (await estLeFormulaire(page)) return url;
     } catch (_) { /* adresse suivante */ }
   }
-  // Par le menu : depuis le tableau de bord, un lien ou un bouton.
-  await page.goto(base() + '/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
-  for (const libelle of LIENS_FORMULAIRE) {
-    for (const role of ['link', 'button', 'menuitem']) {
-      const cible = page.getByRole(role, { name: libelle, exact: false }).first();
-      if ((await cible.count()) === 0) continue;
-      await cible.click().catch(() => {});
-      await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
-      if (await estLeFormulaire(page)) return libelle;
+  // Par le bouton : le portail met « Générer la facture » sur la page
+  // « Reçus et factures émis » (reconnaissance du 02/12/2026), pas sur le
+  // tableau de bord.
+  for (const depart of pagesDeDepart('issued')) {
+    await page.goto(depart, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+    for (const libelle of LIENS_FORMULAIRE) {
+      for (const role of ['button', 'link', 'menuitem']) {
+        const cible = page.getByRole(role, { name: libelle, exact: false }).first();
+        if ((await cible.count()) === 0) continue;
+        await cible.click().catch(() => {});
+        await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+        await page.waitForTimeout(800);
+        if (await estLeFormulaire(page)) return `${depart} › ${libelle}`;
+        await page.goto(depart, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+      }
     }
   }
   throw new Error('Formulaire « Générer la facture » introuvable. Lancer "node normaliser.js --reconnaissance <login>", '
@@ -241,15 +259,24 @@ async function allerAuBordereau(page) {
     await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     return direct;
   }
-  await page.goto(base() + '/', { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
-  for (const libelle of LIENS_BAPA) {
-    for (const role of ['link', 'button', 'menuitem', 'tab']) {
-      const cible = page.getByRole(role, { name: libelle, exact: false }).first();
-      if ((await cible.count()) === 0) continue;
-      await cible.click().catch(() => {});
-      await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
-      const texte = norm(await page.evaluate(() => document.body.innerText).catch(() => ''));
-      if (texte.includes('ajouter un article') || texte.includes('designation')) return libelle;
+  // Le bordereau naît des pièces : la liste des factures émises (où le
+  // portail met ses boutons de création), celle des reçues, puis le tableau
+  // de bord.
+  const departs = [...new Set([...pagesDeDepart('issued'), ...pagesDeDepart('received')])];
+  for (const depart of departs) {
+    await page.goto(depart, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+    for (const libelle of LIENS_BAPA) {
+      for (const role of ['button', 'link', 'menuitem', 'tab']) {
+        const cible = page.getByRole(role, { name: libelle, exact: false }).first();
+        if ((await cible.count()) === 0) continue;
+        await cible.click().catch(() => {});
+        await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
+        await page.waitForTimeout(800);
+        const texte = norm(await page.evaluate(() => document.body.innerText).catch(() => ''));
+        if (texte.includes('ajouter un article') || texte.includes('designation')) return `${depart} › ${libelle}`;
+        await page.goto(depart, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+      }
     }
   }
   throw new Error('Formulaire du bordereau d\'achat introuvable. Lancer la reconnaissance, ou donner son adresse dans FNE_URL_NOUVEAU_BORDEREAU.');
@@ -262,7 +289,7 @@ async function allerAuBordereau(page) {
  */
 async function allerALAvoir(page, referenceOrigine) {
   if (!referenceOrigine) throw new Error('Facture d\'origine inconnue : l\'avoir ne peut pas être établi.');
-  const liste = process.env.FNE_URL_FACTURES_EMISES || (base() + '/invoice-management?type=issued');
+  const liste = process.env.FNE_URL_FACTURES_EMISES || (base() + langue() + '/invoice-management?type=issued');
   await page.goto(liste, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
   const recherche = page.locator('input[type=search], input[placeholder*="echerch"], input[placeholder*="earch"]').first();
@@ -479,7 +506,7 @@ async function reconnaitre(navigateur, login, motDePasse) {
 
     // Le bordereau d'achat et la liste des factures émises (pour l'avoir).
     const autres = {};
-    for (const [nom, aller] of [['bordereau', () => allerAuBordereau(page)], ['factures_emises', async () => { await page.goto(process.env.FNE_URL_FACTURES_EMISES || (base() + '/invoice-management?type=issued'), { waitUntil: 'domcontentloaded', timeout: 45000 }); return page.url(); }]]) {
+    for (const [nom, aller] of [['bordereau', () => allerAuBordereau(page)], ['factures_emises', async () => { await page.goto(process.env.FNE_URL_FACTURES_EMISES || (base() + langue() + '/invoice-management?type=issued'), { waitUntil: 'domcontentloaded', timeout: 45000 }); return page.url(); }]]) {
       try {
         const trouve = await aller();
         await page.waitForTimeout(1200);
@@ -589,4 +616,4 @@ if (require.main === module) {
   passage().catch(erreur => { dire('ERREUR', erreur.message); process.exitCode = 1; });
 }
 
-module.exports = { norm, montant, meilleure, chercherReference, saisirLaFacture, comparerLesTotaux, cliquerBouton };
+module.exports = { norm, montant, meilleure, chercherReference, saisirLaFacture, comparerLesTotaux, cliquerBouton, allerAuFormulaire };
