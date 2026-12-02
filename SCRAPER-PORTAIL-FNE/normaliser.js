@@ -195,6 +195,33 @@ async function choisir(page, libelle, voulus, rang = 0) {
   return choix.texte.trim();
 }
 
+/**
+ * La TVA de l'article. Sur le portail (reconnaissance du 02/12/2026), c'est
+ * une liste « react-select » sans libellé attaché : à défaut du libellé, la
+ * n-ième liste de ce genre est celle du n-ième article.
+ */
+async function choisirLaTaxe(page, voulus, rang) {
+  for (const libelle of ["Taux d'imposition", 'Taxes', 'Taxe']) {
+    try { return await choisir(page, libelle, voulus, rang); } catch (_) { /* libellé suivant */ }
+  }
+  const liste = page.locator('input[role=combobox]').nth(rang);
+  if ((await liste.count()) === 0) throw new Error(`TVA de l'article ${rang + 1} : liste des taxes introuvable.`);
+  await liste.click();
+  await page.waitForTimeout(400);
+  const cibles = voulus.map(norm);
+  const options = await page.evaluate(() => {
+    document.querySelectorAll('[data-robot-taxe]').forEach(o => o.removeAttribute('data-robot-taxe'));
+    return 0;
+  }).then(() => page.evaluate(() => [...document.querySelectorAll('[role=option], [class*=option]')]
+    .filter(o => o.offsetParent !== null && o.innerText.trim() !== '')
+    .map((o, i) => { o.setAttribute('data-robot-taxe', String(i)); return { i, texte: o.innerText }; })));
+  const choix = meilleure(options.map(o => ({ ...o, n: norm(o.texte) })), cibles);
+  if (!choix) throw new Error(`TVA de l'article ${rang + 1} : aucune option ne correspond à « ${voulus[0]} » (options : ${options.map(o => o.texte.trim()).join(' / ')}).`);
+  await page.locator(`[data-robot-taxe="${choix.i}"]`).first().click();
+  await page.keyboard.press('Escape').catch(() => {});
+  return choix.texte.trim();
+}
+
 function meilleure(options, cibles) {
   let mieux = null; let score = 0;
   // La première cible (le code TVA, le libellé exact) passe avant les
@@ -365,7 +392,7 @@ async function saisirLaFacture(page, d) {
     await saisir(page, 'Unité de mesure', a.unite, i).catch(() => {});
     await saisir(page, 'PU HT', a.pu_ht, i);
     await saisir(page, 'Remise', a.remise || 0, i).catch(() => {});
-    await choisir(page, "Taux d'imposition", [a.code_tva, `${a.taux_tva}%`, `${a.taux_tva} %`], i);
+    await choisirLaTaxe(page, [a.code_tva, `${a.taux_tva}%`, `${a.taux_tva} %`], i);
   }
 
   if (d.remise) {
@@ -506,7 +533,7 @@ async function reconnaitre(navigateur, login, motDePasse) {
 
     // Le bordereau d'achat et la liste des factures émises (pour l'avoir).
     const autres = {};
-    for (const [nom, aller] of [['bordereau', () => allerAuBordereau(page)], ['factures_emises', async () => { await page.goto(process.env.FNE_URL_FACTURES_EMISES || (base() + langue() + '/invoice-management?type=issued'), { waitUntil: 'domcontentloaded', timeout: 45000 }); return page.url(); }]]) {
+    for (const [nom, aller] of [['bordereau', () => allerAuBordereau(page)], ['factures_emises', async () => { await page.goto(process.env.FNE_URL_FACTURES_EMISES || (base() + langue() + '/invoice-management?type=issued'), { waitUntil: 'domcontentloaded', timeout: 45000 }); return page.url(); }], ['factures_recues', async () => { await page.goto(base() + langue() + '/invoice-management?type=received', { waitUntil: 'domcontentloaded', timeout: 45000 }); return page.url(); }]]) {
       try {
         const trouve = await aller();
         await page.waitForTimeout(1200);
@@ -616,4 +643,4 @@ if (require.main === module) {
   passage().catch(erreur => { dire('ERREUR', erreur.message); process.exitCode = 1; });
 }
 
-module.exports = { norm, montant, meilleure, chercherReference, saisirLaFacture, comparerLesTotaux, cliquerBouton, allerAuFormulaire };
+module.exports = { norm, montant, meilleure, chercherReference, saisirLaFacture, comparerLesTotaux, cliquerBouton, allerAuFormulaire, choisirLaTaxe };

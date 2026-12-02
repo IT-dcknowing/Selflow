@@ -12598,6 +12598,16 @@ par entreprise ; **l'une coupe l'autre**.
   (`/fr/invoice-management?type=issued`), et toutes les pages portent `/fr`.
   `normaliser.js` part désormais de cette page (puis du tableau de bord), avec
   le préfixe de langue ; même chose pour l'avoir et le bordereau.
+- **Formulaire réel relevé** (`/fr/invoice-management/generate`) : Type de
+  facture (Vente, Proforma), Mode de paiement (Carte bancaire, Chèque,
+  Espèces, Mobile money, Virement, « A terme »), Type de facturation (B2B,
+  B2C, B2F, B2G), RNE, Nom de la société / du client, Téléphone, Email,
+  Autres Mentions, Pied de page ; par article Quantité, Référence,
+  Désignation, Unité de mesure, PU HT, Remise (%), et la TVA dans une liste
+  « react-select » sans libellé ; Remise (%) globale ; boutons « Sauvegarder
+  la facture » et « Générer la facture ». La TVA se choisit désormais par
+  `choisirLaTaxe` (libellé, sinon la n-ième liste). La reconnaissance relève
+  aussi la page des factures réceptionnées (bordereau encore introuvable).
 
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
