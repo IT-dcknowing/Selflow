@@ -63,7 +63,13 @@ class ControlerFacturesFne extends Command
                 if ((float) $v->fne_timbre_fiscal > 0 && ! $especesSelflow) {
                     $problemes[] = 'certifiée en espèces (timbre) alors que Selflow dit « ' . $v->mode_paiement . ' »';
                 }
-                if ($problemes) {
+                // Une facture annulée par un avoir certifié n'est plus un écart :
+                // la DGI détient aussi l'avoir qui la défait.
+                $avoir = $problemes ? Vente::withoutGlobalScopes()->where('parent_id', $v->id)->where('type_facture', 'avoir')
+                    ->where('normalise', true)->value('numero_facture') : null;
+                if ($avoir) {
+                    $problemes = ['annulée par l\'avoir certifié ' . $avoir];
+                } elseif ($problemes) {
                     $ecarts++;
                 }
                 if ($problemes || $this->option('tout')) {
