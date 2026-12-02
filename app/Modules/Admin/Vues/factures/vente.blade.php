@@ -310,6 +310,10 @@
                 <i class="fas fa-download"></i> Télécharger le PDF
             </a>
             @endif
+            <button type="button" class="print-btn" onclick="telechargerEnImage('#invoice-wrap', '{{ $vente->numero_facture }}', this)"
+                    title="Enregistrer la pièce affichée en image (PNG), pour l'envoyer par messagerie.">
+                <i class="fas fa-image"></i> Télécharger en image
+            </button>
             <button class="print-btn main" onclick="telechargerPdf()"
                     title="Choisissez la destination « Enregistrer au format PDF » pour obtenir le fichier, ou votre imprimante pour une sortie papier.">
                 <i class="fas fa-file-pdf"></i> Imprimer / PDF
@@ -351,6 +355,7 @@
 <div class="invoice-container">
     <div id="invoice-wrap"></div>
 </div>
+@include('admin::factures.partials.telecharger-image')
 
 {{-- La modale « Générer une facture d'avoir » vivait ici, sur toutes les
      pages imprimées — devis, bon de commande et bon de livraison compris —,

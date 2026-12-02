@@ -155,10 +155,18 @@ class FneService
             }
 
             $paymentMethod = strtolower(trim($vente->mode_paiement ?? ''));
-            if ($paymentMethod === 'banque' && !empty($vente->moyen_bancaire)) {
+            // 02/12/2026 — correction demandée par le propriétaire (exception 3,
+            // sauvegarde dans SAUVEGARDES/) : la vente enregistre « Banque :
+            // SGBCI » ou « Mobile Money : Wave ». Comparé à « banque » tout
+            // court, ce libellé tombait dans le défaut du barème : la facture
+            // partait en `cash`, certifiée « Espèces » avec un timbre.
+            if (str_starts_with($paymentMethod, 'banque') && !empty($vente->moyen_bancaire)) {
                 // Si le mode = Banque, c'est le moyen_bancaire (carte/virement/cheque) qui prime
                 $paymentMethod = strtolower(trim($vente->moyen_bancaire));
-            } elseif ($paymentMethod === 'mobile money' || $paymentMethod === 'mobile-money') {
+            } elseif (str_starts_with($paymentMethod, 'banque')) {
+                // Banque sans moyen précisé : un règlement bancaire, jamais des espèces.
+                $paymentMethod = 'virement';
+            } elseif (str_starts_with($paymentMethod, 'mobile money') || str_starts_with($paymentMethod, 'mobile-money')) {
                 // Mobile Money : toujours mobile-money pour la DGI
                 $paymentMethod = 'mobile-money';
             }

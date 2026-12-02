@@ -163,7 +163,7 @@ class BrouillonVenteControleur extends Controller
     }
 
     /** @return array{0: ?\App\Modules\Admin\Modeles\Vente, 1: ?string} */
-    private function facturerUn(BrouillonVente $brouillon): array
+    public function facturerUn(BrouillonVente $brouillon): array
     {
         $d = (array) $brouillon->donnees;
         $articles = [];
@@ -193,8 +193,15 @@ class BrouillonVenteControleur extends Controller
         $champs += ['mode_paiement' => 'Caisse'];
         // Banque sans compte choisi (brouillons d'avant le 30/11/2026) : la
         // banque « BQ » de l'entreprise, ou la première ; pas de référence.
-        if ($champs['mode_paiement'] === 'Banque' && empty($champs['banque_id'])) {
-            $champs = array_merge($champs, array_filter(\App\Modules\Admin\Services\DuplicationPieceService::paiementDe('Banque', $champs['moyen_bancaire'] ?? null, (int) $brouillon->entreprise_id)));
+        // Un mode tel que la vente l'a enregistré (« Banque : SGBCI »,
+        // « Virement », « Chèque », « Espèces ») n'est pas un mode de l'écran :
+        // il partait en caisse, et la facture normalisée disait « Espèces »
+        // avec un timbre (02/12/2026). Il se retraduit : banque → banque.
+        $modesDeLEcran = ['Caisse', 'Banque', 'Mobile Money', 'Crédit'];
+        if (! in_array($champs['mode_paiement'], $modesDeLEcran, true)
+            || ($champs['mode_paiement'] === 'Banque' && empty($champs['banque_id']))) {
+            unset($champs['banque_id']);
+            $champs = array_merge($champs, array_filter(\App\Modules\Admin\Services\DuplicationPieceService::paiementDe((string) $champs['mode_paiement'], $champs['moyen_bancaire'] ?? null, (int) $brouillon->entreprise_id)));
         }
         $champs['date_vente'] = $d['date_vente'] ?? now()->toDateString();
         $champs['etape'] = 'Facture';

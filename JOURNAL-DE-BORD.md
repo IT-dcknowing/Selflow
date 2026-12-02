@@ -12471,6 +12471,60 @@ par entreprise ; **l'une coupe l'autre**.
   déjà créé sur le serveur, puis « Demander le certificat HTTPS ».
 - Test : `PassagesEnSalonTest` (+1).
 
+### Lot 204 — Retours urgents du 02/12/2026 — **TERMINÉ le 02/12/2026**
+
+- **Registre FNE (Factures & Reçus)** : la TVA se lit sur les lignes (remise
+  globale appliquée), plus sur l'en-tête — l'en-tête d'une pièce intégrée du
+  portail porte le total des taxes, timbre compris : de la « TVA » sur des
+  ventes exonérées, parfois plus forte que le HT. Pièces du portail : TVA des
+  lignes, sinon en-tête moins le timbre. Nouvelle colonne **Timbre**
+  (`timbre_quittance` de la vente, `timbre_fiscal` du portail, `pourAchat`).
+  Bouton **Plein écran** (Échap pour sortir) ; n° FNE sans NCC sous le n° de
+  pièce.
+- **Liste des ventes** : n° FNE sans le NCC (`FneDashboardControleur::numeroFneCourt`)
+  sous chaque n° de saisie ; « Oui » + petit **R** quand le robot a certifié
+  (une `NormalisationRobot` « generee ») ; rien pour l'API ; bouton Plein écran.
+- **Duplicata** : `facturerUn` retraduit tout mode qui n'est pas un mode de
+  l'écran (« Banque : virement », « Chèque », « Espèces »…) par
+  `DuplicationPieceService::paiementDe` — banque → banque (BQ), plus de
+  caisse par défaut.
+- **Correction des duplicatas partis en caisse** :
+  `php artisan selflow:corriger-paiement-duplicatas --entreprise="DC-KNOWING CGA"`
+  (aperçu ; `--appliquer` pour exécuter). Factures normalisées en
+  Espèces/Caisse créées depuis le 30/11/2026, hors LA FABRIQUE, AFRICA MOOV,
+  B-HOME (`--garder`), ou `--ids=`. Pour chacune : avoir total normalisé, puis
+  même facture (même date, mêmes lignes, même mention) en Banque BQ / chèque,
+  normalisée.
+- **FNE — mode de paiement (périmètre gelé, corrigé avec l'accord explicite
+  du propriétaire, exception 3)** : `FneService` n'envoyait le moyen bancaire
+  que si `mode_paiement` valait exactement « Banque ». La vente enregistre
+  « Banque : SGBCI » → `paymentMethod` tombait dans le défaut `cash`
+  (certifiée « Espèces » + timbre). Idem « Mobile Money : X ». Désormais
+  `str_starts_with` : Banque + moyen → le moyen (chèque `check`, virement
+  `transfer`, carte `card`), Banque sans moyen → `transfer`, Mobile Money →
+  `mobile-money`. **Sauvegarde de l'ancien fichier** :
+  `SAUVEGARDES/FneService.avant-correction-paiement-2026-12-02.php.bak`
+  (retour en arrière décrit dans `SAUVEGARDES/LISEZMOI.md`). Verrou :
+  `FneModeBancaireTest`.
+- **Facture rétablie** : Banque BQ / chèque, **non payée** (montant reçu 0 →
+  statut Crédit) ; `--a-terme` la rétablit en Crédit (« À terme » à la DGI).
+  Sécurités : l'aperçu dit si l'avoir est certifiable (identifiants FNE de la
+  facture et des lignes) ; refus sur la route Robot ; pas de nouvelle facture
+  si l'avoir n'est pas certifié ; pas d'envoi si le TTC diffère de plus d'1 F.
+- **Télécharger en image** : reçu (ticket) et facture, PNG par html2canvas
+  servi depuis `public/vendor/html2canvas` (la CSP n'admet que le domaine) ;
+  partiel `factures/partials/telecharger-image`, hors blocs de certification.
+- **Robot** : plus d'« En attente » sans fin. `lancerNormalisation` dit
+  pourquoi il ne part pas (`$raisonNonLancement`) et la pièce passe aussitôt
+  en échec avec cette raison ; `NormalisationParRobotService::surveiller()`
+  (à chaque passage de `portail-fne:normaliser-robot`) met en échec toute
+  demande sans réponse après 10 min et la retire de la file ; `normaliser.js`
+  écrit un échec pour chaque demande quand il s'arrête (mot de passe absent,
+  navigateur, connexion) et borne chaque pièce à 5 min
+  (`FNE_DELAI_PIECE_MS`). La liste affiche « depuis N min » et le motif
+  d'échec sous « Relancer le robot ».
+- Tests : `RetoursDuDeuxDecembreTest` (+5), `FneModeBancaireTest` (+2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

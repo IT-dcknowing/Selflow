@@ -988,7 +988,7 @@ class FneDashboardControleur
         $parPage = 20;
 
         if ($flux === 'ventes') {
-            $query = Vente::with(['client', 'pointDeVente', 'parent', 'pieceLiee'])
+            $query = Vente::with(['client', 'pointDeVente', 'parent', 'pieceLiee', 'details'])
                 ->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id))
                 ->where('etape', 'Facture');
             $this->filtrerPeriode($query, 'date_vente', $request);
@@ -1046,8 +1046,10 @@ class FneDashboardControleur
                     'num_piece' => $v->numero_facture,
                     'num_fne' => $v->numero_fne,
                     'tiers' => $v->client?->nom ?? 'Client de passage',
+                    'num_fne_court' => self::numeroFneCourt($v->numero_fne),
                     'ht' => (float) $v->montant_ht,
-                    'tva' => (float) $v->montant_tva,
+                    'tva' => self::tvaDeLaVente($v),
+                    'timbre' => (float) $v->timbre_quittance,
                     'ttc' => (float) $v->montant_ttc,
                     'normalise' => (bool) $v->normalise,
                     'date' => $v->date_vente?->toDateString(),
@@ -1146,7 +1148,9 @@ class FneDashboardControleur
                     'num_fne' => $a->numero_fne ?: ($certifiees[$a->id] ?? null),
                     'tiers' => $a->fournisseur?->nom ?? '—',
                     'ht' => (float) $a->montant_ht,
+                    'num_fne_court' => self::numeroFneCourt($a->numero_fne ?: ($certifiees[$a->id] ?? null)),
                     'tva' => (float) $a->montant_tva,
+                    'timbre' => \App\Modules\Admin\Services\TimbreQuittanceService::pourAchat($a),
                     'ttc' => (float) $a->montant_ttc,
                     'normalise' => (bool) $a->normalise || isset($certifiees[$a->id]),
                     'date' => $a->date_achat?->toDateString(),
@@ -1290,7 +1294,7 @@ class FneDashboardControleur
             });
         }
 
-        return $query->orderByDesc('date_facture')->get()->map(fn (PortailFneFactureRecue $f) => [
+        return $query->with('lignes')->orderByDesc('date_facture')->get()->map(fn (PortailFneFactureRecue $f) => [
             'id' => $f->id,
             'type_doc' => $f->subtype === 'refund' ? 'Avoir fournisseur' : $f->libelleDuSousType(),
             'is_recu' => (bool) $f->est_rne,
@@ -1300,8 +1304,10 @@ class FneDashboardControleur
             'num_piece' => '—',
             'num_fne' => $f->reference,
             'tiers' => $f->emetteur_nom ?: ($f->emetteur_ncc ?: '—'),
+            'num_fne_court' => self::numeroFneCourt($f->reference),
             'ht' => (float) $f->montant_ht,
-            'tva' => (float) $f->montant_tva,
+            'tva' => self::tvaDuPortail($f),
+            'timbre' => (float) ($f->timbre_fiscal ?? 0),
             'ttc' => (float) $f->montant_ttc,
             // Certifiée, mais par le fournisseur : c'est bien une pièce que la
             // DGI détient, et l'afficher « non normalisée » serait faux.
@@ -1657,5 +1663,47 @@ class FneDashboardControleur
         }
 
         return response()->json($data);
+    }
+
+    /**
+     * La TVA d'une vente, lue sur ses lignes.
+     *
+     * L'en-tête d'une pièce intégrée depuis le portail porte le total des
+     * taxes de la plateforme, timbre compris : la colonne TVA affichait alors
+     * le timbre sur des ventes sans TVA, voire une TVA plus forte que le HT.
+     * Les lignes, elles, portent la TVA de leur taux. La remise globale en
+     * pourcentage s'applique comme sur la facture ; une pièce sans ligne garde
+     * l'en-tête.
+     */
+    public static function tvaDeLaVente(Vente $v): float
+    {
+        if ($v->relationLoaded('details') ? $v->details->isEmpty() : !$v->details()->exists()) {
+            return (float) $v->montant_tva;
+        }
+
+        $tva = (float) $v->details->sum('montant_tva') * (1 - (float) ($v->remise_taux ?? 0) / 100);
+
+        return round(max(0, $tva), 2);
+    }
+
+    /** La TVA d'une pièce du portail : ses lignes d'abord, l'en-tête sans le timbre sinon. */
+    public static function tvaDuPortail(PortailFneFactureRecue $f): float
+    {
+        $lignes = $f->relationLoaded('lignes') ? $f->lignes : $f->lignes()->get();
+        if ($lignes->isNotEmpty() && $lignes->contains(fn ($l) => $l->montant_tva !== null)) {
+            return round((float) $lignes->sum('montant_tva'), 2);
+        }
+
+        return round(max(0, (float) $f->montant_tva - (float) ($f->timbre_fiscal ?? 0)), 2);
+    }
+
+    /** Le numéro FNE sans le NCC qui le préfixe (« 2504485H26000000012 » → « 26000000012 »). */
+    public static function numeroFneCourt(?string $numero): ?string
+    {
+        if ($numero === null || $numero === '') {
+            return null;
+        }
+
+        return preg_replace('/^\d{7}[A-Z]/', '', $numero) ?: $numero;
     }
 }

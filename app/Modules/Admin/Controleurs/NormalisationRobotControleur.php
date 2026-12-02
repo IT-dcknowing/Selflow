@@ -22,7 +22,9 @@ class NormalisationRobotControleur extends Controller
         } catch (\DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
-        ScraperPortailFneService::lancerNormalisation($demande->login);
+        if (! NormalisationParRobotService::lancer($demande) && $demande->fresh()->statut === 'echec') {
+            return back()->with('error', 'Facture ' . $vente->numero_facture . ' : ' . ($demande->fresh()->message ?: 'le robot n\'a pas pu démarrer (voir le journal).'));
+        }
 
         return back()->with('succes', 'Facture ' . $vente->numero_facture . ' confiée au robot du portail FNE ('
             . ($demande->mode === 'generer' ? 'certification' : 'saisie et sauvegarde, sans certification') . ').');

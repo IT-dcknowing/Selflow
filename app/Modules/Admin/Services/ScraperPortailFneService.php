@@ -528,14 +528,39 @@ class ScraperPortailFneService
      * Lancer le robot de normalisation pour ce login (30/11/2026) : il saisit
      * sur le portail les factures déposées dans `normalisations/demandes`.
      */
+    /** Pourquoi le dernier lancement du robot de normalisation n'a pas eu lieu. */
+    public static ?string $raisonNonLancement = null;
+
+    /** Vrai quand la cause ne se lèvera pas seule (login, mot de passe) : la pièce échoue aussitôt. */
+    public static bool $nonLancementDefinitif = false;
+
     public static function lancerNormalisation(string $login): bool
     {
         $login = strtoupper(trim($login));
-        if ($login === '' || ! self::loginAutorise($login) || ! config('selflow.portail_fne.scraper.actif')
-            || ! \App\Modules\Admin\Services\NormalisationParRobotService::actif()) {
+        self::$raisonNonLancement = null;
+        self::$nonLancementDefinitif = false;
+        // Un refus silencieux laissait la pièce « En attente du robot » des
+        // dizaines de minutes (02/12/2026) : chaque refus dit sa raison.
+        if ($login === '' || ! self::loginAutorise($login)) {
+            self::$raisonNonLancement = "le login {$login} n'est pas un NCC autorisé pour le robot";
+            self::$nonLancementDefinitif = true;
+
+            return false;
+        }
+        if (! config('selflow.portail_fne.scraper.actif')) {
+            self::$raisonNonLancement = 'le robot du portail est désactivé sur ce serveur (selflow.portail_fne.scraper.actif)';
+
+            return false;
+        }
+        if (! \App\Modules\Admin\Services\NormalisationParRobotService::actif()) {
+            self::$raisonNonLancement = 'la normalisation par le robot est désactivée sur ce serveur';
+
             return false;
         }
         if (! self::synchroniserIdentifiants($login)) {
+            self::$raisonNonLancement = "l'accès au portail (mot de passe) de {$login} est absent ou illisible";
+            self::$nonLancementDefinitif = true;
+
             return false;
         }
         $node = (string) config('selflow.portail_fne.scraper.node');
@@ -556,6 +581,7 @@ class ScraperPortailFneService
             return true;
         } catch (\Throwable $e) {
             self::tracer('error', "fne[{$login}] : normalisation par le robot impossible — " . $e->getMessage());
+            self::$raisonNonLancement = 'le robot n\'a pas pu démarrer : ' . $e->getMessage();
 
             return false;
         }

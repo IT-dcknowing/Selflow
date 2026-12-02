@@ -506,17 +506,47 @@ async function passage() {
   const login = String(positions[0] || '').toUpperCase();
   if (!login) throw new Error('Login (NCC) manquant.');
   const motDePasse = positions[1] || motDePassePour(login, lireMagasin());
-  if (!motDePasse) throw new Error(`Aucun mot de passe pour ${login} dans identifiants.json.`);
 
   const dossierDemandes = path.join(dossierDepot(), 'normalisations', 'demandes', login);
   const dossierResultats = path.join(dossierDepot(), 'normalisations', 'resultats');
   const fichiers = reconnaissance ? [] : (fs.existsSync(dossierDemandes) ? fs.readdirSync(dossierDemandes).filter(f => f.endsWith('.json')).sort() : []);
-  if (!reconnaissance && !fichiers.length) { dire('INFO', `${login} : aucune facture à normaliser.`); return; }
+  // Une erreur avant ou pendant le passage (navigateur, connexion) laissait
+  // les pièces « En attente du robot » sans fin (02/12/2026) : chacune
+  // reçoit désormais un résultat d'échec qui dit pourquoi.
+  const echouerLeReste = (raison) => {
+    try {
+      fs.mkdirSync(dossierResultats, { recursive: true });
+      fs.mkdirSync(path.join(dossierDemandes, 'traitees'), { recursive: true });
+      for (const fichier of fs.readdirSync(dossierDemandes).filter(f => f.endsWith('.json'))) {
+        let d = {};
+        try { d = JSON.parse(fs.readFileSync(path.join(dossierDemandes, fichier), 'utf-8')); } catch (_) { /* illisible */ }
+        fs.renameSync(path.join(dossierDemandes, fichier), path.join(dossierDemandes, 'traitees', fichier));
+        const id = d.demande_id || fichier.replace(/\.json$/, '');
+        fs.writeFileSync(path.join(dossierResultats, `${id}.json`), JSON.stringify({
+          demande_id: id, vente_id: d.vente_id || null, achat_id: d.achat_id || null, document: d.document || 'facture',
+          statut: 'echec', message: `Robot arrêté : ${raison}`, reference: null, ecarts: null, capture: null,
+        }, null, 2), 'utf-8');
+      }
+    } catch (e) { dire('ERREUR', `résultats d'échec non écrits : ${e.message}`); }
+  };
 
-  const navigateur = await lancerNavigateur('normalisation', {
-    headless: process.env.FNE_HEADLESS !== 'false',
-    args: ['--no-sandbox', '--single-process', '--no-zygote'],
-  });
+  if (!reconnaissance && !fichiers.length) { dire('INFO', `${login} : aucune facture à normaliser.`); return; }
+  if (!motDePasse) {
+    const raison = `aucun mot de passe pour ${login} dans identifiants.json`;
+    if (!reconnaissance) echouerLeReste(raison);
+    throw new Error(raison);
+  }
+
+  let navigateur;
+  try {
+    navigateur = await lancerNavigateur('normalisation', {
+      headless: process.env.FNE_HEADLESS !== 'false',
+      args: ['--no-sandbox', '--single-process', '--no-zygote'],
+    });
+  } catch (e) {
+    if (!reconnaissance) echouerLeReste(`le navigateur n'a pas démarré (${e.message})`);
+    throw e;
+  }
   try {
     if (reconnaissance) { await reconnaitre(navigateur, login, motDePasse); return; }
     fs.mkdirSync(dossierResultats, { recursive: true });
@@ -528,12 +558,27 @@ async function passage() {
       // Retirée de la file AVANT l'envoi : une demande ne part jamais deux fois.
       fs.renameSync(chemin, path.join(dossierDemandes, 'traitees', fichier));
       dire('INFO', `-- ${login} : facture ${demande.numero_selflow} (${demande.mode}) --`);
-      const resultat = await traiterUneDemande(navigateur, login, motDePasse, demande);
+      // Cinq minutes au plus par pièce : au-delà, le portail ne répond plus.
+      const delai = Number(process.env.FNE_DELAI_PIECE_MS || 300000);
+      const resultat = await Promise.race([
+        traiterUneDemande(navigateur, login, motDePasse, demande),
+        new Promise(r => setTimeout(() => r({
+          demande_id: demande.demande_id, vente_id: demande.vente_id, achat_id: demande.achat_id || null, document: demande.document || 'facture',
+          statut: 'echec', message: `Le portail n'a pas répondu en ${Math.round(delai / 60000)} min : rien n'est confirmé. Vérifiez sur le portail avant de relancer.`,
+          reference: null, ecarts: null, capture: null, expire: true,
+        }), delai)),
+      ]);
       fs.writeFileSync(path.join(dossierResultats, `${demande.demande_id}.json`), JSON.stringify(resultat, null, 2), 'utf-8');
       dire(resultat.statut === 'echec' ? 'ERREUR' : 'INFO', `   ${resultat.statut} : ${resultat.message}`);
+      // La saisie expirée tourne peut-être encore : on arrête tout plutôt que
+      // d'enchaîner une autre pièce dans le même navigateur.
+      if (resultat.expire) { echouerLeReste(`la pièce ${demande.numero_selflow} n'a pas abouti à temps ; relancez`); break; }
     }
+  } catch (e) {
+    if (!reconnaissance) echouerLeReste(e.message);
+    throw e;
   } finally {
-    await navigateur.close();
+    await navigateur.close().catch(() => {});
   }
 }
 

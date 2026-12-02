@@ -268,7 +268,22 @@
     </div>
 @endif
 
-<div class="card">
+<style>
+    /* Plein écran (02/12/2026) : le tableau ne change pas, il prend la fenêtre. */
+    .liste-pleine { position:fixed !important; inset:0; z-index:9000; margin:0 !important; border-radius:0 !important; overflow:auto; background:var(--bg, #fff); }
+    .liste-pleine .table-wrap { overflow:visible; }
+</style>
+<div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+    <button type="button" class="btn btn-outline btn-sm" id="btn-liste-pleine" onclick="basculerListePleine()" style="padding:6px 12px; font-size:12px; font-weight:600;">
+        <i class="fas fa-expand"></i> <span>Plein écran</span>
+    </button>
+</div>
+<div class="card" id="carte-liste-ventes">
+    <div id="sortie-plein-ecran" style="display:none; justify-content:flex-end; padding:8px 12px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="basculerListePleine(false)" style="padding:6px 12px; font-size:12px; font-weight:600;">
+            <i class="fas fa-compress"></i> Quitter le plein écran
+        </button>
+    </div>
     @if($activerSelectionGroup)
         <div id="batch-actions-panel" style="background: #f8fafc; border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
             <span style="font-weight: 700; color: var(--text-2); font-size: 13px;">
@@ -435,7 +450,15 @@
                 </tr>
             </thead>
             <tbody>
-                @php $entrepriseNormalisation = Auth::user()->entreprise; @endphp
+                @php
+                    $entrepriseNormalisation = Auth::user()->entreprise;
+                    // Les pièces que le robot du portail a fait normaliser : leur
+                    // « Oui » porte un petit R (02/12/2026) ; l'API, rien.
+                    $normaliseesParLeRobot = \App\Support\Structure::aTable('normalisations_robot')
+                        ? \App\Modules\Admin\Modeles\NormalisationRobot::whereIn('vente_id', $ventes->pluck('id'))
+                            ->where('statut', 'generee')->pluck('vente_id')->flip()
+                        : collect();
+                @endphp
                 @foreach($ventes as $vente)
                 @php
                     $routeImprimer = $isCaissier ? route('caissier.ventes.imprimer', $vente) : route('admin.ventes.imprimer', $vente);
@@ -462,7 +485,11 @@
                         @endif
                     </td>
                     @endif
-                    <td style="font-weight:700; color:var(--primary); white-space: nowrap;">{{ $vente->numero_facture }}</td>
+                    <td style="font-weight:700; color:var(--primary); white-space: nowrap;">{{ $vente->numero_facture }}
+                        @if(filled($vente->numero_fne))
+                            <div style="font-size:10.5px; font-weight:600; color:var(--text-3);" title="Numéro FNE (sans le NCC) : {{ $vente->numero_fne }}">{{ \App\Modules\Admin\Controleurs\FneDashboardControleur::numeroFneCourt($vente->numero_fne) }}</div>
+                        @endif
+                    </td>
                     <td style="white-space: nowrap;">{{ $vente->date_vente?->format('d/m/Y') ?? '—' }}</td>
                     <td style="white-space: nowrap;" title="Date et heure de création dans Selflow">{{ $vente->created_at?->format('d/m/Y H:i') ?? '—' }}</td>
                     <td style="white-space: nowrap;">{{ $vente->client?->nom ?? 'Passage' }}
@@ -540,6 +567,9 @@
                         @if($vente->normalise)
                             <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Facture normalisée avec succès par la DGI">
                                 <i class="fas fa-check-circle" style="color:#16a34a;"></i> Oui
+                                @if(isset($normaliseesParLeRobot[$vente->id]))
+                                    <sup style="font-size:9px; font-weight:900; background:#15803d; color:#fff; border-radius:4px; padding:0 3px; margin-left:1px;" title="Normalisée par le robot du portail FNE">R</sup>
+                                @endif
                             </span>
                         @elseif($vente->estAnnulee() || ($vente->type_facture === 'avoir' && $vente->estAnnulationInterne()))
                             {{-- 30/11/2026 : une pièce annulée ne part plus à la DGI ; elle
@@ -796,6 +826,7 @@
                                     <span style="font-size:11px; font-weight:700; color:{{ $__suivi->statut === 'en_attente' ? '#b45309' : '#047857' }};" title="{{ $__suivi->message }}">
                                         <i class="fas fa-robot"></i> {{ \App\Modules\Admin\Modeles\NormalisationRobot::STATUTS[$__suivi->statut] ?? $__suivi->statut }}
                                         @if(($__suivi->portail ?? 'test') !== 'production') <span style="color:#7c3aed;">(portail de test)</span> @endif
+                                        @if($__suivi->statut === 'en_attente') <span style="font-weight:500; color:var(--text-3);">· depuis {{ (int) $__suivi->created_at?->diffInMinutes(now()) }} min</span> @endif
                                     </span>
                                 @else
                                     <form method="POST" action="{{ route('admin.ventes.normaliser_robot', $vente) }}" style="display:inline; margin:0;">
@@ -805,6 +836,11 @@
                                             <i class="fas fa-robot"></i> {{ $__suivi ? ($__suivi->statut === 'sauvegardee' ? 'Enregistrée sur la FNE · relancer' : 'Relancer le robot') : 'Normaliser par le robot' }}
                                         </button>
                                     </form>
+                                    @if($__suivi && $__suivi->statut === 'echec' && filled($__suivi->message))
+                                        <div style="font-size:10.5px; color:#b91c1c; max-width:260px; white-space:normal; margin-top:3px;" title="{{ $__suivi->message }}">
+                                            <i class="fas fa-triangle-exclamation"></i> {{ \Illuminate\Support\Str::limit($__suivi->message, 140) }}
+                                        </div>
+                                    @endif
                                 @endif
                             @endif
                             {{-- Dupliquer (30/11/2026) : la nouvelle vente s'ouvre avec tout repris. --}}
@@ -842,6 +878,17 @@
 </div>
 
 <script>
+function basculerListePleine(forcer) {
+    const carte = document.getElementById('carte-liste-ventes');
+    const plein = forcer !== undefined ? forcer : !carte.classList.contains('liste-pleine');
+    carte.classList.toggle('liste-pleine', plein);
+    document.getElementById('sortie-plein-ecran').style.display = plein ? 'flex' : 'none';
+    document.body.style.overflow = plein ? 'hidden' : '';
+}
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('carte-liste-ventes')?.classList.contains('liste-pleine')) basculerListePleine(false);
+});
+
 function telechargerDirectement(url) {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'absolute';

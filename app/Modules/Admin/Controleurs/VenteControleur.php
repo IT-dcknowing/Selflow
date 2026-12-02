@@ -1846,7 +1846,7 @@ class VenteControleur
      * a été payée en espèces, le remboursement. Partagé par l'avoir et par
      * l'annulation d'une facture non normalisée (16/10/2026).
      */
-    private static function etablirUnAvoirTotal(Vente $vente, string $raison): int
+    public static function etablirUnAvoirTotal(Vente $vente, string $raison): int
     {
         $avoirId = null;
 

@@ -92,7 +92,7 @@ class NormalisationParRobotService
         }
         try {
             $demande = self::demanderBapa($achat, auth()->id());
-            ScraperPortailFneService::lancerNormalisation($demande->login);
+            NormalisationParRobotService::lancer($demande);
         } catch (\DomainException $e) {
             Log::info('[normalisation robot] ' . $achat->numero_facture . ' : ' . $e->getMessage());
         }
@@ -168,7 +168,7 @@ class NormalisationParRobotService
             if (! NormalisationRobot::where('vente_id', $vente->id)->where('statut', 'en_attente')->exists()
                 && ! $vente->normalise && blank($vente->numero_fne)) {
                 $demande = self::demander($vente, auth()->id());
-                ScraperPortailFneService::lancerNormalisation($demande->login);
+                NormalisationParRobotService::lancer($demande);
             }
         } catch (\DomainException $e) {
             Log::info('[normalisation robot] ' . $vente->numero_facture . ' : ' . $e->getMessage());
@@ -414,5 +414,60 @@ class NormalisationParRobotService
         }
 
         return $chemin;
+    }
+
+    /** Au-delà, une demande sans réponse est en échec (02/12/2026 : 20 à 30 min d'attente). */
+    public const DELAI_SANS_REPONSE_MINUTES = 10;
+
+    /**
+     * Les demandes que le robot n'a pas rendues : passées en échec, avec la
+     * raison quand on la connaît, et retirées de la file pour qu'une relance
+     * ne les envoie jamais deux fois.
+     */
+    public static function surveiller(?string $raison = null, ?string $login = null, bool $immediat = false): int
+    {
+        if (! \App\Support\Structure::aTable('normalisations_robot')) {
+            return 0;
+        }
+        $limite = now()->subMinutes(self::DELAI_SANS_REPONSE_MINUTES);
+        $n = 0;
+        NormalisationRobot::where('statut', 'en_attente')
+            ->when($login, fn ($q) => $q->where('login', $login))
+            ->when(! $immediat, fn ($q) => $q->where('created_at', '<=', $limite))
+            ->orderBy('id')->each(function (NormalisationRobot $d) use ($raison, &$n) {
+                $enFile = self::dossier('demandes/' . $d->login) . '/' . $d->id . '.json';
+                $prise = is_file(self::dossier('demandes/' . $d->login . '/traitees') . '/' . $d->id . '.json');
+                if (is_file($enFile)) {
+                    @rename($enFile, self::dossier('demandes/' . $d->login . '/traitees') . '/' . $d->id . '.json');
+                }
+                $message = $raison
+                    ? 'Robot non lancé : ' . $raison . '.'
+                    : (! $prise && filled($d->message) ? $d->message . ' Sans réponse après ' . self::DELAI_SANS_REPONSE_MINUTES . ' min.' : null)
+                    ?? ($prise
+                        ? 'Le robot a pris la pièce mais n\'a rendu aucun résultat en ' . self::DELAI_SANS_REPONSE_MINUTES . ' min (arrêt pendant la saisie). Relancez, ou normalisez par l\'API.'
+                        : 'Le robot n\'a pas répondu en ' . self::DELAI_SANS_REPONSE_MINUTES . ' min (non démarré sur le serveur). Relancez, ou normalisez par l\'API.');
+                $d->forceFill(['statut' => 'echec', 'message' => $message, 'traitee_le' => now()])->save();
+                $n++;
+            });
+
+        return $n;
+    }
+
+    /** Lance le robot pour cette demande ; s'il ne peut pas partir, la pièce le dit aussitôt. */
+    public static function lancer(NormalisationRobot $demande): bool
+    {
+        if (ScraperPortailFneService::lancerNormalisation($demande->login)) {
+            return true;
+        }
+        $raison = ScraperPortailFneService::$raisonNonLancement;
+        if ($raison && ScraperPortailFneService::$nonLancementDefinitif) {
+            self::surveiller($raison, $demande->login, true);
+        } elseif ($raison) {
+            // La cause peut se lever (robot rallumé) : la pièce attend, avec
+            // sa raison, jusqu'au délai de surveillance.
+            $demande->forceFill(['message' => 'Robot non lancé : ' . $raison . '.'])->save();
+        }
+
+        return false;
     }
 }

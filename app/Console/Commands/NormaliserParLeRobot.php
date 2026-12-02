@@ -29,9 +29,26 @@ class NormaliserParLeRobot extends Command
             return self::SUCCESS;
         }
 
+        // Ce qui attend depuis trop longtemps passe en échec, avec sa raison.
+        $expirees = NormalisationParRobotService::surveiller();
+        if ($expirees) {
+            $this->line("{$expirees} demande(s) sans réponse passée(s) en échec.");
+        }
+
         $logins = NormalisationRobot::where('statut', 'en_attente')->distinct()->pluck('login');
         foreach ($logins as $login) {
-            $this->line($login . ' : ' . (ScraperPortailFneService::lancerNormalisation($login) ? 'robot lancé' : 'non lancé (voir le journal)'));
+            $lance = ScraperPortailFneService::lancerNormalisation($login);
+            $this->line($login . ' : ' . ($lance ? 'robot lancé' : 'non lancé — ' . (ScraperPortailFneService::$raisonNonLancement ?? 'voir le journal')));
+            // Rien ne changera tant que la cause demeure : la pièce le dit
+            // tout de suite au lieu d'attendre.
+            if (! $lance && ScraperPortailFneService::$raisonNonLancement) {
+                if (ScraperPortailFneService::$nonLancementDefinitif) {
+                    NormalisationParRobotService::surveiller(ScraperPortailFneService::$raisonNonLancement, $login, true);
+                } else {
+                    NormalisationRobot::where('statut', 'en_attente')->where('login', $login)
+                        ->update(['message' => 'Robot non lancé : ' . ScraperPortailFneService::$raisonNonLancement . '.']);
+                }
+            }
         }
 
         return self::SUCCESS;
