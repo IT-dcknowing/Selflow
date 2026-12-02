@@ -65,14 +65,14 @@ class FneModeBancaireTest extends TestCase
         $this->assertSame('cash', $this->paymentMethodPour(['mode_paiement' => 'Caisse']));
     }
 
-    public function test_la_correction_fait_l_avoir_puis_la_facture_en_cheque_non_payee(): void
+    public function test_la_correction_fait_l_avoir_puis_la_facture_a_terme(): void
     {
         $client = Client::create(['entreprise_id' => $this->e->id, 'nom' => 'ORANGE CI']);
         $garde = Client::create(['entreprise_id' => $this->e->id, 'nom' => 'B-HOME SARL']);
         $this->e->fneCredential()->firstOrCreate([], ['cle_reelle' => 'cle-de-test', 'statut' => 'validee']);
         foreach ([[$client, 'F-A'], [$garde, 'F-B']] as [$c, $num]) {
             $v = Vente::create(['point_de_vente_id' => $this->site->id, 'client_id' => $c->id, 'numero_facture' => $num, 'date_vente' => '2026-11-30',
-                'mode_paiement' => 'Espèces', 'montant_ht' => 250000, 'montant_tva' => 45000, 'montant_ttc' => 295000, 'etape' => 'Facture', 'statut' => 'Payé',
+                'mode_paiement' => 'Banque : SGBCI', 'moyen_bancaire' => 'virement', 'montant_ht' => 250000, 'montant_tva' => 45000, 'montant_ttc' => 295000, 'etape' => 'Facture', 'statut' => 'Payé',
                 'normalise' => true, 'fne_invoice_id' => 'uuid-' . $num, 'numero_fne' => '9606123E2600000000' . $num[2], 'autres_mentions' => 'Facture du mois de novembre 2026', 'fne_timbre_fiscal' => 500]);
             VenteDetail::create(['vente_id' => $v->id, 'libelle_virtuel' => "Honoraire d'assistance du mois de novembre 2026", 'quantite' => 1, 'unite' => 'Unité',
                 'prix_unitaire' => 250000, 'montant_tva' => 45000, 'montant_ttc' => 295000, 'fne_invoice_item_id' => 'item-' . $num]);
@@ -87,13 +87,14 @@ class FneModeBancaireTest extends TestCase
         $this->assertSame(0, Vente::where('type_facture', 'avoir')->where('parent_id', Vente::where('numero_facture', 'F-B')->value('id'))->count());
 
         $nouvelle = Vente::where('client_id', $client->id)->where('id', '>', $avoir->id)->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))->firstOrFail();
-        $this->assertSame('Banque : SGBCI', $nouvelle->mode_paiement);
-        $this->assertSame('cheque', $nouvelle->moyen_bancaire);
+        // « À terme » par défaut (propriétaire, 02/12/2026).
+        $this->assertSame('Crédit', $nouvelle->mode_paiement);
         $this->assertSame('Crédit', $nouvelle->statut);
+        $this->assertEquals(0, (float) $nouvelle->timbre_quittance);
         $this->assertSame('2026-11-30', $nouvelle->date_vente->toDateString());
         $this->assertSame('Facture du mois de novembre 2026', $nouvelle->autres_mentions);
         $this->assertEquals(295000, (float) $nouvelle->montant_ttc);
         $this->assertTrue((bool) $nouvelle->normalise);
-        $this->assertSame('check', json_decode(collect(Http::recorded())->last()[0]->body(), true)['paymentMethod']);
+        $this->assertSame('deferred', json_decode(collect(Http::recorded())->last()[0]->body(), true)['paymentMethod']);
     }
 }

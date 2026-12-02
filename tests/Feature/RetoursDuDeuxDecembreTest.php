@@ -118,4 +118,15 @@ class RetoursDuDeuxDecembreTest extends TestCase
             ->assertSuccessful();
         $this->assertSame(3, Vente::count());
     }
+
+    public function test_le_controle_signale_une_facture_certifiee_en_especes_contre_selflow(): void
+    {
+        Vente::create(['point_de_vente_id' => $this->site->id, 'numero_facture' => 'VTE-CTRL-1', 'date_vente' => '2026-11-30',
+            'mode_paiement' => 'Banque : SGBCI', 'montant_ht' => 150000, 'montant_tva' => 0, 'montant_ttc' => 150000, 'etape' => 'Facture',
+            'statut' => 'Payé', 'normalise' => true, 'fne_montant_ttc' => 150500, 'fne_montant_tva' => 0, 'fne_timbre_fiscal' => 500]);
+
+        $this->artisan('selflow:controler-factures-fne', ['--entreprise' => 'Retours SARL'])
+            ->expectsOutputToContain('1 facture(s) avec un écart')
+            ->assertSuccessful();
+    }
 }

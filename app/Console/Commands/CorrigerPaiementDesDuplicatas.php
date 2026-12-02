@@ -36,8 +36,9 @@ class CorrigerPaiementDesDuplicatas extends Command
         {--depuis=2026-11-30 : factures créées à partir de cette date}
         {--garder=LA FABRIQUE,AFRICA MOOV,B-HOME : clients à ne pas toucher, séparés par des virgules}
         {--ids= : numéros (id) des factures à corriger, à la place de la recherche}
-        {--moyen=cheque : moyen bancaire de la facture rétablie (cheque, virement, carte)}
-        {--a-terme : rétablir la facture « à terme » (Crédit) au lieu de Banque / chèque}
+        {--numeros= : numéros de facture (VTE-301126-093,...) à corriger, à la place de la recherche}
+        {--cheque : rétablir en Banque / chèque non payé au lieu de « À terme »}
+        {--moyen=cheque : moyen bancaire avec --cheque (cheque, virement, carte)}
         {--appliquer : établir les avoirs et les nouvelles factures}';
 
     protected $description = 'Avoir + nouvelle facture en banque pour les duplicatas partis en caisse.';
@@ -56,15 +57,17 @@ class CorrigerPaiementDesDuplicatas extends Command
             return self::SUCCESS;
         }
 
-        $this->table(['id', 'N° facture', 'N° FNE', 'Date', 'Client', 'TTC', 'Mode', 'Créée le', 'Avoir DGI possible'], $candidates->map(fn (Vente $v) => [
-            $v->id, $v->numero_facture, $v->numero_fne, $v->date_vente?->format('d/m/Y'), $v->client?->nom ?? 'Passage',
-            number_format((float) $v->montant_ttc, 0, ',', ' '), $v->mode_paiement, $v->created_at?->format('d/m/Y H:i'),
+        $f = fn ($n) => $n === null ? '—' : number_format((float) $n, 0, ',', ' ');
+        $this->table(['id', 'N° facture', 'N° FNE', 'Client', 'HT', 'TVA', 'TTC', 'TTC DGI', 'Timbre DGI', 'Mode Selflow', 'Avoir DGI possible'], $candidates->map(fn (Vente $v) => [
+            $v->id, $v->numero_facture, $v->numero_fne, mb_strimwidth($v->client?->nom ?? 'Passage', 0, 28, '…'),
+            $f($v->montant_ht), $f($v->montant_tva), $f($v->montant_ttc), $f($v->fne_montant_ttc), $f($v->fne_timbre_fiscal),
+            $v->mode_paiement . ($v->moyen_bancaire ? ' / ' . $v->moyen_bancaire : ''),
             self::avoirCertifiable($v) ? 'oui' : 'NON (identifiants FNE absents)',
         ])->all());
         $route = $entreprise->fneCredential?->route_normalisation ?? 'api';
         $this->line('Route de normalisation de l\'entreprise : ' . strtoupper($route) . ($route === 'robot' ? ' — à repasser sur API avant --appliquer.' : '.'));
         $this->info($candidates->count() . ' facture(s) : avoir puis nouvelle facture '
-            . ($this->option('a-terme') ? 'à terme (Crédit).' : 'en banque (' . $this->option('moyen') . '), non payée (à crédit).'));
+            . (! $this->option('cheque') ? '« À terme » (Crédit, non payée).' : 'en banque (' . $this->option('moyen') . '), non payée.'));
 
         if (! $this->option('appliquer')) {
             $this->line('Aperçu seulement. Relancez avec --appliquer pour corriger.');
@@ -96,12 +99,13 @@ class CorrigerPaiementDesDuplicatas extends Command
 
         // 02/12/2026 (propriétaire) : la facture rétablie est réglée par
         // banque, en chèque, mais rien n'est encaissé — elle reste due
-        // (statut Crédit) jusqu'au règlement réel. `--a-terme` la rétablit à
-        // terme, ce que la DGI imprime « À terme ».
-        $paiement = $this->option('a-terme')
+        // (statut Crédit) jusqu'au règlement réel. Par défaut « À terme »
+        // (Crédit, `deferred` à la DGI) — préférence du propriétaire ;
+        // `--cheque` la rétablit en Banque / chèque non payé.
+        $paiement = ! $this->option('cheque')
             ? ['mode_paiement' => 'Crédit']
             : array_filter(DuplicationPieceService::paiementDe('Banque', (string) $this->option('moyen'), (int) $entreprise->id)) + ['montant_paye' => '0'];
-        if (! $this->option('a-terme') && empty($paiement['banque_id'])) {
+        if ($this->option('cheque') && empty($paiement['banque_id'])) {
             $this->error("L'entreprise n'a aucune banque au plan comptable : rien n'est fait.");
 
             return self::FAILURE;
@@ -196,13 +200,23 @@ class CorrigerPaiementDesDuplicatas extends Command
 
             return $requete->whereIn('id', $ids)->orderBy('id')->get();
         }
+        if (filled($this->option('numeros'))) {
+            $numeros = array_values(array_filter(array_map('trim', explode(',', (string) $this->option('numeros')))));
+
+            return $requete->whereIn('numero_facture', $numeros)->orderBy('id')->get();
+        }
 
         $garder = collect(explode(',', (string) $this->option('garder')))->map(fn ($n) => self::cle($n))->filter()->values();
 
         return $requete->where('normalise', true)
-            ->where('archived', false)
+            ->where(fn ($q) => $q->whereNull('archived')->orWhere('archived', false))
             ->where('created_at', '>=', $this->option('depuis'))
-            ->where(fn ($q) => $q->where('mode_paiement', 'like', 'Esp%')->orWhere('mode_paiement', 'like', 'Caisse%'))
+            // Partie en espèces À LA DGI : soit la vente l'est dans Selflow,
+            // soit la DGI a retenu un timbre — elle ne le fait que sur des
+            // espèces. C'est le cas des duplicatas « Banque : … » du 30/11,
+            // certifiés « Espèces » avant la correction de FneService.
+            ->where(fn ($q) => $q->where('mode_paiement', 'like', 'Esp%')->orWhere('mode_paiement', 'like', 'Caisse%')
+                ->orWhere('fne_timbre_fiscal', '>', 0))
             ->orderBy('id')->get()
             ->reject(fn (Vente $v) => $garder->contains(fn ($g) => str_contains(self::cle($v->client?->nom ?? ''), $g)))
             // Déjà avoirée : rien à refaire.

@@ -429,7 +429,9 @@
                     <th style="white-space: nowrap;">Client</th>
                     <th style="white-space: nowrap;">Point de vente</th>
                     <th style="white-space: nowrap;">HT</th>
-                    <th style="white-space: nowrap;" title="Total TTC incluant le timbre de quittance s'il s'applique">TTC</th>
+                    <th style="white-space: nowrap;">TVA</th>
+                    <th style="white-space: nowrap;" title="Timbre de quittance (règlement en espèces), retenu par la DGI">Timbre</th>
+                    <th style="white-space: nowrap;" title="HT + TVA. Le net à payer (timbre et taxes compris) est indiqué dessous.">TTC</th>
                     {{-- Mode paiement seulement pour les factures --}}
                     @if(!$estDevisOuBC)
                     <th style="white-space: nowrap;">Mode paiement</th>
@@ -509,11 +511,16 @@
                     <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">
                         {{ number_format($montantHtLigne, 0, ',', ' ') }} F
                     </td>
+                    {{-- 02/12/2026 : chaque montant à sa place. La TVA vient des
+                         lignes (0 quand il n'y en a pas) ; le timbre a sa colonne
+                         au lieu de gonfler le TTC. --}}
+                    @php $tvaLigne = \App\Modules\Admin\Controleurs\FneDashboardControleur::tvaDeLaVente($vente); @endphp
+                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($tvaLigne, 0, ',', ' ') }} F</td>
+                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($timbreLigne, 0, ',', ' ') }} F</td>
                     <td style="font-weight:700; color:var(--text); white-space: nowrap;">
-                        {{ number_format($netAPayerLigne, 0, ',', ' ') }} F
-                        @if($timbreLigne > 0)
-                            <span title="dont {{ number_format($timbreLigne, 0, ',', ' ') }} F de timbre de quittance"
-                                  style="font-size:10px; color:var(--text-3); font-weight:500; margin-left:2px;">*</span>
+                        {{ number_format((float) $vente->montant_ttc, 0, ',', ' ') }} F
+                        @if(abs($netAPayerLigne - (float) $vente->montant_ttc) >= 1)
+                            <div style="font-size:10px; color:var(--text-3); font-weight:500;" title="TTC + timbre + taxes parafiscales">net {{ number_format($netAPayerLigne, 0, ',', ' ') }} F</div>
                         @endif
                     </td>
 
@@ -651,27 +658,46 @@
                          commandes ; ce ne sont pas des actions, ce sont des
                          documents. --}}
                     <td style="white-space: nowrap;">
-                        <div style="display:flex; gap:6px; align-items:center;">
-                            <a href="{{ $routeImprimer }}" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
-                               title="{{ $estDevisOuBC ? 'Voir le document' : 'Voir la facture établie par Selflow' }}">
-                                <i class="fas fa-file-invoice"></i> {{ $estDevisOuBC ? 'Voir' : 'Facture' }}
-                            </a>
-                            {{-- La facture au client par e-mail (23/11/2026). --}}
-                            @if(!$estDevisOuBC && !$isCaissier && $vente->etape === 'Facture' && $vente->client?->email)
-                                <form method="POST" action="{{ route('admin.ventes.envoyer_email', $vente) }}" style="margin:0;">
-                                    @csrf
-                                    <button class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
-                                            title="{{ $vente->envoyee_au_client_le ? 'Déjà envoyée le ' . \Illuminate\Support\Carbon::parse($vente->envoyee_au_client_le)->format('d/m/Y à H:i') . '. Renvoyer ?' : 'Envoyer la facture au client par e-mail' }}">
-                                        <i class="fas {{ $vente->envoyee_au_client_le ? 'fa-envelope-circle-check' : 'fa-envelope' }}"></i> E-mail
-                                    </button>
-                                </form>
-                            @endif
-                            @if(!$estDevisOuBC && $ticketUrl)
-                                <a href="{{ $ticketUrl }}" target="_blank" class="btn btn-outline btn-sm"
-                                   style="padding:4px 8px; font-size:11px; border-color:var(--success); color:var(--success);"
-                                   title="Voir le reçu, établi à partir de cette facture">
-                                    <i class="fas fa-receipt"></i> Reçu
+                        {{-- 02/12/2026 : disposée comme « Fichier DGI » — une ligne
+                             Facture, une ligne Reçu, chacune avec voir et
+                             télécharger ; l'e-mail reste à côté. --}}
+                        @php $routePdfOriginale = $isCaissier ? route('caissier.ventes.pdf', $vente) : route('admin.ventes.pdf', $vente); @endphp
+                        <div style="display:flex; flex-direction:column; gap:4px;">
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span style="font-size:10px; color:var(--text-3); width:52px;">{{ $estDevisOuBC ? 'Document' : 'Facture' }}</span>
+                                <a href="{{ $routeImprimer }}" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
+                                   title="{{ $estDevisOuBC ? 'Voir le document' : 'Voir la facture établie par Selflow' }}">
+                                    <i class="fas fa-eye"></i>
                                 </a>
+                                <a href="{{ $routePdfOriginale }}?modele=1" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" title="Télécharger le document établi par Selflow (PDF)">
+                                    <i class="fas fa-download"></i>
+                                </a>
+                                {{-- La facture au client par e-mail (23/11/2026). --}}
+                                @if(!$estDevisOuBC && !$isCaissier && $vente->etape === 'Facture' && $vente->client?->email)
+                                    <form method="POST" action="{{ route('admin.ventes.envoyer_email', $vente) }}" style="margin:0;">
+                                        @csrf
+                                        <button class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
+                                                title="{{ $vente->envoyee_au_client_le ? 'Déjà envoyée le ' . \Illuminate\Support\Carbon::parse($vente->envoyee_au_client_le)->format('d/m/Y à H:i') . '. Renvoyer ?' : 'Envoyer la facture au client par e-mail' }}">
+                                            <i class="fas {{ $vente->envoyee_au_client_le ? 'fa-envelope-circle-check' : 'fa-envelope' }}"></i> E-mail
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                            @if(!$estDevisOuBC)
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span style="font-size:10px; color:var(--text-3); width:52px;">Reçu</span>
+                                @if($ticketUrl)
+                                    <a href="{{ $ticketUrl }}" target="_blank" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" title="Voir le reçu, établi à partir de cette facture">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{{ $isCaissier ? route('caissier.ventes.ticket.pdf', $vente) : route('admin.ventes.ticket.pdf', $vente) }}"
+                                       class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" title="Télécharger le reçu (PDF)">
+                                        <i class="fas fa-download"></i>
+                                    </a>
+                                @else
+                                    <span style="color:var(--text-3); font-size:11px;">—</span>
+                                @endif
+                            </div>
                             @endif
                         </div>
                     </td>

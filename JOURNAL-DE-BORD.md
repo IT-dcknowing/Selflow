@@ -12525,6 +12525,30 @@ par entreprise ; **l'une coupe l'autre**.
   d'échec sous « Relancer le robot ».
 - Tests : `RetoursDuDeuxDecembreTest` (+5), `FneModeBancaireTest` (+2).
 
+### Lot 205 — Les duplicatas du 30/11 retrouvés, « À terme », montants à leur place — **TERMINÉ le 02/12/2026**
+
+- **Pourquoi le script ne trouvait rien** : il cherchait « Espèces/Caisse » dans
+  Selflow. Les 11 duplicatas du 30/11 (VTE-301126-091 à 101) y sont en
+  « Banque : … » ; c'est la DGI qui les a certifiés en espèces (timbre 500 F)
+  avant la correction de `FneService`. La sélection retient désormais aussi
+  toute facture où la DGI a retenu un timbre (`fne_timbre_fiscal > 0`) ;
+  `archived` nul accepté ; `--numeros=VTE-…` pour viser des factures précises.
+- **Facture rétablie « À terme » par défaut** (préférence du propriétaire) :
+  mode Crédit, non payée, `deferred` à la DGI, sans timbre. `--cheque` garde
+  l'ancienne option (Banque / chèque non payé).
+- L'aperçu compare HT, TVA, TTC de Selflow avec le TTC et le timbre de la DGI.
+- **Liste des ventes** : colonnes HT · TVA (des lignes) · Timbre · TTC (HT +
+  TVA) ; le net à payer (timbre compris) en petit sous le TTC — le timbre ne
+  gonfle plus le TTC. « Originale » disposée comme « Fichier DGI » : ligne
+  Facture (voir, télécharger le PDF, e-mail à côté) et ligne Reçu (voir,
+  télécharger).
+- **Contrôle Selflow ↔ DGI** (lecture seule) :
+  `php artisan selflow:controler-factures-fne --entreprise="…" [--depuis=…] [--tout]`
+  — TTC, TVA, en-tête contre lignes, et pièces certifiées en espèces alors que
+  Selflow dit banque.
+- Tests : `FneModeBancaireTest` (cas réel « Banque : SGBCI » + timbre →
+  avoir puis facture à terme), `RetoursDuDeuxDecembreTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
