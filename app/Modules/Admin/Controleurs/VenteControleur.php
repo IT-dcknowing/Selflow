@@ -262,7 +262,13 @@ class VenteControleur
                         ? (float) $article['prix_unitaire']
                         : (float) $produit->prix_vente;
                 } else {
-                    $tvaRate = self::tauxBorne($article['tva'] ?? 18);
+                    // 02/12/2026 : le même taux que la ligne enregistrée plus
+                    // bas (régime de l'entreprise). Le total prenait 18 % faute
+                    // de taux transmis — les brouillons passés en facture
+                    // l'omettent : ligne TVAD à 0 F, mais 27 000 F de TVA en
+                    // pied sur 150 000 F d'honoraires d'une entreprise TEE. La
+                    // FNE, qui lit les lignes, certifiait 150 000 F.
+                    $tvaRate = self::tauxLigneLibre();
                     $prix = floatval($article['prix_unitaire'] ?? 0);
                 }
 
@@ -407,8 +413,7 @@ class VenteControleur
                     // Une saisie libre suit le régime fiscal de l'entreprise :
                     // TEE/TCE/RME sont exonérés légalement, les autres régimes
                     // appliquent le taux normal. Le navigateur ne décide pas du taux.
-                    $regimeFiscal = Auth::user()->entreprise?->regime_imposition;
-                    $tvaRate = in_array($regimeFiscal, Produit::REGIMES_EXONERATION_LEGALE, true) ? 0.0 : 18.0;
+                    $tvaRate = self::tauxLigneLibre();
 
                     if (filter_var($article['ajouter_catalogue'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                         $produit = Produit::create([
@@ -1742,6 +1747,18 @@ class VenteControleur
 
         return redirect()->route(request()->routeIs('caissier.*') ? 'caissier.ventes.imprimer' : 'admin.ventes.imprimer', $avoirId)
             ->with('succes', "Facture d'avoir générée avec succès ! Les stocks et écritures comptables inverses ont été validés.");
+    }
+
+    /**
+     * Le taux d'une saisie libre : TEE/TCE/RME sont exonérés légalement, les
+     * autres régimes appliquent le taux normal. Une seule règle pour la ligne
+     * et pour le total de la facture.
+     */
+    private static function tauxLigneLibre(): float
+    {
+        $regimeFiscal = Auth::user()->entreprise?->regime_imposition;
+
+        return in_array($regimeFiscal, Produit::REGIMES_EXONERATION_LEGALE, true) ? 0.0 : 18.0;
     }
 
     /** Le refus opposé à tout geste sur une pièce annulée (26/10/2026). */

@@ -129,4 +129,49 @@ class RetoursDuDeuxDecembreTest extends TestCase
             ->expectsOutputToContain('1 facture(s) avec un écart')
             ->assertSuccessful();
     }
+
+    public function test_un_brouillon_d_une_entreprise_tee_garde_un_total_sans_tva(): void
+    {
+        $this->e->forceFill(['regime_imposition' => 'TEE'])->save();
+        CodeJournal::create(['entreprise_id' => $this->e->id, 'code' => 'BQ', 'intitule' => 'Banque', 'type' => 'Banque', 'compte' => '521100']);
+        $client = Client::create(['entreprise_id' => $this->e->id, 'nom' => 'A&I VENTURE']);
+        BrouillonVente::create(['entreprise_id' => $this->e->id, 'point_de_vente_id' => $this->site->id, 'utilisateur_id' => $this->admin->id,
+            'libelle' => 'A&I VENTURE', 'total' => 150000, 'lignes' => 1, 'donnees' => [
+                'client_id' => $client->id, 'date_vente' => '2026-11-30', 'mode_paiement' => 'Banque', 'moyen_bancaire' => 'virement',
+                'panier' => ['v_1' => ['nom' => "Honoraire d'assistance du mois de novembre 2026", 'prix' => 150000, 'qte' => 1, 'unite' => 'f CFA',
+                    'tva' => 0, 'code_tva' => 'TVAD', 'remise_taux' => 0, 'isVirtual' => true]],
+            ]]);
+
+        $this->actingAs($this->admin)->withSession(['point_de_vente_actif_id' => $this->site->id])
+            ->post(route('admin.ventes.brouillons.facturer_lot'), ['tous' => 1])->assertSessionHas('succes');
+        $vente = Vente::latest('id')->firstOrFail();
+        $this->assertEquals(0, (float) $vente->details->sum('montant_tva'));
+        $this->assertEquals(0, (float) $vente->montant_tva);
+        $this->assertEquals(150000, (float) $vente->montant_ttc);
+    }
+
+    public function test_le_recalage_remet_le_total_sur_les_lignes_et_l_encaissement_sur_le_du(): void
+    {
+        $this->e->forceFill(['regime_imposition' => 'TEE'])->save();
+        $vente = Vente::create(['point_de_vente_id' => $this->site->id, 'numero_facture' => 'VTE-301126-098', 'date_vente' => '2026-11-30',
+            'mode_paiement' => 'Banque : Banque', 'moyen_bancaire' => 'virement', 'montant_ht' => 150000, 'montant_tva' => 27000, 'montant_ttc' => 177000,
+            'montant_recu' => 177000, 'etape' => 'Facture', 'statut' => 'Payé', 'normalise' => true, 'numero_fne' => '1864699A26000000169']);
+        VenteDetail::create(['vente_id' => $vente->id, 'libelle_virtuel' => 'Honoraire', 'quantite' => 1, 'unite' => 'f CFA', 'prix_unitaire' => 150000,
+            'montant_tva' => 0, 'montant_ttc' => 150000]);
+        \App\Modules\Admin\Modeles\TresorerieJournal::create(['point_de_vente_id' => $this->site->id, 'date_operation' => '2026-11-30',
+            'type_operation' => 'Encaissement', 'libelle' => 'Vente', 'mode_paiement' => 'Banque : Banque', 'montant_entree' => 177000, 'montant_sortie' => 0,
+            'solde_resultat' => 177000, 'reference_document' => 'VTE-301126-098']);
+
+        $this->artisan('selflow:recaler-totaux-ventes', ['--entreprise' => 'Retours SARL'])->expectsOutputToContain('1 vente(s) à recaler')->assertSuccessful();
+        $this->assertEquals(27000, (float) $vente->fresh()->montant_tva);
+
+        $this->artisan('selflow:recaler-totaux-ventes', ['--entreprise' => 'Retours SARL', '--appliquer' => true])->assertSuccessful();
+        $vente->refresh();
+        $this->assertEquals(0, (float) $vente->montant_tva);
+        $this->assertEquals(150000, (float) $vente->montant_ttc);
+        $this->assertEquals(150000, (float) $vente->montant_paye);
+        $this->assertEquals(150000, (float) $vente->montant_recu);
+        $this->assertSame('Payé', $vente->statut);
+        $this->assertSame('1864699A26000000169', $vente->numero_fne);
+    }
 }

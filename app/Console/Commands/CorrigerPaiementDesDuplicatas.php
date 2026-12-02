@@ -62,7 +62,7 @@ class CorrigerPaiementDesDuplicatas extends Command
             $v->id, $v->numero_facture, $v->numero_fne, mb_strimwidth($v->client?->nom ?? 'Passage', 0, 28, '…'),
             $f($v->montant_ht), $f($v->montant_tva), $f($v->montant_ttc), $f($v->fne_montant_ttc), $f($v->fne_timbre_fiscal),
             $v->mode_paiement . ($v->moyen_bancaire ? ' / ' . $v->moyen_bancaire : ''),
-            self::avoirCertifiable($v) ? 'oui' : 'NON (identifiants FNE absents)',
+            ! self::totalConforme($v) ? 'NON (recaler le total d\'abord)' : (self::avoirCertifiable($v) ? 'oui' : 'NON (identifiants FNE absents)'),
         ])->all());
         $route = $entreprise->fneCredential?->route_normalisation ?? 'api';
         $this->line('Route de normalisation de l\'entreprise : ' . strtoupper($route) . ($route === 'robot' ? ' — à repasser sur API avant --appliquer.' : '.'));
@@ -124,6 +124,11 @@ class CorrigerPaiementDesDuplicatas extends Command
     /** @return array<int, string> */
     private function corriger(Vente $facture, array $paiement, int $utilisateurId): array
     {
+        // L'avoir reprend l'en-tête : il doit d'abord être juste.
+        if (! self::totalConforme($facture)) {
+            return [$facture->numero_facture, '—', '—', '—', '—', 'ignorée : total différent de ses lignes — lancez d\'abord selflow:recaler-totaux-ventes'];
+        }
+
         // 0. L'avoir ne se certifie que si la facture porte ses identifiants
         // FNE : sans eux, rien n'est touché.
         if (! self::avoirCertifiable($facture)) {
@@ -258,5 +263,12 @@ class CorrigerPaiementDesDuplicatas extends Command
     {
         return filled($v->fne_invoice_id) && $v->details->isNotEmpty()
             && $v->details->every(fn ($d) => filled($d->fne_invoice_item_id));
+    }
+
+    private static function totalConforme(Vente $v): bool
+    {
+        $t = RecalerTotauxDesVentes::totauxDesLignes($v);
+
+        return $t === null || (abs($t['tva'] - (float) $v->montant_tva) <= 1 && abs($t['ttc'] - (float) $v->montant_ttc) <= 1);
     }
 }

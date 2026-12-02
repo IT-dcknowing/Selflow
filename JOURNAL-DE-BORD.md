@@ -12549,6 +12549,28 @@ par entreprise ; **l'une coupe l'autre**.
 - Tests : `FneModeBancaireTest` (cas réel « Banque : SGBCI » + timbre →
   avoir puis facture à terme), `RetoursDuDeuxDecembreTest` (+1).
 
+### Lot 206 — Le total de la facture suit ses lignes, comme la FNE — **TERMINÉ le 02/12/2026**
+
+- **Constat (VTE-301126-098, FNE 1864699A26000000169)** : la FNE certifie
+  150 000 F HT, TVA 0 (TVAD), TTC 150 000 ; Selflow affichait TVA 27 000,
+  TTC 177 000, alors que sa propre ligne disait TVAD 0 F.
+- **Cause** : `VenteControleur::enregistrer` calculait le total d'une ligne
+  libre avec `tva ?? 18`, et la ligne avec le régime de l'entreprise (TEE →
+  0 %). Les brouillons passés en facture (duplicatas, récurrences) ne
+  transmettent pas le taux : 18 % au total, 0 % à la ligne. La FNE lit les
+  lignes. Une seule règle désormais : `tauxLigneLibre()` pour les deux.
+- **Recalage des ventes déjà enregistrées** (aperçu, puis `--appliquer`) :
+  `php artisan selflow:recaler-totaux-ventes --entreprise="…" [--depuis=…] [--numeros=…]`
+  — TVA et TTC depuis les lignes ; encaissement et « reçu » ramenés au net dû
+  quand ils le dépassent ; statut refait ; écritures contre-passées puis
+  refaites. Les lignes et la certification ne bougent pas.
+- `selflow:corriger-paiement-duplicatas` refuse une facture au total non
+  recalé (l'avoir reprendrait le faux total).
+- Modes de paiement à la DGI : six valeurs (Espèces, Carte bancaire, Chèque,
+  Mobile money, Virement, À terme). « Crédit » de Selflow = « À terme »
+  (`deferred`) ; un chèque payé plus tard reste « Chèque ».
+- Tests : `RetoursDuDeuxDecembreTest` (+2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
