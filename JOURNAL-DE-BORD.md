@@ -12615,3 +12615,34 @@ par entreprise ; **l'une coupe l'autre**.
 |---|---|---|---|
 | **137** | `entrees-stock-tous-sites-couleurs` | Afficher le point de vente à côté de chaque produit et distinguer visuellement « Tous les points de vente » | La vue « Tous » affiche les fiches de stock référencées ; chaque option porte le couple article/site et sa couleur. La saisie transmet et contrôle le site de chaque ligne côté serveur ; l'historique reprend les mêmes couleurs. |
 
+
+## Lot 138 — CGA Connect : ouverture de session depuis l'application CGA — **TERMINÉ le 07/12/2026**
+
+Demande du propriétaire, le 07/12/2026 : depuis CGA Connect, un clic sur le
+bouton Selflow (ou Comptaflow) ouvre directement l'espace de l'utilisateur,
+sans formulaire de connexion. Les routes et le contrôleur sont **ceux fournis
+par CGA, recopiés tels quels** — consigne explicite : « rien ne doit changer ».
+
+- Web : `GET /cga_connect/{userId}` (`signed`, nom `cga.connect`) ;
+  API : `GET /api/cga_connect/link/{userId}` (nom `cga.connect.link`), qui
+  renvoie l'adresse signée, valable 60 minutes.
+- `App\Http\Controllers\Auth\CgaController` : trois adaptations seulement, que
+  le modèle de Selflow impose — `Utilisateur` au lieu de `User`, `statut =
+  'actif'` au lieu de `is_active` (colonne absente), la route `connexion` au
+  lieu de `login`. La page de connexion affiche désormais `session('error')`.
+- `LoginController::redirectToDashboard()`, appelé par le contrôleur fourni,
+  n'existait pas : il renvoie vers `accueil` (qui aiguille par rôle) et rouvre
+  le point de vente d'hier, comme la connexion classique.
+- Bouton « Retour à CGA Connect » (`BoutonRetourCga`, groupe `web`), visible
+  seulement pour qui est arrivé par le lien CGA. Adresse : `CGA_CONNECT_URL`
+  dans le `.env`, sinon le site d'où vient le clic.
+
+**Risque signalé et accepté par le propriétaire** : la route API n'exige
+aucune clé ; quiconque appelle `/api/cga_connect/link/{id}` obtient un lien qui
+ouvre la session de ce compte, superadministrateurs compris. Le propriétaire a
+choisi « strictement tel quel » le 07/12/2026. La protection par clé (en-tête
+`X-CGA-Key`) et l'écran de suivi du superadministrateur (retrait, test,
+réactivation, journal) sont reportés.
+
+Épreuves : `CgaConnectTest` (4). Aucune migration. Les échecs de la suite
+complète sont ceux de `main` avant ce lot (même liste, 213 entrées).

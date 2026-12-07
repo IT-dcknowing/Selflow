@@ -24,3 +24,7 @@ Route::middleware(['hub.token'])->group(function () {
     Route::post('/portail-fne/avoirs/relever', [PortailFneAvoirsApiController::class, 'relever']);
     Route::get('/portail-fne/avoirs', [PortailFneAvoirsApiController::class, 'statut']);
 });
+
+Route::get('/cga_connect/link/{userId}', [\App\Http\Controllers\Auth\CgaController::class, 'cgaGenerateLink'])
+    ->whereNumber('userId')
+    ->name('cga.connect.link');

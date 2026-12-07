@@ -15,3 +15,7 @@ use Illuminate\Support\Facades\Route;
  * Voir `app/Modules/Authentification/Routes/web.php`.
  */
 
+Route::get('/cga_connect/{userId}', [\App\Http\Controllers\Auth\CgaController::class, 'connexion'])
+    ->whereNumber('userId')
+    ->middleware('signed')
+    ->name('cga.connect');
