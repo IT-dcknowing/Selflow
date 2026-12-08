@@ -12676,6 +12676,28 @@ par entreprise ; **l'une coupe l'autre**.
   (factures vente / achat) : non classées, elles étaient fermées à tout compte
   non administrateur.
 
+### Lot 210 — L'offre s'élargit : les points de vente manquants arrivent seuls — **TERMINÉ le 08/12/2026**
+
+- **Constat** (propriétaire) : une entreprise créée en Business (3 points de
+  vente) déclare plus de 3 points au portail ; le robot n'en a créé que 3,
+  ce qui est juste. Passée à une offre supérieure, rien ne reprenait les
+  autres : la reprise ne courait qu'à l'import d'un relevé **nouveau** des
+  points (un fichier déjà lu est ignoré).
+- `Entreprise::booted` (`updated`) : quand `quota_points_de_vente` augmente
+  (ou passe à illimité), après validation de la transaction :
+  `PointsDeVentePortailService::importer()` sur le dernier relevé connu (les
+  points manquants sont créés), `SynchronisationPortailFneService::reprendre()`
+  (la fiche reprend ce que le portail détient), puis un relevé frais de la
+  fiche et des points en arrière-plan (`lancerPourLogin(login, true)`). Vaut
+  pour toute voie qui change le quota : paiement validé, réabonnement,
+  modification par le superadmin.
+- Rappel : la fiche (informations fiscales) et les points de facturation sont
+  relevés à chaque passage du robot (01:00, 13:00, 20:00), cinq minutes avant
+  les ventes, achats et avoirs, et au bouton « Actualiser » ; chaque nouveau
+  relevé reprend la fiche et crée les points manquants dans la limite de
+  l'offre.
+- Test : `OffreElargieReprendLesPointsTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

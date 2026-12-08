@@ -187,6 +187,35 @@ class Entreprise extends Model
                 ? mb_strtolower($nom, 'UTF-8')
                 : null;
         });
+        // L'offre s'élargit (08/12/2026, propriétaire) : une entreprise passée
+        // de Business (3 points de vente) à une offre supérieure reçoit aussitôt
+        // les points de facturation que le portail déclare et que le quota
+        // avait laissés de côté, et sa fiche reprend ce que le portail détient.
+        // Sans attendre le relevé suivant, qui ignore un fichier déjà lu.
+        static::updated(function (self $entreprise): void {
+            if (! $entreprise->wasChanged('quota_points_de_vente')) {
+                return;
+            }
+            $avant = (int) $entreprise->getOriginal('quota_points_de_vente');
+            $apres = (int) $entreprise->quota_points_de_vente;
+            $elargi = $apres <= 0 ? $avant > 0 : ($avant > 0 && $apres > $avant);
+            if (! $elargi) {
+                return;
+            }
+            \Illuminate\Support\Facades\DB::afterCommit(function () use ($entreprise) {
+                try {
+                    app(\App\Modules\Admin\Services\PointsDeVentePortailService::class)->importer($entreprise->fresh());
+                    \App\Modules\Admin\Services\SynchronisationPortailFneService::reprendre($entreprise->fresh());
+                    // Un relevé frais de la fiche et des points, en arrière-plan.
+                    $login = $entreprise->fneCredential()->where('telechargement_actif', true)->value('ncc_associe');
+                    if ($login) {
+                        \App\Modules\Admin\Services\ScraperPortailFneService::lancerPourLogin($login, true);
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[portail FNE] reprise après changement d\'offre impossible', ['entreprise' => $entreprise->id, 'erreur' => $e->getMessage()]);
+                }
+            });
+        });
     }
 
     // ── La liaison Comptaflow ────────────────────────────────────────
