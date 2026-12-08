@@ -207,6 +207,15 @@ class PointDeVente extends Model
 
         $maintenant = now();
 
+        // Un nouveau site n'hérite pas des articles des autres (08/12/2026,
+        // HEIBN : le dépôt de Mbatto, créé le jour même, affichait les 71
+        // articles d'Abengourou). La fiche s'ouvre NON référencée : l'article
+        // y apparaît au premier mouvement (achat, entrée, transfert,
+        // inventaire), comme le veut la règle du 20/10/2026. Seule
+        // l'entreprise à un site garde tout son catalogue.
+        $referencer = ! \App\Support\Structure::aColonne('stocks', 'reference')
+            || PointDeVente::where('entreprise_id', $this->entreprise_id)->where('id', '!=', $this->id)->doesntExist();
+
         Produit::where('entreprise_id', $this->entreprise_id)
             ->selectionnables()
             ->stockables()
@@ -219,6 +228,7 @@ class PointDeVente extends Model
                 'quantite_disponible' => 0,
                 'stock_minimum'       => 5,
                 'stock_maximum'       => 100,
+            ] + ($referencer ? [] : ['reference' => false]) + [
                 'created_at'          => $maintenant,
                 'updated_at'          => $maintenant,
             ])->values()->all()));

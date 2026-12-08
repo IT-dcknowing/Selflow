@@ -12722,6 +12722,25 @@ par entreprise ; **l'une coupe l'autre**.
   navigateur, le dernier lancement.
 - Test : `FileDuRobotTest` (+3).
 
+### Lot 212 — Chaque point de vente voit ses articles, et seulement les siens — **TERMINÉ le 08/12/2026**
+
+- **Constat** (HEIBN) : le dépôt NgUESSAN (Mbatto), créé le jour même, sans
+  aucun article, affichait au Catalogue « 71 produit(s) · articles de
+  NgUESSAN » — ceux de GLOIRE (Abengourou).
+- **Cause** : `PointDeVente::initialiserLesFichesDeStock()` posait une fiche
+  pour chaque article stockable de l'entreprise, et la colonne
+  `stocks.reference` vaut `true` par défaut (lot du 20/10/2026) : chaque
+  article devenait « référencé » sur le nouveau site, donc visible
+  (`Produit::scopeVisiblesAuSite`) au catalogue, en caisse et en stock.
+- **Correction** : la fiche d'un nouveau site s'ouvre **non référencée**
+  (sauf entreprise à un seul site) ; l'article y apparaît au premier
+  mouvement (achat, entrée, transfert, inventaire — `StockService::verrouiller`).
+- **Réparation** : `php artisan selflow:isoler-points-de-vente --entreprise="…"`
+  (aperçu, puis `--appliquer`) retire de chaque site les articles qui n'y
+  ont jamais servi (quantité nulle, aucun mouvement sur le site) et qui
+  servent ailleurs. Rien n'est supprimé ; la fiche reste, non référencée.
+- Test : `PointDeVenteIsoleTest` (+2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
