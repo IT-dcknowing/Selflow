@@ -805,6 +805,35 @@ class Habilitations
      * « Mes encaissements » à qui n'en avait pas l'habilitation, et chaque
      * clic finissait sur une page « Accès refusé » (recette du 08/10/2026).
      */
+    /**
+     * La page d'arrivée d'un utilisateur : la première qu'il a le droit
+     * d'ouvrir (08/12/2026). Un caissier sans l'habilitation « Tableau de
+     * bord » était envoyé sur son tableau de bord à la connexion, tombait sur
+     * « Accès refusé », et « Retour à l'accueil » l'y renvoyait.
+     */
+    public static function accueil(?\App\Modules\Authentification\Modeles\Utilisateur $utilisateur): string
+    {
+        if (! $utilisateur) {
+            return route('connexion');
+        }
+        if ($utilisateur->estSuperAdmin()) {
+            return route('superadmin.tableau_de_bord');
+        }
+        $candidates = $utilisateur->estCaissier()
+            ? ['caissier.tableau_de_bord', 'caissier.ventes.nouvelle', 'caissier.ventes.factures', 'caissier.passages.index',
+               'caissier.ventes.brouillons', 'caissier.stock.index', 'caissier.tresorerie.encaissements', 'caissier.comptabilite.creances']
+            : ['admin.tableau_de_bord'];
+        foreach ($candidates as $nom) {
+            if (\Illuminate\Support\Facades\Route::has($nom) && self::ouvre($utilisateur, $nom)) {
+                return route($nom);
+            }
+        }
+
+        return \Illuminate\Support\Facades\Route::has('admin.mon_profil') && ! $utilisateur->estCaissier()
+            ? route('admin.mon_profil')
+            : route($candidates[0]);
+    }
+
     public static function ouvre(?\App\Modules\Authentification\Modeles\Utilisateur $utilisateur, string $nomRoute): bool
     {
         if (!$utilisateur) {

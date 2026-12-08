@@ -131,7 +131,7 @@ class ConnexionControleur
         return match ($role) {
             'superadmin' => redirect()->intended(route('superadmin.tableau_de_bord')),
             'admin'      => redirect()->intended(route('admin.tableau_de_bord')),
-            'caissier'   => redirect()->intended(route('caissier.tableau_de_bord')),
+            'caissier'   => redirect()->intended(\App\Modules\Authentification\Regles\Habilitations::accueil(Auth::user())),
             default      => redirect()->route('connexion'),
         };
     }

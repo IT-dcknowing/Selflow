@@ -229,6 +229,20 @@ class VerifierHabilitationRoute
         }
 
         if (! Habilitations::autorise($utilisateur, $nomRoute, $cle)) {
+            // Le tableau de bord fermé à ce compte : sa première page ouverte
+            // plutôt qu'un refus dès la connexion (08/12/2026).
+            if ($utilisateur->estCaissier() && Habilitations::normaliser($nomRoute) === 'admin.tableau_de_bord' && $request->isMethod('GET')) {
+                $accueil = Habilitations::accueil($utilisateur);
+                if ($accueil !== $request->url()) {
+                    return redirect()->to($accueil);
+                }
+            }
+            // Chaque refus laisse sa trace : la page et le droit manquant.
+            try {
+                \Illuminate\Support\Facades\Log::info("[accès refusé] utilisateur #{$utilisateur->id} ({$utilisateur->email}, {$utilisateur->role}) "
+                    . "entreprise #{$utilisateur->entreprise_id} : route {$nomRoute}, habilitation « {$cle} » manquante.");
+            } catch (\Throwable) {
+            }
             abort(403, 'Accès refusé. Vous ne disposez pas de l\'habilitation requise pour cette page.');
         }
 

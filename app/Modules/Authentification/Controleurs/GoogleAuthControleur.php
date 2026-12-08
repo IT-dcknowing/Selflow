@@ -153,7 +153,7 @@ class GoogleAuthControleur
         return match ($utilisateur->role) {
             'superadmin' => redirect()->route('superadmin.tableau_de_bord'),
             'admin'      => redirect()->route('admin.tableau_de_bord'),
-            'caissier'   => redirect()->route('caissier.tableau_de_bord'),
+            'caissier'   => redirect()->to(\App\Modules\Authentification\Regles\Habilitations::accueil($utilisateur)),
             default      => redirect()->route('connexion'),
         };
     }

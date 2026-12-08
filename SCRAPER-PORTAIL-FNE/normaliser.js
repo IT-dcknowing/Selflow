@@ -259,18 +259,28 @@ async function cliquerBouton(page, libelles) {
 
 /** Le montant affiché à côté d'un libellé du résumé (« Total TTC », « Net à payer »…). */
 async function lireTotal(page, libelle) {
+  // Le montant suit son libellé, dans le même bloc ou dans un bloc voisin :
+  // on remonte jusqu'à trois parents pour trouver le premier nombre qui suit
+  // le libellé (02/12/2026 : « Total TTC » illisible sur le vrai portail).
   const texte = await page.evaluate((voulu) => {
     const n = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
     const cible = n(voulu);
-    const candidats = [...document.querySelectorAll('body *')].filter(e => e.children.length <= 3 && n(e.innerText).startsWith(cible) && e.offsetParent !== null);
+    const candidats = [...document.querySelectorAll('body *')]
+      .filter(e => e.offsetParent !== null && e.children.length <= 3 && n(e.innerText).startsWith(cible));
     for (const e of candidats) {
-      const ligne = e.closest('tr, li, div') || e;
-      const t = ligne.innerText.replace(/\s+/g, ' ');
-      if (/\d/.test(t.slice(voulu.length))) return t;
+      let noeud = e;
+      for (let niveau = 0; niveau < 4 && noeud; niveau++, noeud = noeud.parentElement) {
+        const t = n(noeud.innerText);
+        const i = t.indexOf(cible);
+        if (i < 0) continue;
+        const suite = t.slice(i + cible.length);
+        const m = suite.match(/^[^0-9a-z]*([0-9][0-9 .,]*)/);
+        if (m) return m[1];
+      }
     }
     return null;
   }, libelle);
-  return texte ? montant(texte.slice(libelle.length)) : null;
+  return texte ? montant(texte) : null;
 }
 
 /* ------------------------- Avoir client et bordereau ------------------------ */
@@ -386,12 +396,16 @@ async function saisirLaFacture(page, d) {
       await cliquerBouton(page, ['Ajouter un article']);
       await page.waitForTimeout(400);
     }
-    await saisir(page, 'Quantité', a.quantite, i);
+    // Le portail nomme les champs de chaque article (`items.<n>.quantity`…,
+    // reconnaissance du 02/12/2026) : le nom d'abord, le libellé à défaut.
+    // La ligne ajoutée apparaît après le clic : on l'attend.
+    await page.locator(`[name="items.${i}.quantity"]`).first().waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+    await saisirArticle(page, i, 'quantity', 'Quantité', a.quantite);
     await saisir(page, 'Référence', a.reference, i).catch(() => {});
-    await saisir(page, 'Désignation', a.designation, i);
-    await saisir(page, 'Unité de mesure', a.unite, i).catch(() => {});
-    await saisir(page, 'PU HT', a.pu_ht, i);
-    await saisir(page, 'Remise', a.remise || 0, i).catch(() => {});
+    await saisirArticle(page, i, 'description', 'Désignation', a.designation);
+    await saisirArticle(page, i, 'measurementUnit', 'Unité de mesure', a.unite).catch(() => {});
+    await saisirArticle(page, i, 'amount', 'PU HT', a.pu_ht);
+    await saisirArticle(page, i, 'discount', 'Remise', a.remise || 0).catch(() => {});
     await choisirLaTaxe(page, [a.code_tva, `${a.taux_tva}%`, `${a.taux_tva} %`], i);
   }
 
@@ -402,13 +416,27 @@ async function saisirLaFacture(page, d) {
   await page.waitForTimeout(800);
 }
 
+/** Un champ d'article : par son nom sur le portail (`items.<n>.<cle>`), sinon par son libellé. */
+async function saisirArticle(page, rang, cle, libelle, valeur) {
+  const parNom = page.locator(`[name="items.${rang}.${cle}"]`).first();
+  if ((await parNom.count()) > 0) {
+    await parNom.fill(String(valeur ?? ''));
+    await parNom.dispatchEvent('change').catch(() => {});
+    await parNom.blur().catch(() => {});
+    return;
+  }
+  await saisir(page, libelle, valeur, rang);
+}
+
 /** Le portail affiche-t-il les mêmes totaux que Selflow ? */
 async function comparerLesTotaux(page, d) {
   const lus = {
     total_ht: await lireTotal(page, 'Total HT après remise') ?? await lireTotal(page, 'Total HT'),
     total_tva: await lireTotal(page, 'Total TVA'),
-    total_ttc: await lireTotal(page, 'Total TTC'),
+    total_ttc: await lireTotal(page, 'Total TTC') ?? await lireTotal(page, 'Montant TTC') ?? await lireTotal(page, 'Total à payer'),
   };
+  // TTC illisible mais HT et TVA lus : le TTC en découle.
+  if (lus.total_ttc === null && lus.total_ht !== null && lus.total_tva !== null) lus.total_ttc = Math.round((lus.total_ht + lus.total_tva) * 100) / 100;
   const ecarts = {};
   const attendus = { total_ht: d.attendu.total_ht * (1 - (d.remise || 0) / 100), total_tva: d.attendu.total_tva, total_ttc: d.attendu.total_ttc };
   for (const cle of Object.keys(lus)) {
@@ -463,7 +491,10 @@ async function traiterUneDemande(navigateur, login, motDePasse, d) {
 
     const { lus, ecarts } = await comparerLesTotaux(page, d);
     resultat.ecarts = Object.keys(ecarts).length ? ecarts : null;
-    if (ecarts.total_ttc) {
+    // Un total différent bloque toujours. Un total illisible ne bloque que la
+    // certification : une facture sauvegardée n'engage rien et se vérifie
+    // sur le portail.
+    if (ecarts.total_ttc && (ecarts.total_ttc.portail !== null || d.mode === 'generer')) {
       throw new Error(`Le portail affiche un total TTC de ${ecarts.total_ttc.portail ?? 'illisible'} F, Selflow ${ecarts.total_ttc.selflow} F : rien n'est envoyé.`);
     }
 
@@ -487,7 +518,9 @@ async function traiterUneDemande(navigateur, login, motDePasse, d) {
     resultat.statut = d.mode === 'generer' ? 'generee' : 'sauvegardee';
     resultat.message = d.mode === 'generer'
       ? (resultat.reference ? `Certifiée : ${resultat.reference}.` : 'Validée sur le portail, mais aucune référence lue.')
-      : `Enregistrée sur la FNE (total TTC lu : ${lus.total_ttc ?? '?'} F). Rien n'est certifié.`;
+      : (lus.total_ttc === null
+        ? `Enregistrée sur la FNE, mais le total n'a pas pu être relu : vérifiez-la sur le portail avant de la générer. Rien n'est certifié.`
+        : `Enregistrée sur la FNE (total TTC lu : ${lus.total_ttc} F). Rien n'est certifié.`);
   } catch (erreur) {
     resultat.message = erreur.message;
     try {
@@ -525,7 +558,9 @@ async function reconnaitre(navigateur, login, motDePasse) {
         };
       });
       const boutons = [...document.querySelectorAll('button, [role=button], a.btn')].map(t).filter(x => x && x.length < 60);
-      return { url: location.href, titre: document.title, champs, boutons };
+      // Les lignes de totaux, pour régler la relecture (02/12/2026).
+      const totaux = (document.body.innerText || '').split('\n').map(l => l.trim()).filter(l => /total|ttc|tva|remise|timbre/i.test(l) && l.length < 80);
+      return { url: location.href, titre: document.title, champs, boutons, totaux };
     });
     if (!fs.existsSync(DOSSIER_RECONNAISSANCE)) fs.mkdirSync(DOSSIER_RECONNAISSANCE, { recursive: true });
     const chemin = path.join(DOSSIER_RECONNAISSANCE, `normalisation_${nomDeBase(login)}.json`);

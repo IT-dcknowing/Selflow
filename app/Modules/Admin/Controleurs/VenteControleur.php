@@ -658,6 +658,19 @@ class VenteControleur
 
     public function factures(): View
     {
+        // Les réponses du robot du portail se lisent à l'ouverture de la liste
+        // (02/12/2026) : sans cela, elles attendaient la tâche planifiée, et
+        // une facture restait « En attente du robot » des heures durant si
+        // celle-ci ne passait pas. Lecture de quelques fichiers, sans appel.
+        if (\App\Modules\Admin\Services\NormalisationParRobotService::actif()) {
+            try {
+                \App\Modules\Admin\Services\NormalisationParRobotService::importerResultats();
+                \App\Modules\Admin\Services\NormalisationParRobotService::surveiller();
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[normalisation robot] lecture des résultats impossible : ' . $e->getMessage());
+            }
+        }
+
         $entreprise = Auth::user()->entreprise;
         $pointDeVenteId = Auth::user()->estCaissier()
             ? Auth::user()->point_de_vente_id

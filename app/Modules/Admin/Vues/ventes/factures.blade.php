@@ -454,6 +454,10 @@
             <tbody>
                 @php
                     $entrepriseNormalisation = Auth::user()->entreprise;
+                    // Une seule route de normalisation à l'écran (02/12/2026,
+                    // propriétaire) : celle que le superadmin a choisie. Route
+                    // robot → le seul bouton « Normaliser » passe par le robot.
+                    $routeRobotEntreprise = !$isCaissier && \App\Modules\Admin\Services\NormalisationParRobotService::accesPour($entrepriseNormalisation) !== null;
                     // Les pièces que le robot du portail a fait normaliser : leur
                     // « Oui » porte un petit R (02/12/2026) ; l'API, rien.
                     $normaliseesParLeRobot = \App\Support\Structure::aTable('normalisations_robot')
@@ -814,12 +818,14 @@
                                 @elseif($vente->type_facture === 'avoir' && $vente->estAnnulationInterne())
                                 <span style="color:var(--text-3); font-size:11px;" title="Avoir interne d'une annulation : il ne part pas à la DGI">Annulation interne</span>
                                 @elseif(!$vente->normalise)
+                                @unless($routeRobotEntreprise)
                                 <form method="POST" action="{{ $isCaissier ? route('caissier.ventes.normaliser', $vente) : route('admin.ventes.normaliser', $vente) }}" style="display:inline; margin:0;">
                                     @csrf
                                     <button type="submit" class="btn btn-success btn-sm" style="font-weight:700; font-size:11px; padding:4px 8px;" title="Envoyer cette pièce à la DGI : la facture et le reçu sont certifiés ensemble.">
                                         <i class="fas fa-share-nodes"></i> Normaliser
                                     </button>
                                 </form>
+                                @endunless
                                 {{-- Annuler : seulement avant normalisation. Une
                                      facture certifiée ne s'annule pas, elle se
                                      corrige par un avoir (16/10/2026). --}}
@@ -857,9 +863,9 @@
                                 @else
                                     <form method="POST" action="{{ route('admin.ventes.normaliser_robot', $vente) }}" style="display:inline; margin:0;">
                                         @csrf
-                                        <button type="submit" class="btn btn-sm" style="background:#fff; color:#1d4ed8; border:0.5px solid #93c5fd; font-size:11px; padding:4px 8px;"
-                                                title="{{ $__suivi ? 'Dernier essai : ' . $__suivi->message : 'Le robot saisit la facture sur le portail FNE' }}">
-                                            <i class="fas fa-robot"></i> {{ $__suivi ? ($__suivi->statut === 'sauvegardee' ? 'Enregistrée sur la FNE · relancer' : 'Relancer le robot') : 'Normaliser par le robot' }}
+                                        <button type="submit" class="btn btn-success btn-sm" style="font-weight:700; font-size:11px; padding:4px 8px;"
+                                                title="{{ $__suivi ? 'Dernier essai : ' . $__suivi->message : 'Normalisation par le robot du portail FNE (route choisie pour l\'entreprise)' }}">
+                                            <i class="fas fa-share-nodes"></i> {{ $__suivi ? ($__suivi->statut === 'sauvegardee' ? 'Enregistrée sur la FNE · relancer' : 'Relancer') : 'Normaliser' }}
                                         </button>
                                     </form>
                                     @if($__suivi && $__suivi->statut === 'echec' && filled($__suivi->message))
@@ -903,6 +909,13 @@
     </div>
 </div>
 
+@if(isset($ventes) && \App\Support\Structure::aTable('normalisations_robot') && \App\Modules\Admin\Modeles\NormalisationRobot::whereIn('vente_id', $ventes->pluck('id'))->where('statut', 'en_attente')->exists())
+<script>
+// Une pièce est chez le robot : la liste se relit toute seule jusqu'à sa
+// réponse (02/12/2026 — il fallait recharger à la main, parfois longtemps).
+setTimeout(() => { if (!document.querySelector('.modal.open, [style*="display: flex"]')) location.reload(); }, 15000);
+</script>
+@endif
 <script>
 function basculerListePleine(forcer) {
     const carte = document.getElementById('carte-liste-ventes');

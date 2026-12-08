@@ -49,7 +49,9 @@ class NormalisationParRobotTest extends TestCase
     public function test_la_facture_part_au_robot_dans_les_termes_du_portail_et_revient_certifiee(): void
     {
         $vente = $this->vente();
-        $this->actingAs($this->admin)->get(route('admin.ventes.factures'))->assertOk()->assertSee('Normaliser par le robot');
+        // Route robot : un seul « Normaliser », celui du robot (02/12/2026).
+        $this->actingAs($this->admin)->get(route('admin.ventes.factures'))->assertOk()
+            ->assertSee('/normaliser-robot', false)->assertDontSee('/ventes/' . $vente->id . '/normaliser"', false);
 
         $this->actingAs($this->admin)->post(route('admin.ventes.normaliser_robot', $vente))->assertSessionHas('succes');
         $demande = NormalisationRobot::firstOrFail();
@@ -87,7 +89,7 @@ class NormalisationParRobotTest extends TestCase
         NormalisationParRobotService::enregistrerResultat($demande, ['statut' => 'echec', 'message' => 'Le portail affiche un total TTC de 1 F, Selflow 204082 F : rien n\'est envoyé.']);
 
         $this->assertFalse((bool) $vente->fresh()->normalise);
-        $this->actingAs($this->admin)->get(route('admin.ventes.factures'))->assertOk()->assertSee('Relancer le robot');
+        $this->actingAs($this->admin)->get(route('admin.ventes.factures'))->assertOk()->assertSee('Relancer')->assertSee('Le portail affiche un total TTC');
         @unlink(NormalisationParRobotService::dossier('demandes/1864699A') . '/' . $demande->id . '.json');
     }
 
@@ -97,7 +99,7 @@ class NormalisationParRobotTest extends TestCase
         $acces = FneCredential::where('entreprise_id', $this->e->id)->first();
         $acces->update(['route_normalisation' => 'api']);
         $this->assertNull(NormalisationParRobotService::accesPour($this->e->fresh()), 'Route API : pas de robot.');
-        $this->actingAs($this->admin)->get(route('admin.ventes.factures'))->assertOk()->assertDontSee('Normaliser par le robot');
+        $this->actingAs($this->admin)->get(route('admin.ventes.factures'))->assertOk()->assertDontSee('/normaliser-robot', false);
 
         // Route robot : la vente qui partirait à l'API part au robot.
         $acces->update(['route_normalisation' => 'robot']);

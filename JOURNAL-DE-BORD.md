@@ -12609,6 +12609,51 @@ par entreprise ; **l'une coupe l'autre**.
   `choisirLaTaxe` (libellé, sinon la n-ième liste). La reconnaissance relève
   aussi la page des factures réceptionnées (bordereau encore introuvable).
 
+### Lot 208 — Robot : un seul bouton, des réponses lues tout de suite — **TERMINÉ le 02/12/2026**
+
+- **Un seul « Normaliser »** dans la liste des ventes, selon la route choisie
+  en Superadmin : route API → le bouton de l'API ; route robot → le bouton du
+  robot (même libellé, même couleur), puis son suivi à la même place. Les deux
+  ne s'affichent plus côte à côte.
+- **« En attente du robot » des heures durant** : la demande du 01/12 avait
+  échoué en 11 s, mais son résultat n'était lu que par la tâche planifiée
+  `portail-fne:normaliser-robot`, qui ne passait pas sur le serveur. La liste
+  des ventes lit désormais les résultats et applique la surveillance à
+  chaque ouverture, et se relit toute seule toutes les 15 s tant qu'une
+  pièce est chez le robot.
+- **Erreurs du vrai portail** (journal du 02/12) :
+  - « Champ Quantité (n° 2) introuvable » : les champs d'article se
+    remplissent par leur nom (`items.<n>.quantity`, `.description`,
+    `.measurementUnit`, `.amount`, `.discount`), après avoir attendu la ligne
+    ajoutée ;
+  - « total TTC illisible » : la relecture cherche le montant dans les blocs
+    voisins du libellé, essaie « Montant TTC » et « Total à payer », déduit
+    TTC = HT + TVA au besoin. Un total illisible ne bloque plus une simple
+    sauvegarde (rien n'est certifié, le message demande de vérifier) ; il
+    bloque toujours la certification. La reconnaissance relève aussi les
+    lignes de totaux de la page.
+
+### Lot 209 — « Accès non autorisé » dès la connexion d'un caissier — **TERMINÉ le 08/12/2026**
+
+- **Constat** (Poissonnerie EDEN, point de vente farell) : page « Accès non
+  autorisé ». Un caissier est envoyé à la connexion sur
+  `caissier.tableau_de_bord`, qui exige `tableau_de_bord_personnel` ; sans ce
+  droit, la première page était un refus, et « Retour à l'accueil »
+  (`errors/403`) le renvoyait au même tableau de bord.
+- `Habilitations::accueil($utilisateur)` : la première page ouverte au compte
+  (tableau de bord, nouvelle vente, factures, passages, brouillons, stock,
+  encaissements, créances). Servie par la connexion (mot de passe et Google),
+  le changement de mot de passe et la page 403. Le tableau de bord fermé
+  redirige vers cette page au lieu de refuser.
+- Chaque refus est écrit au journal : `[accès refusé] utilisateur #id (email,
+  rôle) entreprise #id : route …, habilitation « … » manquante`.
+- `php artisan selflow:pages-ouvertes <email>` (lecture seule) : rôle, statut,
+  entreprise, point de vente (et s'il appartient à une autre entreprise),
+  habilitations, page d'arrivée, chaque page de l'espace ouverte ou fermée,
+  derniers refus du journal. `selflow:diagnostic-acces` (volets du menu)
+  reste inchangée.
+- Test : `AccueilDuCaissierTest` (+3).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

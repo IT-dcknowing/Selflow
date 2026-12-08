@@ -15,7 +15,7 @@
     $accueil = match (true) {
         !$utilisateur => route('connexion'),
         $utilisateur->estSuperAdmin() => route('superadmin.tableau_de_bord'),
-        $utilisateur->estCaissier() => route('caissier.tableau_de_bord'),
+        $utilisateur->estCaissier() => \App\Modules\Authentification\Regles\Habilitations::accueil($utilisateur),
         \App\Modules\Authentification\Regles\Habilitations::ouvre($utilisateur, 'admin.tableau_de_bord') => route('admin.tableau_de_bord'),
         // Sans tableau de bord, son profil : la seule page ouverte à tous.
         default => route('admin.mon_profil'),
