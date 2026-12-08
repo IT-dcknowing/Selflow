@@ -7,7 +7,9 @@
 <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
     <h1 style="font-size:20px; margin:0;"><i class="fas fa-file-pen" style="color:#b45309;"></i> Brouillons de vente</h1>
     <div style="display:flex; gap:6px;">
+        @if(\App\Modules\Authentification\Regles\Habilitations::ouvre(auth()->user(), $__prefixe . '.ventes.factures'))
         <a href="{{ route($__prefixe . '.ventes.factures') }}" class="btn btn-outline btn-sm"><i class="fas fa-arrow-left"></i> Factures vente</a>
+        @endif
         <a href="{{ route($__prefixe . '.ventes.nouvelle') }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> Nouvelle vente</a>
     </div>
 </div>

@@ -213,9 +213,20 @@
                 ? (request()->routeIs('caissier.*') ? route('caissier.ventes.factures', ['etape' => 'Bon de livraison']) : route('admin.ventes.factures', ['etape' => 'Bon de livraison']))
                 : (request()->routeIs('caissier.*') ? route('caissier.ventes.factures') : route('admin.ventes.factures'));
         @endphp
+        {{-- Un caissier sans « Factures vente » revenait sur « Accès refusé »
+             (08/12/2026) : il repart vers sa nouvelle vente. --}}
+        @php
+            $__listeOuverte = \App\Modules\Authentification\Regles\Habilitations::ouvre(auth()->user(), request()->routeIs('caissier.*') ? 'caissier.ventes.factures' : 'admin.ventes.factures');
+        @endphp
+        @if($__listeOuverte)
         <a href="{{ $routeRetour }}" class="print-btn">
             <i class="fas fa-arrow-left"></i> {{ isset($bl) ? 'Retour aux bons de livraison' : 'Retour aux factures' }}
         </a>
+        @else
+        <a href="{{ route(request()->routeIs('caissier.*') ? 'caissier.ventes.nouvelle' : 'admin.ventes.nouvelle') }}" class="print-btn">
+            <i class="fas fa-cash-register"></i> Nouvelle vente
+        </a>
+        @endif
         <div style="font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Options du document</div>
     </div>
     

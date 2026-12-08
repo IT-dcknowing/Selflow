@@ -331,6 +331,14 @@ class Habilitations
         'admin.ventes.derniere'                      => 'nouvelle_vente',
         'admin.ventes.enregistrer'                   => 'nouvelle_vente',
         'admin.ventes.factures'                      => 'factures_vente',
+        // Relève FNE depuis les listes (08/12/2026) : non classées, elles
+        // étaient fermées à tout compte non administrateur.
+        'admin.ventes.factures.fne.actualiser' => 'factures_vente',
+        'admin.ventes.factures.fne.actualiser.statut' => 'factures_vente',
+        'admin.achats.factures.fne.actualiser' => 'factures_achat',
+        'admin.achats.factures.fne.actualiser.statut' => 'factures_achat',
+        'admin.achats.avoirs_fournisseurs.fne.actualiser' => 'factures_achat',
+        'admin.achats.avoirs_fournisseurs.fne.actualiser.statut' => 'factures_achat',
         'admin.ventes.portail_fne.index'             => 'factures_vente',
         'admin.ventes.portail_fne.integrer'          => 'factures_vente',
         'admin.ventes.portail_fne.integrer_pretes'   => 'factures_vente',

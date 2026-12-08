@@ -60,4 +60,16 @@ class AccueilDuCaissierTest extends TestCase
             ->expectsOutputToContain('NON — rien ne lui est ouvert')
             ->assertSuccessful();
     }
+
+    public function test_apres_une_vente_aucun_lien_ne_mene_aux_factures_fermees(): void
+    {
+        $c = $this->caissier(['nouvelle_vente']);
+        $vente = \App\Modules\Admin\Modeles\Vente::create(['point_de_vente_id' => $c->point_de_vente_id, 'numero_facture' => 'VTE-CAISSE-1',
+            'date_vente' => now()->toDateString(), 'mode_paiement' => 'Caisse', 'montant_ht' => 1000, 'montant_tva' => 0, 'montant_ttc' => 1000,
+            'etape' => 'Facture', 'statut' => 'Payé', 'utilisateur_id' => $c->id]);
+
+        $page = $this->actingAs($c)->withSession(['point_de_vente_actif_id' => $c->point_de_vente_id])
+            ->get(route('caissier.ventes.imprimer', $vente));
+        $page->assertOk()->assertDontSee(route('caissier.ventes.factures'), false)->assertSee(route('caissier.ventes.nouvelle'), false);
+    }
 }

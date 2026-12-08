@@ -12652,7 +12652,7 @@ par entreprise ; **l'une coupe l'autre**.
   habilitations, page d'arrivée, chaque page de l'espace ouverte ou fermée,
   derniers refus du journal. `selflow:diagnostic-acces` (volets du menu)
   reste inchangée.
-- Test : `AccueilDuCaissierTest` (+4).
+- Test : `AccueilDuCaissierTest` (+5).
 - Le diagnostic de farell2025@gmail.com : **administrateur** de Poissonnerie
   EDEN (n° 22), sans point de vente. Le message « Accès refusé. Vous ne
   disposez pas de l'habilitation requise… » ne s'adresse qu'aux comptes non
@@ -12664,6 +12664,17 @@ par entreprise ; **l'une coupe l'autre**.
   (`recherche_pdv` : le compte affecté au point de vente, ou les comptes sans
   point de vente de l'entreprise qui le porte ; le point de vente s'affiche
   sous l'entreprise) et Entreprises (`pdv`).
+- **Ce qui n'est pas accordé ne s'affiche pas** (08/12/2026, propriétaire) :
+  les caissiers de Poissonnerie EDEN ont « Tableau de bord », « Nouvelle
+  vente », « Créances » ; MR NGUESSAN (HEIBN) « Nouvelle vente » et
+  « Créances ». Le menu filtrait déjà, mais des boutons dans les pages
+  menaient aux factures : « Retour aux factures » sur l'impression qui suit
+  la vente (→ « Nouvelle vente » si les factures sont fermées), « Factures
+  vente » des brouillons, « Retour/Annuler » de la livraison.
+  `admin.{ventes,achats}.factures.fne.actualiser(.statut)` et
+  `admin.achats.avoirs_fournisseurs.fne.actualiser(.statut)` classées
+  (factures vente / achat) : non classées, elles étaient fermées à tout compte
+  non administrateur.
 
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 

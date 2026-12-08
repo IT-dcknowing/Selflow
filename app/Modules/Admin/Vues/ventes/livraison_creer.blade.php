@@ -11,7 +11,7 @@
         <p>Basé sur le Bon de Commande <strong>{{ $vente->numero_facture }}</strong>
            — {{ $vente->client?->nom ?? '— Passage —' }}</p>
     </div>
-    <a href="{{ $isCaissier ? route('caissier.ventes.factures', ['etape'=>'Bon de commande']) : route('admin.ventes.factures', ['etape'=>'Bon de commande']) }}"
+    <a href="{{ \App\Modules\Authentification\Regles\Habilitations::ouvre(auth()->user(), $isCaissier ? 'caissier.ventes.factures' : 'admin.ventes.factures') ? ($isCaissier ? route('caissier.ventes.factures', ['etape'=>'Bon de commande']) : route('admin.ventes.factures', ['etape'=>'Bon de commande'])) : route($isCaissier ? 'caissier.ventes.nouvelle' : 'admin.ventes.nouvelle') }}"
        class="btn btn-outline">
         <i class="fas fa-arrow-left"></i> Retour
     </a>
@@ -131,7 +131,7 @@
         <div style="padding:20px; display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--border);">
             <div id="recap-partiel" style="font-size:13px; color:var(--text-2);"></div>
             <div style="display:flex; gap:10px;">
-                <a href="{{ $isCaissier ? route('caissier.ventes.factures', ['etape'=>'Bon de commande']) : route('admin.ventes.factures', ['etape'=>'Bon de commande']) }}"
+                <a href="{{ \App\Modules\Authentification\Regles\Habilitations::ouvre(auth()->user(), $isCaissier ? 'caissier.ventes.factures' : 'admin.ventes.factures') ? ($isCaissier ? route('caissier.ventes.factures', ['etape'=>'Bon de commande']) : route('admin.ventes.factures', ['etape'=>'Bon de commande'])) : route($isCaissier ? 'caissier.ventes.nouvelle' : 'admin.ventes.nouvelle') }}"
                    class="btn btn-outline">
                     Annuler
                 </a>
