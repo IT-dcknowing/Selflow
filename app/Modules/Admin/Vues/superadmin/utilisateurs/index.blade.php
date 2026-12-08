@@ -20,7 +20,7 @@
 
 {{-- ── BLOC DE FILTRES RECHERCHE ── --}}
 <div class="card" style="padding: 20px; margin-bottom: 20px; background: var(--bg2); border: 1px solid var(--border);">
-    <form method="GET" action="{{ route('superadmin.utilisateurs') }}" id="formRechercheUtilisateurs" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px; align-items: flex-end;">
+    <form method="GET" action="{{ route('superadmin.utilisateurs') }}" id="formRechercheUtilisateurs" style="display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 16px; align-items: flex-end;">
         <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" style="font-weight: 600; margin-bottom: 6px; display: block; font-size: 12.5px;">Rechercher une entreprise</label>
             <input type="text" name="recherche_entreprise" value="{{ request('recherche_entreprise') }}" class="form-control" placeholder="Ex: Maison Dupont..." style="border-radius: 8px;"
@@ -31,6 +31,12 @@
             <label class="form-label" style="font-weight: 600; margin-bottom: 6px; display: block; font-size: 12.5px;">Rechercher un utilisateur</label>
             <input type="text" name="recherche_utilisateur" value="{{ request('recherche_utilisateur') }}" class="form-control" placeholder="Ex: Nom, prénom ou e-mail..." style="border-radius: 8px;"
                    title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); localStorage.setItem('selflow_user_active_focus', 'recherche_utilisateur'); document.getElementById('formRechercheUtilisateurs').submit(); }">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" style="font-weight: 600; margin-bottom: 6px; display: block; font-size: 12.5px;">Point de vente</label>
+            <input type="text" name="recherche_pdv" value="{{ request('recherche_pdv') }}" class="form-control" placeholder="Ex: farell..." style="border-radius: 8px;"
+                   title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formRechercheUtilisateurs').submit(); }">
         </div>
 
         <div style="display: flex; gap: 10px;">
@@ -65,6 +71,7 @@
                         @if($user->entreprise)
                             <div style="font-weight: 700; color: var(--text); font-size: 13.5px;">{{ $user->entreprise->nom }}</div>
                             <div style="font-size: 11px; color: var(--text-3);">ID Entreprise: #{{ $user->entreprise->id }}</div>
+                            <div style="font-size: 11px; color: var(--text-3);"><i class="fas fa-store" style="font-size:10px;"></i> {{ $user->pointDeVente?->nom ?? 'aucun point de vente' }}</div>
                         @else
                             <span class="badge" style="background: rgba(0,0,0,0.05); color: var(--text-3); font-weight: 700;">Aucune (SuperAdmin)</span>
                         @endif

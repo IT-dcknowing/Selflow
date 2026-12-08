@@ -51,4 +51,13 @@ class AccueilDuCaissierTest extends TestCase
             ->expectsOutputToContain('caissier.ventes.nouvelle')
             ->assertSuccessful();
     }
+
+    public function test_la_commande_liste_les_comptes_d_une_entreprise(): void
+    {
+        $c = $this->caissier([]);
+
+        $this->artisan('selflow:pages-ouvertes', ['--entreprise' => 'Poissonnerie Test'])
+            ->expectsOutputToContain('NON — rien ne lui est ouvert')
+            ->assertSuccessful();
+    }
 }

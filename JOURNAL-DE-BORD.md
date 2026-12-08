@@ -12652,7 +12652,18 @@ par entreprise ; **l'une coupe l'autre**.
   habilitations, page d'arrivée, chaque page de l'espace ouverte ou fermée,
   derniers refus du journal. `selflow:diagnostic-acces` (volets du menu)
   reste inchangée.
-- Test : `AccueilDuCaissierTest` (+3).
+- Test : `AccueilDuCaissierTest` (+4).
+- Le diagnostic de farell2025@gmail.com : **administrateur** de Poissonnerie
+  EDEN (n° 22), sans point de vente. Le message « Accès refusé. Vous ne
+  disposez pas de l'habilitation requise… » ne s'adresse qu'aux comptes non
+  administrateurs : c'est un autre compte de l'entreprise (caissier ou
+  délégué) qui l'a vu. `selflow:pages-ouvertes --entreprise="…"` liste
+  chaque compte : rôle, statut, point de vente, habilitations, page
+  d'arrivée et s'il peut entrer.
+- **Filtre « Point de vente »** sur Superadmin › Switch (`pdv`), Utilisateurs
+  (`recherche_pdv` : le compte affecté au point de vente, ou les comptes sans
+  point de vente de l'entreprise qui le porte ; le point de vente s'affiche
+  sous l'entreprise) et Entreprises (`pdv`).
 
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 

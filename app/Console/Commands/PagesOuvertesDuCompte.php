@@ -15,12 +15,20 @@ use Illuminate\Support\Facades\Route;
  */
 class PagesOuvertesDuCompte extends Command
 {
-    protected $signature = 'selflow:pages-ouvertes {email : adresse du compte}';
+    protected $signature = 'selflow:pages-ouvertes {email? : adresse du compte} {--entreprise= : tous les comptes d\'une entreprise (nom ou numéro)}';
 
     protected $description = 'Rôle, point de vente, habilitations et pages ouvertes d\'un compte, sans rien modifier.';
 
     public function handle(): int
     {
+        if (filled($this->option('entreprise'))) {
+            return $this->parEntreprise((string) $this->option('entreprise'));
+        }
+        if (blank($this->argument('email'))) {
+            $this->error('Donnez une adresse, ou --entreprise="NOM".');
+
+            return self::FAILURE;
+        }
         $u = Utilisateur::with(['entreprise', 'pointDeVente'])->whereRaw('LOWER(email) = ?', [mb_strtolower(trim((string) $this->argument('email')))])->first();
         if (! $u) {
             $this->error('Aucun compte avec cette adresse.');
@@ -62,6 +70,33 @@ class PagesOuvertesDuCompte extends Command
             $refus = collect(preg_split('/\R/', (string) shell_exec('grep -a ' . escapeshellarg('[accès refusé] utilisateur #' . $u->id . ' ') . ' ' . escapeshellarg($journal) . ' | tail -n 10')))->filter()->values();
             $this->line($refus->isEmpty() ? 'Aucun refus noté au journal pour ce compte.' : "Derniers refus :\n" . $refus->implode("\n"));
         }
+
+        return self::SUCCESS;
+    }
+
+    /** Chaque compte de l'entreprise : peut-il entrer, et où arrive-t-il ? */
+    private function parEntreprise(string $saisie): int
+    {
+        $e = ctype_digit($saisie) ? \App\Modules\Admin\Modeles\Entreprise::find((int) $saisie)
+            : (\App\Modules\Admin\Modeles\Entreprise::whereRaw('LOWER(TRIM(nom)) = ?', [mb_strtolower(trim($saisie))])->first()
+                ?? \App\Modules\Admin\Modeles\Entreprise::where('nom', 'like', '%' . trim($saisie) . '%')->first());
+        if (! $e) {
+            $this->error('Entreprise introuvable.');
+
+            return self::FAILURE;
+        }
+        $this->info("Entreprise #{$e->id} {$e->nom} — statut " . ($e->statut ?? '—'));
+        $lignes = Utilisateur::with('pointDeVente')->where('entreprise_id', $e->id)->orderBy('role')->orderBy('nom')->get()->map(function (Utilisateur $u) use ($e) {
+            $accueil = Habilitations::accueil($u);
+            $nomAccueil = optional(app('router')->getRoutes()->match(\Illuminate\Http\Request::create($accueil)))->getName();
+            $ouverte = $u->estAdmin() || ($nomAccueil && Habilitations::estClassee($nomAccueil)
+                && (($cle = Habilitations::pour($nomAccueil)) === null || Habilitations::autorise($u, $nomAccueil, $cle)));
+            $pdv = $u->pointDeVente ? $u->pointDeVente->nom . ((int) $u->pointDeVente->entreprise_id !== (int) $e->id ? ' ⚠ autre entreprise' : '') : '—';
+
+            return [$u->email, $u->role, $u->statut ?? '—', $pdv, $u->estAdmin() ? 'toutes' : count((array) ($u->habilitations ?? [])),
+                $nomAccueil ?? $accueil, $ouverte ? 'oui' : 'NON — rien ne lui est ouvert'];
+        })->all();
+        $this->table(['Compte', 'Rôle', 'Statut', 'Point de vente', 'Habilitations', 'Page d\'arrivée', 'Peut entrer'], $lignes);
 
         return self::SUCCESS;
     }

@@ -61,6 +61,8 @@ class SuperadminSwitchControleur
                 $q->where(fn ($w) => $w->where('nom', 'like', $mot)
                     ->orWhereHas('utilisateurs', fn ($u) => $u->where('email', 'like', $mot)->orWhere('nom', 'like', $mot)));
             })
+            // Par point de vente (08/12/2026).
+            ->when($request->filled('pdv'), fn ($q) => $q->whereHas('pointsDeVente', fn ($p) => $p->where('nom', 'like', '%' . $request->string('pdv') . '%')))
             ->when($request->input('statut') === 'actif', fn ($q) => $q->where(fn ($w) => $w->whereNull('statut')->orWhere('statut', '!=', 'bloque')))
             ->when($request->input('statut') === 'bloque', fn ($q) => $q->where('statut', 'bloque'))
             ->orderBy('nom');
@@ -75,7 +77,7 @@ class SuperadminSwitchControleur
         return view('admin::superadmin.switch.index', [
             'entreprises' => $requete->paginate(20)->withQueryString(),
             'kpi'         => $kpi,
-            'filtres'     => $request->only(['q', 'statut']),
+            'filtres'     => $request->only(['q', 'statut', 'pdv']),
         ]);
     }
 

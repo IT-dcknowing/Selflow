@@ -223,6 +223,12 @@ class SuperadminControleur
             });
         }
 
+        // Par point de vente (08/12/2026).
+        $pdv = trim((string) $request->query('pdv', ''));
+        if ($pdv !== '') {
+            $requete->whereHas('pointsDeVente', fn ($p) => $p->where('nom', 'like', '%' . $pdv . '%'));
+        }
+
         $entreprises = $requete->orderByDesc('created_at')->orderByDesc('id')->paginate(15)->withQueryString();
         $entreprisesPourFiltre = Entreprise::horsCorbeille()->orderBy('nom')->get(['id', 'nom']);
         $comptesEnAttenteTotal = Entreprise::horsCorbeille()->where('statut', 'en_attente')->count();
@@ -241,7 +247,7 @@ class SuperadminControleur
 
         return view('admin::superadmin.entreprises.index', compact(
             'entreprises', 'entreprisesPourFiltre', 'comptesEnAttenteTotal', 'aValider',
-            'etat', 'entrepriseId', 'ncc',
+            'etat', 'entrepriseId', 'ncc', 'pdv',
             'abonnementsEchus', 'abonnementsEchusTotal',
             'abonnementsProches', 'abonnementsProchesTotal'
         ));
@@ -880,7 +886,18 @@ class SuperadminControleur
             });
         }
 
-        $utilisateurs = $query->orderBy('created_at', 'desc')->paginate(15);
+        // Filtrer par point de vente (08/12/2026) : le compte qui y est
+        // affecté, et les administrateurs de l'entreprise qui le porte.
+        if ($request->filled('recherche_pdv')) {
+            $pdv = $request->recherche_pdv;
+            $query->where(function ($q) use ($pdv) {
+                $q->whereHas('pointDeVente', fn ($p) => $p->where('nom', 'like', "%{$pdv}%"))
+                  ->orWhere(fn ($a) => $a->whereNull('point_de_vente_id')
+                      ->whereHas('entreprise.pointsDeVente', fn ($p) => $p->where('nom', 'like', "%{$pdv}%")));
+            });
+        }
+
+        $utilisateurs = $query->with('pointDeVente:id,nom')->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
         $entreprises = Entreprise::orderBy('nom')->get();
 
         return view('admin::superadmin.utilisateurs.index', compact('utilisateurs', 'entreprises'));

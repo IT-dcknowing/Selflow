@@ -54,6 +54,10 @@
         <label class="form-label" for="filtre-ncc">NCC</label>
         <input class="form-control" id="filtre-ncc" type="search" name="ncc" value="{{ $ncc }}" placeholder="Saisir le NCC">
     </div>
+    <div style="min-width:170px;flex:1;">
+        <label class="form-label" for="filtre-pdv">Point de vente</label>
+        <input class="form-control" id="filtre-pdv" type="search" name="pdv" value="{{ $pdv ?? '' }}" placeholder="Ex : farell">
+    </div>
     <button class="btn btn-primary" type="submit"><i class="fas fa-filter"></i> Filtrer</button>
     <a class="btn btn-outline" href="{{ route('superadmin.entreprises') }}">Réinitialiser</a>
 </form>

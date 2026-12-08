@@ -36,10 +36,14 @@
     </div>
 
     <div class="card" style="padding:14px 18px; margin-bottom:14px;">
-        <form method="GET" action="{{ route('superadmin.switch.index') }}" style="display:grid; grid-template-columns:2fr 1fr auto; gap:10px; align-items:end;" class="switch-filtres">
+        <form method="GET" action="{{ route('superadmin.switch.index') }}" style="display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:10px; align-items:end;" class="switch-filtres">
             <div class="form-group" style="margin:0;">
                 <label class="form-label" style="font-size:11px;">Chercher</label>
                 <input type="text" name="q" class="form-control" value="{{ $filtres['q'] ?? '' }}" placeholder="Entreprise, nom ou courriel d'un utilisateur…">
+            </div>
+            <div class="form-group" style="margin:0;">
+                <label class="form-label" style="font-size:11px;">Point de vente</label>
+                <input type="text" name="pdv" class="form-control" value="{{ $filtres['pdv'] ?? '' }}" placeholder="Ex : farell">
             </div>
             <div class="form-group" style="margin:0;">
                 <label class="form-label" style="font-size:11px;">Statut</label>
