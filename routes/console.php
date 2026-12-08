@@ -233,36 +233,23 @@ if (config('selflow.portail_fne.scraper.actif')) {
         ->name('selflow-portail-fne-relances')
         ->withoutOverlapping(30);
 
+    // La file avance d'un relevé dès que le navigateur est libre.
+    Schedule::call(fn () => \App\Modules\Admin\Services\FileDuRobotService::avancer())
+        ->everyMinute()
+        ->name('selflow-portail-fne-file')
+        ->withoutOverlapping(5);
+
     foreach (array_values($passages) as $rang => $heure) {
         if ($decaler($heure, 0) === null) {
             continue;
         }
 
-        Schedule::call(fn () => $scraperFne::lancerPourTousLesLoginsAutorises())
+        // Le passage met tous les relevés en FILE (08/12/2026) : lancés d'un
+        // coup, ils se disputaient le navigateur et les factures renonçaient.
+        Schedule::call(fn () => \App\Modules\Admin\Services\FileDuRobotService::planifierLePassage($scraperFne::loginsPourLaFile()))
             ->dailyAt($decaler($heure, 0))
-            ->name("selflow-portail-fne-fiche-{$rang}")
+            ->name("selflow-portail-fne-passage-{$rang}")
             ->withoutOverlapping(30);
-
-        if (config('selflow.portail_fne.scraper.ventes_actif', true)) {
-            Schedule::call(fn () => $scraperFne::lancerVentes())
-                ->dailyAt($decaler($heure, 5))
-                ->name("selflow-portail-fne-ventes-{$rang}")
-                ->withoutOverlapping(30);
-        }
-
-        if (config('selflow.portail_fne.scraper.achats_actif')) {
-            Schedule::call(fn () => $scraperFne::lancerAchats())
-                ->dailyAt($decaler($heure, 10))
-                ->name("selflow-portail-fne-achats-{$rang}")
-                ->withoutOverlapping(30);
-        }
-
-        if (config('selflow.portail_fne.scraper.avoirs_actif')) {
-            Schedule::call(fn () => $scraperFne::lancerAvoirs())
-                ->dailyAt($decaler($heure, 15))
-                ->name("selflow-portail-fne-avoirs-{$rang}")
-                ->withoutOverlapping(30);
-        }
     }
 }
 

@@ -12698,6 +12698,30 @@ par entreprise ; **l'une coupe l'autre**.
   l'offre.
 - Test : `OffreElargieReprendLesPointsTest` (+1).
 
+### Lot 211 — Les relevés du portail en file : les factures ne renoncent plus — **TERMINÉ le 08/12/2026**
+
+- **Constat** (propriétaire) : accès FNE fournis et téléchargement activé pour
+  NEYD, B-HOME et LA FABRIQUE ; seul le paramétrage est arrivé. Impression
+  que le robot ne relève qu'après un clic sur « Actualiser ».
+- **Cause** : chaque passage (01:00, 13:00, 20:00) et chaque activation
+  lançaient d'un coup les quatre relevés (fiche, ventes, achats, avoirs) de
+  toutes les entreprises. Un seul navigateur les sert à tour de rôle
+  (`navigateur.lock`), la fiche en priorité, et chaque relevé n'attend que
+  12 min (`FNE_ATTENTE_NAVIGATEUR_MS`) avant « relevé reporté ». Les fiches
+  passaient, les factures renonçaient. `relancerLesEchecs` ne les rattrapait
+  pas : elle lit l'état de connexion du login, que la fiche venait de mettre
+  à « ok ». « Actualiser », en journée, trouvait le navigateur libre.
+- **File** (`FileDuRobotService`) : le passage met en file (login, type) tous
+  les relevés de tous les logins autorisés ; `lancerTout()` (accès fournis,
+  relances) aussi, et fait partir le premier aussitôt. Une tâche de chaque
+  minute (`selflow-portail-fne-file`) lance le suivant quand le navigateur
+  est libre (verrou absent ou laissé par un processus mort) et que le
+  précédent a eu 90 s pour le prendre. Un relevé écarté (type éteint, accès
+  retiré) cède sa place aussitôt. Le bouton « Actualiser » reste direct.
+- `php artisan portail-fne:file [--ajouter=NCC] [--avancer]` : la file, le
+  navigateur, le dernier lancement.
+- Test : `FileDuRobotTest` (+3).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

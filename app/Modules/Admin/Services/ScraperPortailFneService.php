@@ -393,6 +393,12 @@ class ScraperPortailFneService
         return $retours;
     }
 
+    /** Les logins que le passage met en file. */
+    public static function loginsPourLaFile(): array
+    {
+        return self::loginsAutorises();
+    }
+
     private static function loginsAutorises(): array
     {
         return FneCredential::query()
@@ -429,12 +435,17 @@ class ScraperPortailFneService
     {
         $login = strtoupper(trim($login));
 
-        return [
-            'fiche'  => self::lancerPourLogin($login, true),
-            'ventes' => self::lancerVentes($login),
-            'achats' => self::lancerAchats($login),
-            'avoirs' => self::lancerAvoirs($login),
-        ];
+        // En file (08/12/2026) : lancés d'un coup, les quatre relevés se
+        // disputaient le navigateur et les factures renonçaient au bout de
+        // 12 minutes. La fiche part tout de suite si le navigateur est libre,
+        // le reste suit, un par un.
+        if (! self::loginAutorise($login)) {
+            return ['fiche' => false, 'ventes' => false, 'achats' => false, 'avoirs' => false];
+        }
+        FileDuRobotService::ajouter($login);
+        FileDuRobotService::avancer();
+
+        return ['fiche' => true, 'ventes' => true, 'achats' => true, 'avoirs' => true];
     }
 
     /**
