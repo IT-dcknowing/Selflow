@@ -46,35 +46,31 @@ class ProduitApiControleur
             ['entreprise_id' => $entreprise->id]
         ));
 
-        // Le site vérifié (audit du 23/11/2026) : l'article n'est référencé
-        // que sur ce site, et sa quantité de départ entre par un mouvement,
-        // au lieu d'être écrite sur la fiche sans trace.
+        // Initialisation automatique des stocks par point de vente
         $pdvs = $entreprise->pointsDeVente;
-        $defaultPdvId = \App\Modules\Admin\Services\SiteAutorise::pourRequete($request)
+        $defaultPdvId = session('point_de_vente_actif_id') 
+            ?? auth()->user()->point_de_vente_id 
             ?? ($pdvs->first()->id ?? null);
-        $parReference = \App\Support\Structure::aColonne('stocks', 'reference');
 
         foreach ($pdvs as $pdv) {
             $isDefault = ($pdv->id == $defaultPdvId);
-            \App\Modules\Admin\Modeles\Stock::create(array_filter([
+            \App\Modules\Admin\Modeles\Stock::create([
                 'produit_id'          => $produit->id,
                 'point_de_vente_id'   => $pdv->id,
-                'quantite_disponible' => 0,
+                'quantite_disponible' => $isDefault ? $request->input('stock_actuel', 0) : 0,
                 'stock_minimum'       => $isDefault ? $request->input('stock_minimum', 5) : 5,
                 'stock_maximum'       => 100,
-                'reference'           => $parReference ? $isDefault : null,
-            ], fn ($v) => $v !== null));
+                'reference'           => $isDefault || !$defaultPdvId,
+            ]);
         }
 
-        $initial = (float) $request->input('stock_actuel', 0);
-        if ($defaultPdvId && $initial > 0 && $produit->estStockable()) {
-            \App\Modules\Admin\Services\StockService::entree($produit, (int) $defaultPdvId, $initial,
-                \App\Modules\Admin\Modeles\MouvementStock::ENTREE_DIVERSE, ['cout_unitaire' => (float) $produit->prix_achat]);
-        }
+        $numeroSite = $defaultPdvId ? $produit->numeroAuSite((int) $defaultPdvId) : null;
 
         return response()->json([
             'statut' => 'succes',
-            'message' => 'Produit ajouté au catalogue avec succès. Référence : ' . $produit->reference,
+            'message' => 'Produit ajouté au catalogue avec succès. Référence : ' . $produit->reference
+                . ($numeroSite ? ' · N° site : #' . $numeroSite : ''),
+            'numero_site' => $numeroSite,
             'produit' => $produit
         ], 201);
     }

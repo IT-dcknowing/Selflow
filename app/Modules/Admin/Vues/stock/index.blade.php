@@ -135,8 +135,14 @@
             </thead>
             <tbody id="tableauStock">
                 @foreach($produits as $p)
+                @php $numSite = $pointDeVenteId !== 'tout' ? $p->numeroAuSite((int) $pointDeVenteId) : null; @endphp
                 <tr data-cat="{{ $p->categorie }}" data-nom="{{ strtolower($p->nom) }} {{ strtolower($p->reference) }}">
-                    <td style="font-family:monospace; color:var(--text-3); font-size:12px;">{{ $p->reference }}</td>
+                    <td style="font-family:monospace; color:var(--text-3); font-size:12px;">
+                        {{ $p->reference }}
+                        @if($numSite)
+                            <span style="display:inline-block; margin-left:6px; background:var(--bg3); color:var(--primary); font-weight:700; font-size:10.5px; padding:1px 6px; border-radius:6px;">N° {{ $numSite }}</span>
+                        @endif
+                    </td>
                     <td style="font-weight:600;">{{ $p->nom }}</td>
                     <td><span class="badge badge-purple">{{ $p->categorie ?? '—' }}</span></td>
                     <td>{{ number_format($p->prix_achat, 0, ',', ' ') }} F</td>

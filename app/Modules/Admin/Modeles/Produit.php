@@ -678,6 +678,32 @@ class Produit extends Model
         return (float) ($fiche->quantite_disponible ?? 0);
     }
 
+    /**
+     * Numéro d'ordre propre à un point de vente (1, 2, 3…), ou `null` si
+     * l'article n'y est pas référencé ou avant passage de la migration.
+     */
+    public function numeroAuSite(?int $pointDeVenteId = null): ?int
+    {
+        if (!Stock::colonneNumeroProduitExiste()) {
+            return null;
+        }
+
+        $siteId = $pointDeVenteId ?? self::getActivePdvId();
+        if (!$siteId) {
+            return null;
+        }
+
+        $fiche = $this->relationLoaded('stocks')
+            ? $this->stocks->firstWhere('point_de_vente_id', $siteId)
+            : $this->stocks()->where('point_de_vente_id', $siteId)->first(['numero_produit', 'reference']);
+
+        if (!$fiche || !$fiche->reference || !$fiche->numero_produit) {
+            return null;
+        }
+
+        return (int) $fiche->numero_produit;
+    }
+
     public function venteDetails(): HasMany
     {
         return $this->hasMany(VenteDetail::class, 'produit_id');

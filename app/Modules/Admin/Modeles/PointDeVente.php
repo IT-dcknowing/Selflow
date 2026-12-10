@@ -206,15 +206,8 @@ class PointDeVente extends Model
             ->flip();
 
         $maintenant = now();
-
-        // Un nouveau site n'hérite pas des articles des autres (08/12/2026,
-        // HEIBN : le dépôt de Mbatto, créé le jour même, affichait les 71
-        // articles d'Abengourou). La fiche s'ouvre NON référencée : l'article
-        // y apparaît au premier mouvement (achat, entrée, transfert,
-        // inventaire), comme le veut la règle du 20/10/2026. Seule
-        // l'entreprise à un site garde tout son catalogue.
-        $referencer = ! \App\Support\Structure::aColonne('stocks', 'reference')
-            || PointDeVente::where('entreprise_id', $this->entreprise_id)->where('id', '!=', $this->id)->doesntExist();
+        $aColonneNumero = Stock::colonneNumeroProduitExiste();
+        $prochainNumero = $aColonneNumero ? Stock::prochainNumeroProduit($this->id) : null;
 
         Produit::where('entreprise_id', $this->entreprise_id)
             ->selectionnables()
@@ -222,15 +215,26 @@ class PointDeVente extends Model
             ->pluck('id')
             ->reject(fn ($id) => $existantes->has($id))
             ->chunk(500)
-            ->each(fn ($paquet) => Stock::insert($paquet->map(fn ($id) => [
-                'produit_id'          => $id,
-                'point_de_vente_id'   => $this->id,
-                'quantite_disponible' => 0,
-                'stock_minimum'       => 5,
-                'stock_maximum'       => 100,
-            ] + ($referencer ? [] : ['reference' => false]) + [
-                'created_at'          => $maintenant,
-                'updated_at'          => $maintenant,
-            ])->values()->all()));
+            ->each(function ($paquet) use ($maintenant, $aColonneNumero, &$prochainNumero) {
+                $lignes = $paquet->map(function ($id) use ($maintenant, $aColonneNumero, &$prochainNumero) {
+                    $ligne = [
+                        'produit_id'          => $id,
+                        'point_de_vente_id'   => $this->id,
+                        'quantite_disponible' => 0,
+                        'stock_minimum'       => 5,
+                        'stock_maximum'       => 100,
+                        'reference'           => true,
+                        'created_at'          => $maintenant,
+                        'updated_at'          => $maintenant,
+                    ];
+                    if ($aColonneNumero) {
+                        $ligne['numero_produit'] = $prochainNumero++;
+                    }
+
+                    return $ligne;
+                })->values()->all();
+
+                Stock::insert($lignes);
+            });
     }
 }

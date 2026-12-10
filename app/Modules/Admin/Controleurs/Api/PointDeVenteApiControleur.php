@@ -64,6 +64,8 @@ class PointDeVenteApiControleur
             ['entreprise_id' => $entreprise->id, 'statut' => 'Ouvert']
         ));
 
+        $pdv->initialiserLesFichesDeStock();
+
         return response()->json([
             'statut' => 'succes',
             'message' => 'Point de vente créé avec succès.',

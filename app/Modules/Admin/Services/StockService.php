@@ -500,9 +500,16 @@ class StockService
             ->where('reference', false)
             ->update(['reference' => true]);
 
-        return Stock::where('produit_id', $produit->id)
+        $fiche = Stock::where('produit_id', $produit->id)
             ->where('point_de_vente_id', $pointDeVenteId)
             ->lockForUpdate()
             ->firstOrFail();
+
+        if (Stock::colonneNumeroProduitExiste() && (bool) $fiche->reference && $fiche->numero_produit === null) {
+            $fiche->numero_produit = Stock::prochainNumeroProduit($pointDeVenteId);
+            $fiche->save();
+        }
+
+        return $fiche;
     }
 }

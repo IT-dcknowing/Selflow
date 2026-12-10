@@ -326,7 +326,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($pointsDeVente as $pdv)
+                @foreach($pointsDeVenteAffiches as $pdv)
                 <tr>
                     <td>
                         <div style="font-weight:600; display:flex; align-items:center; gap:8px;">
@@ -645,7 +645,29 @@ function afficherBadge(actifs) {
         return;
     }
     try {
-        const { mois, semaine, jour, pdv } = JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        const mois = parsed.mois || 'tous';
+        const semaine = parsed.semaine || 'tous';
+        const jour = parsed.jour || 'tous';
+        const champPdv = document.getElementById('filtre-pdv');
+        const pdvValide = parsed.pdv && parsed.pdv !== 'tous'
+            && champPdv && champPdv.querySelector('option[value="' + CSS.escape(String(parsed.pdv)) + '"]');
+        const pdv = pdvValide ? String(parsed.pdv) : 'tous';
+
+        // Les filtres mémorisés doivent être APPLIQUÉS par le serveur, pas
+        // seulement affichés : sinon la liste montre un site (ou une semaine)
+        // alors que les chiffres portent sur tous les sites, et choisir à
+        // nouveau le même site ne déclenche rien (la valeur ne change pas).
+        const aUnFiltre = [mois, semaine, jour, pdv].some(v => v && v !== 'tous');
+        if (aUnFiltre) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('filtre_mois',    mois);
+            url.searchParams.set('filtre_semaine', semaine);
+            url.searchParams.set('filtre_jour',    jour);
+            url.searchParams.set('pdv_id',         pdv);
+            window.location.replace(url.toString());
+            return;
+        }
         if (mois)    document.getElementById('filtre-mois').value    = mois;
         updateWeeksSelect();
         if (semaine) document.getElementById('filtre-semaine').value = semaine;

@@ -4,10 +4,14 @@ namespace App\Modules\Admin\Modeles;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Schema;
 
 class Stock extends Model
 {
     protected $table = 'stocks';
+
+    /** @var bool|null */
+    private static ?bool $colonneNumeroProduit = null;
 
     protected $fillable = [
         'produit_id',
@@ -18,9 +22,64 @@ class Stock extends Model
         'stock_maximum',
         // L'article est-il référencé sur ce site (20/10/2026) ?
         'reference',
+        // Numéro d'ordre propre à ce point de vente (1, 2, 3…).
+        'numero_produit',
         // Le prix de vente propre au site ; vide, celui de l'article.
         'prix_vente',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Stock $stock) {
+            if (!self::colonneNumeroProduitExiste() || !$stock->point_de_vente_id) {
+                return;
+            }
+            $estReference = $stock->reference === null ? true : (bool) $stock->reference;
+            if ($estReference && empty($stock->numero_produit)) {
+                $stock->numero_produit = self::prochainNumeroProduit((int) $stock->point_de_vente_id);
+            }
+        });
+
+        static::updating(function (Stock $stock) {
+            if (!self::colonneNumeroProduitExiste() || !$stock->point_de_vente_id) {
+                return;
+            }
+            if ((bool) $stock->reference && empty($stock->numero_produit)) {
+                $stock->numero_produit = self::prochainNumeroProduit((int) $stock->point_de_vente_id);
+            }
+        });
+    }
+
+    /**
+     * Garde-fou avant migration sur le serveur (erreur 1054 du 22/10/2026).
+     */
+    public static function colonneNumeroProduitExiste(): bool
+    {
+        if (self::$colonneNumeroProduit === true) {
+            return true;
+        }
+
+        $existe = Schema::hasTable('stocks') && Schema::hasColumn('stocks', 'numero_produit');
+        if ($existe) {
+            self::$colonneNumeroProduit = true;
+        }
+
+        return $existe;
+    }
+
+    public static function oublierColonneNumeroProduit(): void
+    {
+        self::$colonneNumeroProduit = null;
+    }
+
+    public static function prochainNumeroProduit(int $pointDeVenteId): int
+    {
+        if (!self::colonneNumeroProduitExiste()) {
+            return 1;
+        }
+
+        return ((int) self::where('point_de_vente_id', $pointDeVenteId)->max('numero_produit')) + 1;
+    }
 
     /**
      * Précision des quantités physiques : le gramme sur le kilo, le millilitre
@@ -55,6 +114,7 @@ class Stock extends Model
             'cump'                => 'float',
             'stock_minimum'       => 'float',
             'stock_maximum'       => 'float',
+            'numero_produit'      => 'integer',
         ];
     }
 

@@ -3,7 +3,10 @@
 @section('topbar_titre', 'Catalogue · Produits')
 
 @section('contenu')
-@php $comptaOuverte = auth()->user()->estSuperAdmin() || (bool) auth()->user()->entreprise?->comptabiliteOuverte(); @endphp
+@php
+    $comptaOuverte = auth()->user()->estSuperAdmin() || (bool) auth()->user()->entreprise?->comptabiliteOuverte();
+    $siteDuNumero = request()->boolean('tout') ? null : (($siteDuCatalogue ?? null) ?: \App\Modules\Admin\Modeles\Produit::getActivePdvId());
+@endphp
 <div class="page-header">
     <div>
         <h1><i class="fas fa-barcode"></i> Catalogue produits</h1>
@@ -144,7 +147,13 @@
 
             {{-- Infos --}}
             <div style="padding:12px 14px;">
-                <div style="font-family:monospace; font-size:10px; color:var(--text-3); margin-bottom:2px;">{{ $p->reference }}</div>
+                @php $numSite = $siteDuNumero ? $p->numeroAuSite((int) $siteDuNumero) : null; @endphp
+                <div style="font-family:monospace; font-size:10px; color:var(--text-3); margin-bottom:2px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                    <span>{{ $p->reference }}</span>
+                    @if($numSite)
+                        <span style="background:var(--bg3); color:var(--primary); font-weight:700; padding:1px 6px; border-radius:6px;">N° {{ $numSite }}</span>
+                    @endif
+                </div>
                 <div style="font-weight:700; font-size:14px; color:var(--text-1); margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ $p->nom }}</div>
                 <div style="font-size:11px; color:var(--text-3); margin-bottom:10px;">{{ $p->category?->nom ?? '—' }}</div>
 
@@ -200,8 +209,14 @@
             </thead>
             <tbody>
                 @foreach($produits as $p)
+                @php $numSite = $siteDuNumero ? $p->numeroAuSite((int) $siteDuNumero) : null; @endphp
                 <tr class="ligne-produit" data-nom="{{ strtolower($p->nom) }}" data-categorie="{{ strtolower($p->category?->nom ?? '') }}" data-type="{{ strtolower($p->libelleType()) }}">
-                    <td style="font-family:monospace; font-size:12px; color:var(--text-3);">{{ $p->reference }}</td>
+                    <td style="font-family:monospace; font-size:12px; color:var(--text-3);">
+                        {{ $p->reference }}
+                        @if($numSite)
+                            <span style="display:inline-block; margin-left:6px; background:var(--bg3); color:var(--primary); font-weight:700; font-size:10.5px; padding:1px 6px; border-radius:6px;">N° {{ $numSite }}</span>
+                        @endif
+                    </td>
                     <td style="font-weight:600;">{{ $p->nom }}</td>
                     <td>
                         @php
@@ -434,6 +449,16 @@
                                         </label>
                                     </div>
                                     <input type="text" id="reference_input_nouveau" class="form-control" placeholder="(Sélectionnez une catégorie...)" readonly style="background:var(--bg2);">
+                                    @php
+                                        $prochainNumSiteCreation = ($siteDuNumero && \App\Modules\Admin\Modeles\Stock::colonneNumeroProduitExiste())
+                                            ? \App\Modules\Admin\Modeles\Stock::prochainNumeroProduit((int) $siteDuNumero)
+                                            : null;
+                                    @endphp
+                                    @if($prochainNumSiteCreation)
+                                    <small id="numero_site_hint_nouveau" style="display:block; margin-top:4px; font-size:11.5px; color:var(--primary); font-weight:600;">
+                                        Numéro sur {{ session('point_de_vente_actif_nom', 'ce point de vente') }} : N° {{ $prochainNumSiteCreation }}
+                                    </small>
+                                    @endif
                                 </div>
                                 <div class="form-group" id="nouvelle_categorie_container_nouveau" style="display:none; grid-column: 1/-1;">
                                     <div style="display:grid; grid-template-columns: 2fr 1fr; gap:10px; background:var(--bg3); padding:10px; border-radius:8px; border:1px dashed var(--border);">
@@ -623,6 +648,10 @@ function calculerReferenceDynamique(id) {
                 input.value = data.reference;
             } else {
                 input.value = prefixe + '-001';
+            }
+            const hint = document.getElementById('numero_site_hint_' + id);
+            if (hint && data && data.numero_site) {
+                hint.textContent = 'Numéro sur ' + (data.site_nom || 'ce point de vente') + ' : N° ' + data.numero_site;
             }
         })
         .catch(() => {

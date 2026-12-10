@@ -166,20 +166,6 @@ class ProduitControleur
         // sont des missions, le tableau de bord n'annoncait que des ruptures —
         // sur des choses qui ne s'epuisent pas.
         if (!$produit->estStockable()) {
-            // Même pour un service, la catégorie peut être réservée à certains
-            // sites. À défaut d'affectation explicite, retenir le site courant.
-            if ($categorieId) {
-                $siteInitial = session('point_de_vente_actif_id')
-                    ?? auth()->user()->point_de_vente_id
-                    ?? $entreprise->pointsDeVente()->orderBy('id')->value('id');
-                if ($siteInitial) {
-                    $categorie = \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)->find($categorieId);
-                    if ($categorie && !$categorie->pointsDeVente()->exists()) {
-                        $categorie->pointsDeVente()->sync([(int) $siteInitial]);
-                    }
-                }
-            }
-
             return back()->with('succes', 'Produit ajouté au catalogue avec succès. Référence générée : ' . $produit->reference);
         }
 
@@ -191,15 +177,12 @@ class ProduitControleur
             ? \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
                 ->find($categorieId)?->pointsDeVente()->pluck('points_de_vente.id')->all() ?? []
             : [];
-        $sitesReferences = $sitesCategorie !== [] ? $sitesCategorie : array_filter([$defaultPdvId]);
-        if ($categorieId && $sitesCategorie === [] && $defaultPdvId) {
-            \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
-                ->find($categorieId)?->pointsDeVente()->sync([(int) $defaultPdvId]);
-        }
-        if ($categorieId && $sitesCategorie === [] && $defaultPdvId) {
-            \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
-                ->find($categorieId)?->pointsDeVente()->syncWithoutDetaching([(int) $defaultPdvId]);
-        }
+        // Un article créé sur un site y est toujours référencé ; si sa catégorie
+        // est affectée à d'autres sites dans les paramètres, ils s'y ajoutent
+        // sans jamais écarter le site de création.
+        $sitesReferences = $sitesCategorie !== []
+            ? array_values(array_unique(array_merge($sitesCategorie, array_filter([$defaultPdvId]))))
+            : array_filter([$defaultPdvId]);
 
         /*
          * La fiche s'ouvre à zéro partout, et la quantité de départ entre par
@@ -240,7 +223,12 @@ class ProduitControleur
             );
         }
 
-        return back()->with(['succes' => 'Produit ajouté au catalogue avec succès. Référence générée : ' . $produit->reference] + self::avertissementInventaire($produit, $entreprise));
+        $numeroSite = $defaultPdvId ? $produit->numeroAuSite((int) $defaultPdvId) : null;
+
+        return back()->with([
+            'succes' => 'Produit ajouté au catalogue avec succès. Référence générée : ' . $produit->reference
+                . ($numeroSite ? ' · N° point de vente : #' . $numeroSite : ''),
+        ] + self::avertissementInventaire($produit, $entreprise));
     }
 
     /**
@@ -650,10 +638,26 @@ class ProduitControleur
 
     public function calculerReference(Request $request): JsonResponse
     {
-        $entrepriseId = Auth::user()->entreprise_id;
+        $entreprise = Auth::user()->entreprise;
+        $entrepriseId = $entreprise->id;
         $categorieId  = $request->input('categorie_id');
         $reference    = \App\Modules\Admin\Modeles\Produit::genererReference($entrepriseId, $categorieId);
-        return response()->json(['reference' => $reference]);
+
+        $siteId = session('point_de_vente_actif_id')
+            ?? auth()->user()->point_de_vente_id
+            ?? $entreprise->pointsDeVente()->orderBy('id')->value('id');
+        $numeroSite = ($siteId && \App\Modules\Admin\Modeles\Stock::colonneNumeroProduitExiste())
+            ? \App\Modules\Admin\Modeles\Stock::prochainNumeroProduit((int) $siteId)
+            : null;
+        $siteNom = $siteId
+            ? (session('point_de_vente_actif_nom') ?: \App\Modules\Admin\Modeles\PointDeVente::whereKey($siteId)->value('nom'))
+            : null;
+
+        return response()->json([
+            'reference'   => $reference,
+            'numero_site' => $numeroSite,
+            'site_nom'    => $siteNom,
+        ]);
     }
 
     /**

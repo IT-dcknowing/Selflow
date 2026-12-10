@@ -101,12 +101,18 @@
                 </thead>
                 <tbody>
                     @foreach($produits as $produit)
-                        @php $theorique = $produit->stockSur($pointDeVenteId); @endphp
+                        @php
+                            $theorique = $produit->stockSur($pointDeVenteId);
+                            $numSite = $produit->numeroAuSite((int) $pointDeVenteId);
+                        @endphp
                         <tr style="border-top:1px solid var(--border);" data-theorique="{{ $theorique }}">
                             <td style="padding:10px 14px;">
                                 <span class="cpt" style="font-family:monospace; font-size:12px; color:var(--text-3);">
                                     {{ $produit->reference }}
                                 </span>
+                                @if($numSite)
+                                    <span style="display:inline-block; margin-left:6px; background:var(--bg3); color:var(--primary); font-weight:700; font-size:10.5px; padding:1px 6px; border-radius:6px;">N° {{ $numSite }}</span>
+                                @endif
                             </td>
                             <td style="padding:10px 14px; font-weight:600;">{{ $produit->nom }}</td>
                             <td style="padding:10px 14px; text-align:right;">

@@ -67,8 +67,14 @@
         <div style="padding:24px 28px;">
             <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap;">
                 <div>
-                    <div style="font-family:monospace; font-size:12px; color:var(--text-3); margin-bottom:4px;">
-                        {{ $produit->reference }}
+                    @php $numSiteActif = $produit->numeroAuSite(); @endphp
+                    <div style="font-family:monospace; font-size:12px; color:var(--text-3); margin-bottom:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span>{{ $produit->reference }}</span>
+                        @if($numSiteActif)
+                            <span style="background:var(--bg3); color:var(--primary); font-weight:700; padding:2px 8px; border-radius:6px;">
+                                N° {{ $numSiteActif }} ({{ session('point_de_vente_actif_nom', 'Site actif') }})
+                            </span>
+                        @endif
                     </div>
                     <h1 style="font-size:28px; font-weight:800; color:var(--text-1); margin:0 0 8px 0; line-height:1.2;">
                         {{ $produit->nom }}
@@ -294,7 +300,12 @@
                 $modifiable = !$__affecte || (int) auth()->user()->point_de_vente_id === (int) $pdv->id;
             @endphp
             <div style="background:{{ $sc }}; border-radius:10px; padding:14px 16px;" class="site-article {{ $ref ? 'site-reference' : 'site-non-reference' }}">
-                <div style="font-size:11px; font-weight:700; color:{{ $cc }}; margin-bottom:6px;">{{ $pdv->nom }}</div>
+                <div style="font-size:11px; font-weight:700; color:{{ $cc }}; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                    <span>{{ $pdv->nom }}</span>
+                    @if($ref && $s->numero_produit)
+                        <span style="font-family:monospace; background:rgba(0,0,0,.06); padding:1px 6px; border-radius:6px;">N° {{ $s->numero_produit }}</span>
+                    @endif
+                </div>
                 @if($ref)
                     <div style="font-size:22px; font-weight:800; color:{{ $cc }};">{{ $s->quantite_disponible }} <span style="font-size:12px; font-weight:400;">{{ $produit->unite }}</span></div>
                     <div style="font-size:11px; color:var(--text-3); margin-top:4px;">Min: {{ $s->stock_minimum }} / Max: {{ $s->stock_maximum }}</div>
