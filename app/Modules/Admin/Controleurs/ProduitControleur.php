@@ -191,7 +191,13 @@ class ProduitControleur
             ? \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
                 ->find($categorieId)?->pointsDeVente()->pluck('points_de_vente.id')->all() ?? []
             : [];
-        $sitesReferences = $sitesCategorie !== [] ? $sitesCategorie : array_filter([$defaultPdvId]);
+        // Un article stockable n'est référencé que sur le site où on le crée
+        // (14/12/2026, propriétaire : « une entrée dans un point de vente reste
+        // dans ce point de vente »). Les sites de sa catégorie le référençaient
+        // tous : créé à Abengourou dans « POISSON », partagée avec Mbatto, il
+        // apparaissait au stock, à l'inventaire et en caisse de Mbatto. Il
+        // gagne un autre site par un mouvement (transfert, achat, entrée).
+        $sitesReferences = $defaultPdvId ? [(int) $defaultPdvId] : $sitesCategorie;
         if ($categorieId && $sitesCategorie === [] && $defaultPdvId) {
             \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
                 ->find($categorieId)?->pointsDeVente()->sync([(int) $defaultPdvId]);

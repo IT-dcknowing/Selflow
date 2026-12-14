@@ -12778,6 +12778,28 @@ par entreprise ; **l'une coupe l'autre**.
   un nom qu'elle a porté ; l'enquête affiche ses renommages (date, auteur,
   ancien → nouveau).
 
+### Lot 214 — Un article créé sur un site y reste, même dans une catégorie partagée — **TERMINÉ le 14/12/2026**
+
+- **Constat** (propriétaire) : des articles entrés sur un point de vente
+  apparaissent dans les autres (stock, inventaire…).
+- **Vérification par page et par site** (deux sites, un article créé et entré
+  à ABENGOUROU) : catalogue, stock, inventaire, nouvelle vente, entrée
+  suivent tous `Produit::scopeVisiblesAuSite` ; la page Transferts le propose
+  comme source, ce qui est voulu ; le rebut ne liste que les périssables.
+- **Fuite trouvée** : `ProduitControleur::creer` référençait l'article sur
+  TOUS les sites de sa catégorie. Une catégorie partagée (POISSON, VIANDE —
+  la reprise du 10/11 les a affectées aux sites qui les utilisaient)
+  rendait un article créé à Abengourou visible au catalogue, au stock, à
+  l'inventaire et en caisse de Mbatto. Désormais : référencé seulement sur
+  le site où on le crée ; il gagne un autre site par un mouvement. La
+  catégorie règle toujours la visibilité des services (non stockables).
+- Réparation des articles déjà propagés : `selflow:isoler-points-de-vente`
+  (lot 212) les retire des sites où ils n'ont jamais servi.
+- Rappel : un article **archivé** qui porte encore du stock reste à
+  l'inventaire et au stock (pour être compté), mais n'est plus au catalogue
+  actif ni en caisse (onglet « Archives »).
+- Test : `PointDeVenteIsoleTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
