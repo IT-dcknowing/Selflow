@@ -881,8 +881,10 @@ class SuperadminControleur
         // Filtrer par nom d'entreprise
         if ($request->filled('recherche_entreprise')) {
             $search = $request->recherche_entreprise;
-            $query->whereHas('entreprise', function($q) use ($search) {
-                $q->where('nom', 'like', "%{$search}%");
+            // Le nom d'aujourd'hui, ou un ancien nom (14/12/2026).
+            $anciens = Entreprise::idsParAncienNom((string) $search);
+            $query->whereHas('entreprise', function($q) use ($search, $anciens) {
+                $q->where('nom', 'like', "%{$search}%")->orWhereIn('id', $anciens);
             });
         }
 

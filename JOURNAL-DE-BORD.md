@@ -12765,7 +12765,18 @@ par entreprise ; **l'une coupe l'autre**.
   par qui et quand elle a été mise en corbeille, ses comptes, points de
   vente, produits, pièces, mouvements, les actions du journal d'audit et les
   traces de purge/corbeille/suppression du journal applicatif.
-- Test : `DisparitionEntrepriseTest` (+2).
+- Test : `DisparitionEntrepriseTest` (+3).
+- **Résultat de l'enquête sur HEIBN** : rien n'a été supprimé. L'entreprise
+  #28 a été **renommée « GLOIRE DISTRIBUSTION SARL 2 »** le 08/12/2026 à
+  15:54 par Superprixyakro@gmail.com, depuis ses paramètres ; ses points de
+  vente s'appellent MBATTO et ABENGOUROU ; 122 produits, 10 146 ventes, 17 351
+  mouvements. Elle n'avait pas d'accès FNE : la purge de la clé réelle n'est
+  pas en cause chez elle (le défaut reste corrigé pour les autres).
+- **Recherche par ancien nom** : `Entreprise::idsParAncienNom()` lit les
+  renommages au journal d'audit (traceur d'actions) ; Superadmin › Switch
+  (`q`) et Utilisateurs (`recherche_entreprise`) trouvent une entreprise par
+  un nom qu'elle a porté ; l'enquête affiche ses renommages (date, auteur,
+  ancien → nouveau).
 
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
