@@ -6,18 +6,10 @@ et ce fichier. Tout ce qui a été décidé, tout ce qui a été écarté et pou
 tout ce qui reste à faire doit donc figurer ici — et y être tenu à jour à chaque
 lot terminé.
 
-Dernière mise à jour : 10 décembre 2026 — numérotation des produits par point de
-vente (`stocks.numero_produit` démarrant à 1 par site tout en gardant la
-référence continue d'entreprise sur `produits.reference`, migration
-`2026_12_10_000001_numero_produit_par_point_de_vente`) ; commande
-`selflow:rereferencer-produits` (constat par entreprise ou sur toutes les
-entreprises, puis `--appliquer`) pour les articles disparus d'un point de vente
-(ex. entreprise 28 GLOIRE DISTRIBUSTION SARL 2 / MBATTO), et initialisation
-des fiches de stock alignée aussi sur la création API de point de vente ;
-avant : tableau de bord général : le filtre
-de point de vente mémorisé (localStorage) est désormais appliqué par le serveur
-(la liste affichait un site alors que les chiffres portaient sur tous), le
-tableau « Points de vente » et les alertes de stock suivent le site choisi. Avant : 26 octobre 2026 — lot 134 (URGENT) : plus de
+Dernière mise à jour : 23 novembre 2026 — lots 138 à 141 (factures du
+portail intégrées en ventes, trois passages par jour, test/production) ; lots 138 et 139 : relevé des
+ventes FNE (Node 22, verrou rendu, un seul Chromium à la fois, message
+d'assistance à l'écran) ; tableau de bord du Hub repris du serveur. Avant : 26 octobre 2026 — lot 134 (URGENT) : plus de
 factures en double (double envoi, numérotation) ; `selflow:doublons-factures`
 pour recenser l'existant. Lot 133 : exports de l'inventaire
 mis en forme, filigrane SELFLOW sur le PDF et l'Excel. Lots 128 à 132 : configuration des
@@ -10865,6 +10857,1915 @@ mélanger les dépôts.
 et php artisan verifier:variables restent à exécuter avant fusion dans
 main, puis synchronisation des deux dépôts.
 
+
+### Lot 138 — Relevé des ventes FNE : le verrou qui ne se rendait pas — **TERMINÉ le 23/11/2026**
+
+Branche `releve-ventes-fne-verrou`. Signalé en production le 23/11/2026,
+toutes les cinq minutes, à l'actualisation des ventes FNE :
+
+    ventes : dossier absent, rien à ramasser — …/storage/app/portail-fne/ventes
+    ventes[1864699A] : rien lancé — un relevé est déjà en route.
+
+**Lecture.**
+
+- « Dossier absent » : `ventes.js` n'a **jamais** déposé de relevé. Le
+  sous-dossier `ventes/` ne se crée qu'à l'écriture du premier fichier. Le
+  scraper échoue donc avant, ou ne démarre pas.
+- « Déjà en route » : le verrou (`portail_fne_releve_ventes_<NCC>`, vingt
+  minutes) n'était rendu **que** par l'écran qui interroge le statut. Lancé
+  par le planificateur, un relevé gardait son verrou vingt minutes, qu'il soit
+  fini ou mort, et trois passages sur quatre se taisaient.
+- Un scraper qui meurt avant d'écrire son marqueur de fin (`--status-file`)
+  restait « en cours » : module Node manquant, Chromium tué par
+  l'hébergeur. La cause réelle n'était écrite que dans
+  `storage/logs/portail-fne-vente.log`, que rien ne signalait.
+
+**Correctif** (`ScraperPortailFneService`, pour les ventes, les achats et
+les avoirs).
+
+- Le numéro du processus détaché est retenu (`nohup … & echo $!`). Un
+  processus mort sans marqueur se lit `interrompu` (`exit_code` -1).
+- Avant chaque lancement, le relevé précédent est examiné :
+  - **réussi** : verrou rendu, marqueur rangé, le relevé suivant part au pas
+    prévu ;
+  - **échoué ou interrompu** : une ligne `error` **une seule fois**, avec le
+    fichier où lire la sortie du scraper. Le verrou est gardé jusqu'à son
+    terme : relancer toutes les cinq minutes un relevé qui échoue
+    présenterait le mot de passe du client au portail de la DGI douze fois
+    par heure.
+- « Déjà en route » dit depuis combien de minutes, ou « pause jusqu'à
+  HH:MM » après un échec.
+- L'écran d'actualisation renvoyait vers `portail-fne-sorties.log`, qui
+  n'est pas le bon fichier. Il nomme désormais `portail-fne-vente.log` (achat,
+  avoir), et distingue un arrêt sans marqueur d'une erreur.
+
+**Hors périmètre gelé** : ni `FneService`, ni payload, ni colonnes `fne_*`.
+
+**À faire sur le serveur**, après déploiement :
+`php artisan optimize:clear && php artisan optimize`, puis lire
+`storage/logs/portail-fne-vente.log`. Au prochain passage, `laravel.log` (ou
+`portail-fne-vente.log`) dira « relevé échoué — … » avec la cause. **La cause
+première n'est pas encore établie** : la sortie de Node sur le serveur n'a pas
+été lue d'ici. L'hébergement est un cPanel mutualisé
+(`/home/cp2255957p00/public_html`), où Chromium peut être refusé ou tué.
+
+**Cause établie le 23/11/2026, et corrigée sur le serveur.** La sortie de
+Node dans `portail-fne-vente.log` disait : *« You are running Node.js 18.20.8.
+Playwright requires Node.js 20 or higher. »* Le lanceur
+`~/node-fne-wrapper.sh` pointait sur l'environnement Node 18 de cPanel
+(`~/nodevenv/…/18/bin/node`), et Playwright 1.55.1 exige Node 20. Le
+scraper s'arrêtait au chargement de Playwright, avant d'écrire son
+marqueur de fin : c'est exactement le cas « mort sans marqueur » que ce lot
+rend visible.
+
+- Le lanceur pointe désormais sur `/opt/alt/alt-nodejs22/root/usr/bin/node`
+  (v22.23.5). La copie d'avant est `~/node-fne-wrapper.sh.node18`. La ligne
+  `LD_LIBRARY_PATH` vers `~/local-libs` (bibliothèques de Chromium) est
+  gardée.
+- Relevé manuel : 29 factures de vente sur 36 pièces (01/01 → 23/11/2026),
+  `1864699A_20261123.json`, importées par `portail-fne:importer-ventes`
+  (29 nouvelles, rattachées à DC-KNOWING CGA).
+- Les relevés des achats et des avoirs passent par le même lanceur : ils
+  échouaient de la même façon, et sont réparés du même coup.
+- **Ne pas revenir à Node 18**, et vérifier la version de Node avant toute
+  montée de version de Playwright.
+
+**Ensuite, le même jour : deux retours du propriétaire.**
+
+1. *« L'utilisateur ne doit pas voir cette erreur. »* L'écran affichait « le
+   scraper s'est arrêté sans terminer… consultez storage/logs/… ».
+   - Tout échec d'un relevé (ventes, achats, avoirs fournisseurs, avoirs) ne
+     rend plus à l'écran qu'un pop-up : *« Une erreur s'est produite. Veuillez
+     réessayer plus tard ou contacter le service assistance au 07 67 13 19
+     93. »* Il s'efface après **10 s**. La demande disait « qui disparaît
+     en… » sans la durée : 10 s est un choix, à corriger s'il le faut
+     (`duree` dans `window.selflowErreurTache`, gabarit `application`).
+   - Le numéro vient de `SELFLOW_ASSISTANCE_TELEPHONE` (défaut ci-dessus).
+   - Le détail part au journal (`[relevé FNE] …`, avec l'utilisateur et
+     l'entreprise) par `FneDashboardControleur::erreurReleve()`.
+   - Le pop-up « Relevé non reçu » du rejet de normalisation, qui parlait du
+     scraper, prend le même message.
+2. *Chromium avorte au démarrage* (« Received signal 6 », 02:05, alors que
+   02:00 était passé). Les relevés des achats et des ventes partent tous deux
+   à `*/5`, **à la même minute** : deux Chromium ensemble sur un compte
+   plafonné en processus (constat du 15/09/2026).
+   - `fne.js` exporte `lancerNavigateur()` : un verrou de fichier
+     (`storage/app/portail-fne/navigateur.lock`, pid dedans) fait passer les
+     scrapers **l'un après l'autre**. Le suivant attend jusqu'à 4 min
+     (`FNE_ATTENTE_NAVIGATEUR_MS`). Un verrou laissé par un processus mort est
+     repris.
+   - Un lancement qui avorte est retenté : 3 essais à 15 s d'écart
+     (`FNE_ESSAIS_LANCEMENT`, `FNE_PAUSE_ENTRE_ESSAIS_MS`).
+   - Éprouvé ici avec un vrai Chromium : deux scrapers lancés ensemble passent
+     à 6 s d'écart, le verrou est rendu, un verrou orphelin est repris.
+
+- `ReleveDesVentesVerrouTest` (+1 : l'écran ne montre que le message de
+  l'assistance). Suite : 1 975 épreuves, 1 757 passantes, mêmes 175 échecs
+  qu'avant le lot.
+
+### Lot 139 — Le tableau de bord du Hub, repris du serveur — **TERMINÉ le 23/11/2026**
+
+Branche `tableau-de-bord-api-mobile`. Le serveur de production avait 54
+commits que GitHub n'avait pas : des fusions de `git pull`, les 19 anciens
+commits de mel (déjà dans IT), une migration pivot en double sans effet
+(`2026_11_11_000004`, la table est posée par `2026_11_10_000002`), et deux
+commits faits sur place :
+
+- `9fe7a41` (22/10/2026) : `DashboardApiController`, l'API que lit le
+  FlowHub. **Repris** (auteur d'origine conservé). Le chiffre d'affaires
+  écarte devis et bons de commande, déduit les avoirs, ne compte pas deux
+  fois un reçu remplacé ; « payée » suit les statuts Crédit / Avance ; blocs
+  fiscalité, trésorerie, créances, dettes, stock, CA par site, vendeurs ; un
+  bloc qui échoue est signalé dans `avertissements` sans faire tomber les
+  autres. Les clés lues par l'ancien Hub sont gardées.
+- `48f90d9` (27/10/2026) : « sauvegarde locale » — `comptes-selflow.json`
+  (**empreintes bcrypt des comptes**), `error_log`, un `.php.old`. **Non
+  repris** ; ces fichiers sont désormais dans `.gitignore`. **Ne jamais faire
+  `git push` depuis le `main` du serveur.**
+- Non repris : `Operation.php` (une requête ajoutée et jamais lue, reste de
+  fusion) et `LiaisonComptaflowService.php` (remise en forme seule).
+
+Le serveur reçoit le code par `git fetch` / `git merge` ; le compte GitHub
+du serveur (`bleibaulouh`) n'a pas l'écriture sur IT, et il est recommandé de
+lui donner une clé de déploiement **en lecture seule**. Une fois ces deux
+branches dans `main`, réaligner le serveur sur `origin/main` (avec une
+branche de sauvegarde).
+
+- `TableauDeBordApiHubTest` (5). Suite sur la branche : 1 974 épreuves,
+  1 756 passantes, mêmes 175 échecs qu'avant.
+
+- `ReleveDesVentesVerrouTest` (5). Suite : 1 974 épreuves, 1 756 passantes,
+  175 en échec, 5 ignorées. **Les 175 échecs existaient avant ce lot**
+  (1 969 / 1 751 / 175 sur `main`, mêmes épreuves) : la suite n'est pas verte
+  sur `main` depuis les commits des 19-20/11 ; `FnePayloadTest` passe.
+
+### Lot 140 — Portail FNE : trois passages par jour, 5 min entre deux actualisations — **TERMINÉ le 23/11/2026**
+
+Branche `releve-ventes-fne-verrou`. Demandes du propriétaire, le 23/11/2026.
+
+- **Trois passages automatiques par jour** (`PORTAIL_FNE_PASSAGES`, défaut
+  `01:00,13:00,20:00`). À chacun : la fiche, les ventes, les achats, les
+  avoirs, à 5 min d'écart. Plus de relevé toutes les 5 min, plus de fiche
+  chaque heure, plus de relevé à la connexion
+  (`PORTAIL_FNE_RELEVE_A_LA_CONNEXION` passe à `false`). Raison : un seul
+  Chromium suffit à saturer le compte mutualisé (« fork: Resource
+  temporarily unavailable »). Les imports (PHP seul) gardent leur pas.
+- **Cinq minutes entre deux actualisations**, par entreprise, tous boutons
+  confondus : le serveur répond 429 et l'écran affiche le temps restant,
+  décompté à la seconde, pendant 3 s.
+- **« Actualiser » des écrans Gestion FNE, Situation générale et Factures &
+  Reçus** relève tout le portail (ventes, achats, avoirs), range, puis
+  rafraîchit (`fne.actualiser_tout`). Il ne faisait que relire la base.
+- **Test ou production selon l'accès de l'entreprise**
+  (`AdressePortailFne`) : la règle de `FneService` — relue, pas modifiée —
+  vaut désormais pour le scraper (`FNE_URL` passé au processus) et pour les
+  liens « Consulter FNE ». **`FNE_API_URL_PRODUCTION` doit être posée** dans
+  le `.env` du serveur ; `FNE_PORTAIL_URL_PRODUCTION` si l'hôte du portail
+  diffère de celui de l'API. Sans elle, tout reste sur le test, comme la
+  certification.
+- **Une seule entreprise par relevé** (`EntreprisePortailFne`) : celle dont
+  les accès FNE sont autorisés au téléchargement, et non la première qui
+  porte le NCC. Deux « DC-KNOWING CGA » (n° 10 et 29) partageaient
+  `1864699A` ; la n° 10 est devenue « DC-KNOWING TEST », et les 29 factures
+  ont été déplacées vers la n° 29 à la main.
+- Message d'assistance : **3 s**. La section « Fiscalité & DGI » devient
+  **« FNE DGI »** (menu, paramètres, habilitations, modules).
+- Scrapers : un relevé figé est arrêté au bout de 8 min
+  (`FNE_DUREE_MAX_RELEVE_MS`), le suivant attend jusqu'à 12 min
+  (`FNE_ATTENTE_NAVIGATEUR_MS`), les profils Chromium abandonnés sont
+  nettoyés, les options se règlent par `FNE_CHROMIUM_ARGS`.
+
+### Lot 141 — Les factures émises sur le portail FNE deviennent des ventes — **TERMINÉ le 23/11/2026**
+
+Branche `integration-factures-fne-portail`. **Exception n° 3 de `CLAUDE.md`,
+sur demande explicite du propriétaire** : « faire comme si on avait
+normalisé depuis Selflow ». Rien ne part à la DGI ; `FneService`, les
+payloads, le QR et le timbre ne sont ni appelés ni modifiés. On écrit sur la
+vente ce que la plateforme a déjà certifié : `normalise`, `numero_fne`,
+`fne_invoice_id`, lien de vérification, montants et timbre de la DGI.
+
+- **Page « Factures FNE à intégrer »** (Ventes). Pour chaque facture relevée :
+  - point de vente : `clientPointOfSale` de la facture (« PDV-marcory »),
+    rapproché par le nom ; à choisir sinon ;
+  - client : `clientNcc` / `clientCompanyName`, retrouvé ou créé ; un
+    « Client de passage » reste sans fiche ;
+  - chaque ligne : article par code (`reference`) puis par libellé ;
+  - « Intégrer comme vente normalisée », « Écarter », et « Intégrer celles
+    qui sont prêtes ».
+- **Jamais de doublon** : une facture dont le numéro FNE existe sur une vente
+  d'une entreprise du même NCC est rapprochée, jamais reprise. Le 23/11, 12
+  des 29 factures avaient été normalisées depuis Selflow sous la n° 10.
+- **L'encadré documentaire disparaît** de « Factures vente » : un bandeau
+  renvoie à la page d'intégration tant qu'il en reste.
+- **Comptes** : article reconnu → la chaîne habituelle (exception, config
+  globale, famille, défaut). Ligne hors catalogue → compte saisissable sur
+  la page, proposé ainsi : configuration globale générale, sinon
+  **706000** pour une entreprise de services (secteur de sa fiche DGI),
+  **701000** sinon. Il est gardé sur la ligne (`vente_details.compte_vente`).
+  Par la même occasion, une ligne libre d'une vente ordinaire suit désormais
+  la configuration globale de l'entreprise au lieu de tomber en 701000.
+- **Règlement** : `paymentMethod` `deferred` → Crédit (créance) ; les autres
+  → Payé, avec écriture de règlement et trésorerie, comme une vente saisie.
+- **Page « Proposition entrée/sortie »** (Stock) : chaque ligne stockable
+  d'une facture intégrée y devient une sortie proposée, **Valider** (sortie
+  au CUMP — Coût Unitaire Moyen Pondéré —, refusée si le stock manque) ou
+  **Refuser** (rien ne bouge). Table `propositions_stock`.
+- **Au déploiement : `php artisan migrate --force`**
+  (`2026_11_23_000001`). Avant la migration, les pages ne tombent pas : la
+  proposition de stock est simplement sautée, et la colonne de compte
+  ignorée.
+
+- `IntegrationFacturesPortailFneTest` (5), `EntreprisePortailFneTest` (3),
+  `AdressePortailFneTest` (4), `ReleveDesVentesVerrouTest` (8). Suite :
+  1 989 épreuves, 1 771 passantes, mêmes 175 échecs qu'avant ces lots.
+
+### Lot 142 — Page d'accueil 3D, « Voir une démo », politique d'utilisation — **TERMINÉ le 23/11/2026**
+
+Branche `integration-factures-fne-portail`. Demandes du propriétaire.
+
+- **La page d'accueil est refaite, fixe** (`vitrine/accueil3d.blade.php`) et
+  centrée sur la normalisation. La scène 3D (three.js r128, **servi par le
+  domaine** dans `public/vendor/three` : la CSP refuse tout CDN) montre des
+  factures qui partent des points de vente, traversent l'anneau de la DGI et
+  en ressortent certifiées (code QR, « CERTIFIÉE FNE ») vers la pile
+  comptable. Sections : parcours d'une facture, conformité, gestion,
+  points de vente, applications DC-Knowing. Mouvement réduit respecté.
+- **Retirés** : « Voir la documentation » (il n'y en a pas), la section de
+  l'équipe et celle du directeur. Plus de tiret long ni de souligné dans le
+  texte visible (une épreuve le tient).
+- **« Voir une démo »** : adresse, numéro WhatsApp, deux cases (chef
+  d'entreprise, employé). Table `demandes_demo` (migration
+  `2026_11_23_000002`). Le superadmin a une page **« Demandes de démo »**
+  (à la place de « Vitrine publique », même habilitation `gestion_vitrine`) :
+  les demandes rangées par client, la démo à déposer (fichier ou lien, avec
+  son message), et « Transmettre la démo » qui l'envoie **par courriel** et
+  **sur WhatsApp** (par le relais des alertes s'il est configuré, sinon
+  `wa.me` ouvre la conversation avec le message déjà écrit). Le fichier est
+  servi par un lien signé de 30 jours.
+- **Politique d'utilisation** publique (`/politique-utilisation`), écrite
+  d'après l'application : compte et accès, FNE (pièce certifiée non
+  modifiable, avoir, nom du point de vente, accès FNE chiffrés), données et
+  cloisonnement, loi n° 2013-450, conservation, abonnement, bon usage,
+  assistance. **À faire relire par un juriste.**
+- L'écran superadmin de composition de la vitrine n'est plus au menu ; son
+  code et ses épreuves de gestion restent, les épreuves de rendu public des
+  sections sont retirées avec la page qu'elles décrivaient.
+
+### Lot 143 — Cloisonnement du stock entre sites — **TERMINÉ le 23/11/2026**
+
+Audit du 23/11/2026 (lecture du code et preuve par épreuves). **Fermé** :
+
+- l'API prenait le site dans `X-Point-De-Vente-Id` sans le vérifier : un
+  responsable écrivait un mouvement sur le site **d'une autre entreprise**.
+  `SiteAutorise::pourRequete()` (entreprise + affectation) dans les API
+  vente, achat, admin et stock ; `StockService::mouvementer` refuse un site
+  qui n'est pas de l'entreprise de l'article ;
+- l'API des mouvements et du stock montrait tous les sites à un membre
+  affecté ;
+- « Proposition entrée/sortie » : liste et validation limitées au site ;
+- le middleware du site ramène aussi `pdv_id`, `site`,
+  `point_de_vente_source_id`.
+
+**Fermé ensuite, le même jour** : middleware `piece.du_site`
+(`PieceDuSiteAffecte`) sur admin, caissier et API, qui refuse à un membre
+affecté toute pièce de l'adresse portant un autre site (un transfert passe
+s'il part de son site ou y arrive) ; listes limitées au site du membre
+(réceptions, livraisons, transferts, ordres de production, consignations,
+analyse d'activité, tableau de bord général) ; fiche article d'un seul site,
+sans repli sur la fiche d'un autre ; source d'un transfert imposée ; produit
+fini d'une fiche technique référencé sur le seul site actif ; vue « tous les
+sites » qui ne masque plus une rupture par la somme des seuils ; alertes au
+stock du site concerné ; `ProduitApi::creer` référencé sur un site, quantité
+de départ par mouvement. `CloisonnementStockEntreSitesTest` : 7 épreuves.
+
+**Restait ouvert au premier passage** (désormais fermé, voir ci-dessus) :
+réceptions et livraisons (listes et validation sans filtre de site),
+`BonLivraisonControleur`, `facturerLaCommande` / `annuler`, transferts (liste
+et source libres, quantité d'un autre site révélée), fiche article (stock de
+tous les sites, repli `stocks->first()`), production (ordres d'autres sites,
+fiche technique référencée partout), tableau de bord général (`pdv_id`),
+agrégat « Tous » de l'écran Stock (seuils additionnés), consignations,
+`analyseActivite`, `ProduitApi::creer`. Règle à suivre : `SiteAutorise::verifier()`
+sur toute action par identifiant de pièce.
+
+- `CloisonnementStockEntreSitesTest` (4), `AccueilEtDemoTest` (5),
+  `IntegrationFacturesPortailFneTest` (+1 : un client avec NCC est créé même
+  « de passage »). Suite : 1 989 épreuves, 1 771 passantes, mêmes 175 échecs.
+
+### Lot 144 — Panne des factures de vente, accueil clair, rapport PDF, guide — **TERMINÉ le 23/11/2026**
+
+- **Panne** « Undefined variable $statutsFiltre » (factures de vente, 04:43) :
+  la forme courte de `@php`, sur une ligne, avalait le bloc `@php` suivant de
+  la vue (lot 141). Forme bloc, et `VuesSansPhpCourtMelangeTest` interdit le
+  mélange dans toutes les vues.
+- **Accueil** : les couleurs de l'application (bleu marine et blanc, comme
+  la page des offres) au lieu du fond sombre ; la facture de la scène 3D
+  reprend la mise en page d'une vraie pièce certifiée (encadré de l'émetteur,
+  numéro, code QR, logo FNE, tableau, totaux) ; l'anneau prend l'orange du
+  logo FNE.
+- **Rapport d'activité en PDF** : bouton « Exporter en PDF » sur l'analyse
+  d'activité, A4 avec logo et filigrane, chiffres clés, graphique des ventes
+  et achats sur douze mois, points de vente, articles, vendeurs, modes de
+  paiement, dépenses. Rendu à partir des données mêmes de l'écran.
+- **Guide d'utilisation** public (`/guide`), lié depuis l'accueil et le menu
+  du profil. Points à confirmer relevés en le rédigeant : la saisie d'un
+  acompte sur devis (le bloc de paiement est masqué à la saisie), l'écran
+  d'arrivée d'un responsable de point de vente à la connexion, et la page
+  des points de vente qui parle encore d'un « relevé chaque nuit ».
+
+- `RapportActivitePdfTest` (1). Suite : 1 994 épreuves, 1 776 passantes,
+  mêmes 175 échecs qu'avant.
+
+### Lot 145 — Tous les types de pièces du portail intégrés ; Chromium sobre — **TERMINÉ le 23/11/2026**
+
+**Chromium (07:07 et 07:18 en production).** `FNE_CHROMIUM_ARGS="--no-sandbox
+--no-zygote"` avait été posé dans le `.env` : sans `--single-process`,
+l'hébergement refuse les fils (`pthread_create: Resource temporarily
+unavailable`). **`--single-process` reste obligatoire sur ce serveur ;
+retirer `FNE_CHROMIUM_ARGS` du `.env`.** Par défaut, `fne.js` lance
+désormais Chromium avec le moins de fils possible (V8 sur un fil, une
+rastérisation, ni GPU ni audio séparé), et attend 8 s quand il prend un
+navigateur que le précédent vient de rendre (« Target crashed » de 07:18).
+Éprouvé ici : **en `--single-process`, Chromium n'accepte qu'un seul
+contexte sur toute sa vie** ; un script qui en ouvrirait un second (plusieurs
+logins dans un même processus) tomberait. Selflow lance un processus par
+login, ce qui convient.
+
+**Les quatre natures de pièces** passent par « Factures FNE à intégrer »,
+rangées par nature :
+
+| Pièce du portail | Devient |
+|---|---|
+| facture émise | vente normalisée (lot 141) |
+| avoir émis (`refund`) | avoir de vente rattaché à sa facture (`parentReference`), normalisé, proposition d'**entrée** |
+| facture reçue | achat (fournisseur par son NCC), numéro du fournisseur gardé, proposition d'**entrée** (réception au prix d'achat) |
+| avoir reçu | avoir d'achat rattaché à son achat, proposition de **sortie** (retour fournisseur) |
+
+- Un avoir dont la facture d'origine n'est pas dans Selflow attend :
+  « intégrez-la d'abord ».
+- Une facture reçue déjà passée en écriture au relevé est **contre-passée**
+  à l'intégration : l'achat porte la charge, une seule fois.
+- Une pièce reçue déjà saisie comme achat (même numéro fournisseur) est
+  rapprochée, jamais reprise. Notre propre BAPA n'est jamais proposé.
+- Ligne d'achat hors catalogue : compte saisissable, proposé par la
+  configuration globale, sinon 601000 (`achat_details.compte_achat`,
+  migration `2026_11_23_000003`).
+- La famille de menu « Finance & fiscalité » devient **« Finance & FNE »**.
+
+- `IntegrationFacturesPortailFneTest` (+4). Suite : 1 998 épreuves, 1 780
+  passantes, mêmes 175 échecs qu'avant.
+
+### Lot 146 — Page d'intégration vide ; rapport PDF complet, par site — **TERMINÉ le 23/11/2026**
+
+- **Page « Factures FNE à intégrer » vide** alors que le bandeau annonçait
+  158 factures : le filtre « notre propre BAPA » (lot 145) reconnaissait un
+  BAPA à l'émetteur portant notre NCC, ce qui est le cas de toute facture
+  émise. Il ne s'applique plus qu'aux pièces reçues. Page paginée par 25 ;
+  « Intégrer celles qui sont prêtes » traite 40 pièces par clic (le
+  serveur coupe une requête trop longue).
+- **Rapport d'activité PDF complet** : en plus de l'écran, créances
+  clients, dettes fournisseurs, TVA collectée, déductible et nette,
+  factures normalisées et non normalisées, valeur du stock au CUMP, résultat
+  comptable par site (celui de « Résultat par site »), stock par site
+  (articles, valeur, alertes, ruptures).
+- **Rapport d'un seul site** : choix « Toute l'entreprise » ou un site à
+  côté du bouton d'export ; l'écran accepte aussi `?site=`. Un membre
+  affecté n'a que le sien.
+- **Proposition du propriétaire, non retenue pour l'instant** : un seul
+  passage automatique qui relève tous les types puis les répartit. Les
+  relevés fonctionnent ; on n'y touche pas tant que ce n'est pas nécessaire.
+
+### Lot 147 — « Tout intégrer », groupes d'entreprises — **TERMINÉ le 23/11/2026**
+
+- **Factures FNE à intégrer** : plus de boîte de confirmation ; « Tout
+  intégrer » enchaîne les lots de 20 côté serveur jusqu'au bout, montre la
+  progression, et s'arrête sur ce qui reste à compléter à la main. Le bouton
+  « Factures » devient « Retour aux factures de vente ». La liste défile
+  dans un panneau.
+- **Groupes d'entreprises** (`superadmin/groupes`, habilitation
+  `gestion_entreprises`) : le superadmin lie des entreprises, coche les
+  **administrateurs** autorisés (d'une entreprise du groupe), et active le
+  groupe. L'administrateur autorisé voit « Changer d'entreprise » dans son
+  menu de profil ; changer bascule son compte (`entreprise_id`), son site
+  (le seul de l'entreprise, sinon à choisir) et vide la période et le site
+  de la session. Un compte = une adresse : c'est le compte qui change
+  d'entreprise, pas un second compte. Migration `2026_11_23_000004`.
+- Accueil : la pastille « Conforme à la FNE de la DGI Côte d'Ivoire » est
+  retirée.
+
+- `GroupesEntreprisesTest` (4).
+
+### Lot 148 — « À valider », robot FNE en direct, champs de la démo — **TERMINÉ le 23/11/2026**
+
+- **Superadmin, Entreprises : carte « À valider »** : inscriptions en
+  attente (cochées puis « Valider la sélection », sauf celles dont le pack
+  reste à choisir), paiements d'abonnement à confirmer (« Confirmer » sur
+  la ligne), et les compteurs des stickers, liaisons Comptaflow et
+  exercices antérieurs, qui mènent à leur écran.
+- **Superadmin : « Robot FNE en direct »** (`superadmin/robot`, habilitation
+  `tableau_de_bord_superadmin`) : par entreprise autorisée, l'état des trois
+  relevés (en cours depuis, terminé, en pause après échec avec l'heure du
+  nouvel essai, libre) et le dernier import ; qui tient le navigateur ; les
+  trois prochains passages ; les 80 dernières lignes des journaux, en
+  couleur. Rafraîchi toutes les 3 s (pas quand l'onglet est caché).
+- **Demandes de démo** : le champ de fichier, celui du lien et le message
+  sont alignés, à la même hauteur.
+
+- `SuperadminAValiderEtRobotTest` (2).
+
+### Lot 149 — Tiers reconnus par NCC, notification à chaque dépôt — **TERMINÉ le 23/11/2026**
+
+- **Factures FNE à intégrer, choix B du propriétaire** : une pièce dont le
+  client (ventes, avoirs émis) ou le fournisseur (achats, avoirs reçus) existe
+  déjà dans Selflow sous le même NCC porte la pastille « Client reconnu par
+  NCC » / « Fournisseur reconnu par NCC ». Elle reste sur la page, rien ne
+  s'intègre seul. Nouveau bouton « Intégrer les reconnus par NCC » : même
+  boucle par lots de 20 que « Tout intégrer », limitée aux reconnues.
+  (`IntegrationFacturePortailService::tiersReconnuParNcc`, paramètre
+  `reconnus` de `integrerPretes`.)
+- **La notification ne partait presque jamais** : dans
+  `PortailFneNotificationService`, `groupBy('entreprise_id')` renumérotait les
+  clés, si bien que les identifiants d'import lus par `keys()` valaient 0, 1…
+  et ne correspondaient à aucun détail. Corrigé (`pluck('id')`).
+- **Une notification par dépôt du robot**, même quand le fichier est identique
+  à la veille (« déjà lu ») : les imports rendent `chemin` et `depose_le`
+  (date d'écriture du fichier) ; un dépôt se notifie une fois, retenu en cache
+  (`fne_depot_notifie_*`), le rangement toutes les 5 minutes ne renotifie pas.
+- Tests : 2 ajoutés à `IntegrationFacturesPortailFneTest`. Suite : 213
+  échecs/erreurs, exactement ceux de `main` (la référence comptait jusqu'ici
+  les seuls « failures », 175 ; les 38 « errors » y étaient déjà).
+
+### Lot 150 — Selflow sur mesure — **TERMINÉ le 23/11/2026** (branche `application-sur-mesure`)
+
+Décisions du propriétaire : sous-domaine Selflow **et** domaine propre, au
+choix du superadmin par entreprise ; les DNS sont gérés par DC-Knowing ;
+« Propulsé par DC-KNOWING » sur toutes les pages de l'espace.
+
+- **Pas de redirection** : l'adresse de l'entreprise pointe sur le serveur
+  (cPanel : domaine ajouté vers le dossier `public` de Selflow ; une fois pour
+  toutes `*.selflow.ci` pour les sous-domaines ; AutoSSL). Le middleware
+  `ReconnaitreEspaceSurMesure` (groupe web) reconnaît l'entreprise à l'hôte,
+  correspondance en cache (`espace_hote_*`, versionnée, effacée à chaque
+  enregistrement), table absente = Selflow standard.
+- Table `espaces_sur_mesure` (migration `2026_11_23_000005`, gardée), modèle
+  `EspaceSurMesure` : adresses, couleurs, logos, image de fond, modèles,
+  textes, atouts, coordonnées, modules (`accueil`, `connexion`, `couleurs`).
+- **Accueil** : modèles Horizon, Immersion, Épure, ou « Sur mesure » (vue
+  dédiée `Vues/sur-mesure/espaces/entreprise-{id}.blade.php`). Sans le module
+  accueil, l'adresse ouvre la connexion.
+- **Connexion** : modèles Panneau, Plein écran, Carte. Pas d'inscription ni de
+  Google sur l'espace. Seuls les utilisateurs de l'entreprise et le
+  superadmin entrent (même message qu'un mot de passe faux) ; un compte d'une
+  autre entreprise déjà connecté est déconnecté.
+- **Couleurs dans l'application** : `--primary`, menu latéral, logo et nom de
+  l'entreprise, « Propulsé par DC-KNOWING ». « Changer d'entreprise » masqué
+  sur une adresse sur mesure.
+- **Superadmin, « Selflow sur mesure »** (habilitation `gestion_entreprises`) :
+  liste avec recherche, fiche à onglets Domaine (instructions DNS, bouton
+  « Vérifier les adresses »), Identité, Page d'accueil, Connexion, Modules
+  (dont « Espace actif »), aperçus des deux pages même inactif.
+- Images servies par `espace.media` (public, sans SVG).
+- Configuration : `SELFLOW_DOMAINE_RACINE` (défaut selflow.ci),
+  `SELFLOW_IP_SERVEUR`, `SELFLOW_CIBLE_CNAME`. `SESSION_DOMAIN` doit rester
+  vide (sinon la session se partagerait entre sous-domaines).
+- La FNE n'est pas touchée.
+- `EspaceSurMesureTest` (7). Suite : 213, identiques à `main`.
+
+### Lot 151 — Habillage complet, section « Sur mesure », Abonnement / réabonnement — **TERMINÉ le 23/11/2026**
+
+- **L'entreprise est habillée à ses couleurs partout**, qu'elle arrive par son
+  adresse ou par celle de Selflow (module « couleurs », espace actif ;
+  `EspaceSurMesure::habillagePour`, en cache). Le superadmin garde Selflow,
+  sauf à l'adresse d'un espace.
+- **Les endroits fixes qui changent** passent tous par des variables CSS,
+  avec la valeur Selflow en repli (aucun changement pour les autres
+  entreprises) : `--primary`, `--primary-d`, `--primary-pale`,
+  `--primary-halo`, `--bg3`, `--info`, `--marque-600/700/800/900`,
+  `--sidebar-bg`, `--sidebar-accent`, `--titre-page`. Menu latéral (fond,
+  élément actif, point de vente, période), boutons, liens, onglets, en-têtes
+  de tableaux, focus, pastilles, titres de pages, bandeaux, pagination,
+  cases à cocher, initiales de l'avatar. Les 37 écrans de l'application qui
+  portaient le bleu en dur (`#002B5C`, `#001F42`, `#1e3a8a`, `#1e40af`,
+  `#1d4ed8`, `#2563eb`) les lisent désormais, **dans les styles seulement**
+  (les couleurs des graphiques, en JavaScript, restent). Exclus : factures,
+  documents imprimés et PDF (gelés ou sans habillage), vitrine, superadmin.
+  Règle pour la suite : une couleur de marque s'écrit `var(--primary, #002B5C)`.
+- **Section « SUR MESURE »** dans le menu du superadmin : « Espaces sur
+  mesure » et « Mise en ligne : procédure » (`superadmin.sur_mesure.procedure`).
+- **Procédure explicite**, différente pour le sous-domaine (tout chez nous :
+  cPanel, Domaines, AutoSSL) et le domaine propre (zone DNS de l'entreprise
+  d'abord, A ou CNAME, propagation, puis cPanel et AutoSSL après
+  propagation ; domaine nu = A obligatoire, MX à ne pas toucher). Tableau des
+  différences ; la fiche de l'entreprise reprend les deux marches à suivre avec
+  ses propres valeurs.
+- **« Paiements d'abonnement » devient « Abonnement / réabonnement »** :
+  onglet Abonnements (à terme, bientôt à terme sous 10 jours, en cours, et les
+  paiements à confirmer en tête) et onglet Paiements reçus. Chaque abonnement
+  se **prolonge ou se met à jour à tout moment** (`superadmin.paiements.prolonger`) :
+  changer d'offre, ajouter des mois (depuis l'échéance qui court encore, sinon
+  aujourd'hui) ou fixer une échéance précise ; chaque prolongation est inscrite
+  aux paiements.
+- Tests : 2 ajoutés à `EspaceSurMesureTest` (9). Suite : 213, identiques à `main`.
+
+### Lot 152 — Panne SF-261123-EED9CF sur `/admin` — **TERMINÉ le 23/11/2026**
+
+- **Cause** : la référence se calcule sur classe, fichier et ligne ; recherchée
+  dans le code, elle désigne une `ViewException` née de
+  `UrlGenerationException` (« Missing required parameter »). Le menu
+  « Changer d'entreprise » (lot 147) chargeait les entreprises du groupe en
+  `entreprises:id,nom`, sans `uuid` : dès qu'un administrateur appartenait à
+  un groupe actif, **toutes ses pages** tombaient en panne.
+- **Correctif** : `uuid` chargé dans `GroupeEntreprises::entreprisesAccessibles`,
+  et surtout `IdentifiantOpaque::getRouteKey()` va chercher l'`uuid` d'un
+  modèle chargé sans lui (sans le marquer modifié) : la même erreur ne peut plus
+  faire tomber une page, sur aucun des 23 modèles concernés.
+- Le 403 « Vous n'avez pas les droits nécessaires pour cette page » sur
+  `/admin` pour un compte superadmin est normal : l'espace `/admin` est
+  réservé aux administrateurs d'entreprise (`role:admin`).
+- Méthode à retenir : une référence SF-… se retrouve hors ligne en calculant
+  `crc32b(classe|chemin serveur|ligne)` sur les fichiers du dépôt et les vues
+  compilées.
+- Test ajouté à `GroupesEntreprisesTest` (échoue sans le correctif). Suite : 213,
+  identiques à `main`.
+
+
+### Lot 153 — Sur mesure pour FOR MEN (coiffure et beauté) — **TERMINÉ le 23/11/2026**
+
+- SF-261123-EED9CF confirmée par le détail de la panne : c'est bien le menu
+  « Changer d'entreprise » (LA GROIRE SARL, membre d'un groupe), corrigé au
+  lot 152.
+- **Adresses** : le domaine est `dc-knowing.com`, Selflow est servi à
+  `selflow.dc-knowing.com`. Racine par défaut `dc-knowing.com` (espace :
+  `formen.dc-knowing.com`), cible CNAME `selflow.dc-knowing.com`. Sous-domaines
+  réservés : selflow, comptaflow, www, mail, webmail, cpanel… La procédure
+  vise le dossier de selflow.dc-knowing.com, pas celui du site principal.
+- **Identité, zone par zone** : ① fond du menu, ② élément actif du menu (ces
+  deux-là réglables à part ou « automatiques », tirées de ③), ③ boutons et
+  liens, ④ titres des pages, ⑤ logo blanc, ⑥ logo couleur, ⑦ icône
+  d'onglet, ⑧ photo. Chaque réglage dit où il agit ; l'aperçu à droite porte
+  les mêmes numéros et suit les choix en direct (couleurs et images).
+- **Module « Fiche client enrichie »** : style habituel, type de cheveux ou de
+  peau, prestataire préféré, anniversaire, remarques (`clients.preferences`,
+  JSON). Visible dans les fenêtres d'ajout et de modification, le style et le
+  prestataire sous le nom dans la liste. Sans le module : rien n'apparaît,
+  rien n'est enregistré.
+- **Module « Facture envoyée au client par e-mail »** : PDF de la facture en
+  pièce jointe, courriel au nom et à la couleur de l'entreprise, à l'émission
+  ou après la certification DGI (au choix). Déclenché par des écouteurs
+  `Vente::created/updated` (AppServiceProvider), après la réponse ; une pièce
+  reprise du portail (née normalisée) ne part jamais. Bouton « E-mail » dans
+  la liste des factures, pour toute entreprise, dès que le client a une
+  adresse. Date d'envoi : `ventes.envoyee_au_client_le`. Aucun fichier du
+  périmètre FNE n'est modifié (ni `Vente.php`, ni le job de normalisation).
+- Le catalogue du salon vient du référentiel existant (profils
+  `barbershop`, `coiffure_dames`, `onglerie_beaute`).
+- Migration `2026_11_23_000006` (gardée). `SurMesureMetierBeauteTest` (6).
+  Suite : 213, identiques à `main`.
+
+
+### Lot 154 — Pages par entreprise, prestataires, facture en attente, exports, SEO, Comptaflow — **TERMINÉ le 23/11/2026**
+
+- **Factures FNE à intégrer** : « Tout intégrer » tourne sur le serveur
+  (`IntegrationPortailEnArrierePlan`, commande `portail-fne:integrer-demandes`
+  chaque minute) : on peut quitter la page, changer d'entreprise ou revenir au
+  superadmin, la barre de progression reprend au retour. Filet : si le
+  planificateur n'a pas touché la demande depuis 90 s, la page ouverte fait
+  avancer un lot. Une page au-delà de la dernière ramène à la dernière (« page
+  5 » vide alors que 84 pièces attendaient).
+- **Comptaflow** (diagnostic) : « Échec signalé sans détail par Comptaflow »
+  n'était pas une réponse de Comptaflow mais des échecs anciens (envoi ligne à
+  ligne) sans motif enregistré : message corrigé, « Relancer les échecs » les
+  renverra. Les 128 « en cours » attendent dans la file `jobs`, que seul
+  `schedule:run` (cron) traite : l'écran le dit désormais quand la file est
+  bloquée depuis 5 min. Corrigés : lignes au statut NULL oubliées par la mise
+  en file ; travail abandonné (délai, tentatives) qui laissait ses lignes « en
+  cours » pour toujours (`failed()` les passe en échec avec la raison).
+- **Paramètres** : raccourcis sur une seule barre collante qui défile de côté ;
+  « Votre configuration » tient sur une ligne, détail repliable.
+- **Sur mesure, onglet « Modules et pages »** : toutes les pages de Selflow par
+  module (catalogue des habilitations) ; décochée, une page disparaît du menu
+  et renvoie 403 pour tous les utilisateurs de l'entreprise, administrateur
+  compris (`pages_retirees`, `Utilisateur::aHabilitation`,
+  `Habilitations::ouvre`, `VerifierHabilitationRoute`).
+- **Adresse créée depuis le superadmin** : `CpanelService` (API cPanel, jeton
+  `CPANEL_*`) crée le sous-domaine ou le domaine propre et demande AutoSSL ;
+  sans jeton, la procédure manuelle reste affichée.
+- **Modules métier indépendants de l'adresse** : seuls l'accueil et la
+  connexion attendent « Espace actif » ; couleurs, fiche client, facture
+  par e-mail, prestataires, facture en attente s'appliquent dès qu'ils sont
+  cochés (`MODULES_D_ADRESSE`).
+- **Module « Prestataires »** (FOR MEN) : table `intervenants`,
+  `vente_details.intervenant_id` ; « Réalisé par » sur chaque ligne de la
+  nouvelle vente et de la modification ; page « Prestataires » (ajout,
+  retrait, prestations, clients et chiffre par période, dernières
+  prestations). Un prestataire d'une autre entreprise n'est jamais écrit.
+- **Module « Facture en attente de règlement »** : « Crédit » devient « En
+  attente » à la vente ; la liste affiche « En attente de règlement » et un
+  bouton « Encaisser » (règlement espèces ou Mobile Money par
+  `enregistrer_reglement`, la banque reste dans Créances & règlements).
+- **Superadmin, Entreprises** : export PDF (A4 paysage) et Excel, avec les
+  filtres de l'écran.
+- **Référencement** : titre et description orientés recherche (« logiciel de
+  facturation FNE Côte d'Ivoire »), mots-clés, canonique, Open Graph,
+  données structurées (Organization, SoftwareApplication avec offres,
+  FAQPage), `sitemap.xml`, `robots.txt` (espaces privés exclus).
+- Migrations `2026_11_23_000007` et `000008` (gardées).
+  `SurMesurePagesPrestatairesTest` (7). Suite : 213, identiques à `main`.
+
+
+### Lot 155 — Stock « 13 sur la fiche, 0 à la vente », lenteur, notifications, journal Comptaflow — **TERMINÉ le 23/11/2026**
+
+- **O'Super prix, urgence** : la fiche article affichait 13, la vente refusait
+  (« disponible 0 »). Le stock est tenu par site ; l'entrée avait été faite
+  sur un autre site que celui de la vente. Le refus le dit désormais : « Vente
+  sur le site « X ». Le stock est ailleurs : 13 sur « Y ». Faites un
+  transfert… ». Commande `selflow:diagnostic-stock "<article>"` : stock par
+  site (fiche, entrées − sorties), utilisateurs affectés, dix derniers
+  mouvements.
+- **Lenteur** : `Schema::hasTable/hasColumn` interrogeaient `information_schema`
+  à chaque page (menu, en-tête) ; passés par `App\Support\Structure`, en
+  cache (positif pour toujours, négatif 5 min, rien en test). « Tout intégrer »
+  : 25 s par minute au plus, lots de 5 depuis la page.
+- **Planificateur** : `withoutOverlapping()` sans durée = verrou de 24 h ; un
+  passage tué par l'hébergeur bloquait la file (`queue:work`) toute une
+  journée, d'où les 128 opérations Comptaflow « en cours ». Verrous bornés
+  (2 min pour la file, 10 à 30 min ailleurs), file en arrière-plan.
+- **Journal du déversement** : `storage/logs/comptaflow-deversement.log`
+  (mise en file, opération reçue, refusée, abandonnée).
+- **Notifications** : le panneau se ferme au clic à côté ou sur Échap, bouton
+  « Tout marquer comme lu » et bouton de fermeture.
+- `StockAilleursEtNotificationsTest` (2). Suite : 213, identiques à `main`.
+
+
+### Lot 156 — Connexion au portail : la vraie raison de l'échec — **TERMINÉ le 23/11/2026**
+
+- Nouvelle entreprise 2196217J : « page.waitForURL: Timeout 30000ms exceeded »
+  en attendant `/dashboard`. `seConnecter` (fne.js) rapporte désormais ce que
+  le portail a montré : message d'erreur de la page de connexion, changement
+  de mot de passe exigé (première connexion), page restée sur la connexion,
+  ou autre adresse.
+- `selflow:diagnostic-stock` lancé avant la mise à jour : Artisan avait pris
+  l'abréviation de `selflow:diagnostic-stock-sites` (« Entreprise
+  introuvable »). Rien à corriger.
+
+
+### Lot 157 — Le site de la vente, connexion au portail lisible, paramétrage repris — **TERMINÉ le 23/11/2026**
+
+- **O'Super prix (cause trouvée)** : `selflow:diagnostic-stock` montre un seul
+  site (#49, 13 sacs) et aucun membre affecté. La vente prenait pour site la
+  session (`'tout'` en affichage « Tous les sites ») ou, pour un caissier, son
+  `point_de_vente_id` (vide) : le stock se cherchait sur un site inexistant.
+  `VenteControleur::siteDeVente()` : site du membre affecté s'il est de
+  l'entreprise, sinon site actif réel, sinon site d'ouverture, sinon le seul
+  (ou premier) site. Le diagnostic liste aussi les utilisateurs et leur site.
+- **Connexion au portail** : « Il y a eu un problème de notre côté » est une
+  erreur du serveur de la DGI, pas un refus d'accès. `seConnecter` classe la
+  cause (identifiants, portail, mot de passe à changer, autre), retente une
+  fois après une erreur du portail, cite l'adresse du portail utilisée, et
+  écrit `etat-connexion/<login>.json` ; « Gestion FNE » affiche « Accès de
+  connexion FNE incorrects » ou « Le portail FNE de la DGI est en erreur ».
+- **Paramétrage repris** : la fiche du portail est reprise dès que le
+  téléchargement est activé (plus seulement « possède un compte FNE ») ; avec
+  le téléchargement activé, les points de facturation du portail absents de
+  Selflow y sont créés à l'import, sans passer par l'écran.
+- **Comptaflow** : le motif réel est enfin lisible : « Les exercices ne se
+  recouvrent pas : Selflow 2026, Comptaflow 2025 ». À régler dans Comptaflow
+  (exercice 2026 par défaut), puis « Relancer les échecs ».
+- `SiteDeVenteEtPortailTest` (4). Suite : 213, identiques à `main`.
+
+
+### Lot 158 — Portail des relevés choisi par le superadmin, exercice Comptaflow, paramétrage pour tous — **TERMINÉ le 24/11/2026**
+
+- **Cause de l'échec de 2196217J** (trouvée par le propriétaire) : l'entreprise
+  n'a aucune clé ; sans clé validée, `AdressePortailFne` visait le portail de
+  test, où le compte n'existe pas. Le robot n'a pas besoin de clé (NCC et mot
+  de passe). Superadmin › Gestion FNE › « Gérer le compte » : section
+  « Portail où chercher les factures », boutons Test / Production / Selon les
+  clés (`fne_credentials.portail_releve`, migration `2026_11_24_000001`,
+  route `superadmin.fne.portail`) ; le relevé est relancé aussitôt. Aucun
+  effet sur la certification (FneService n'utilise pas cette règle).
+- **Comptaflow sur une autre année** : boîte d'erreur de 8 s « Veuillez
+  sélectionner l'exercice 2026 dans Comptaflow… Comptaflow travaille
+  actuellement sur 2025 », tirée du motif renvoyé.
+- **Paramétrage mis à jour pour toutes les entreprises** (propriétaire : « le
+  système doit mettre à jour ») : coordonnées et mentions reprises du
+  portail, points de facturation créés à l'import, compte FNE déclaré ou non.
+  **Exception maintenue (règle de conformité)** : timbre de quittance, BAPA et
+  seuil des stickers changent le contenu des factures ; ils ne suivent le
+  portail que pour une entreprise au compte FNE déclaré (CycleFneTroisCasTest).
+  Tests mis à jour : ImportPortailFneTest, ConnexionFneEtatTest,
+  PointsDeVenteDuPortailTest ; ajout à SiteDeVenteEtPortailTest (5).
+- Suite : 213, identiques à `main`.
+
+
+### Lot 159 — Les options fiscales suivent aussi le portail — **TERMINÉ le 24/11/2026**
+
+- **Demande explicite du propriétaire (exception n° 3 de la règle FNE)** :
+  timbre de quittance, BAPA et seuil d'alerte des stickers suivent le portail
+  pour toutes les entreprises, compte FNE déclaré ou non
+  (`SynchronisationPortailFneService::reprendre`). L'exception du lot 158 est
+  levée.
+- Tests mis à jour en conséquence : `CycleFneTroisCasTest`
+  (`test_cas_2_les_trois_champs_fiscaux_suivent_le_portail`),
+  `ImportPortailFneTest`. `FnePayloadTest` inchangé et vert.
+- Comptaflow : exercice 2026 mis par défaut par le propriétaire.
+- Suite : 213, identiques à `main`.
+
+
+### Lot 160 — Déversement minuté et repris, relevé suivi d'une page à l'autre, journaux rangés, écran — **TERMINÉ le 24/11/2026**
+
+- **Déversement Comptaflow** : 128 opérations « en cours » sans aucun travail
+  dans la file (envois perdus) : `DeversementHistoriqueService::etat()` les
+  remet en file d'elles-mêmes (au plus une fois toutes les 3 min), et le dit.
+  Minuteur sous la barre : temps écoulé qui avance, temps restant estimé qui
+  décompte, cadence mesurée (≈ 4 s par opération avec le justificatif PDF).
+- **« Actualiser » (FNE)** : le suivi survit au changement de page (départ noté
+  dans le navigateur) ; badge flottant avec minuteur sur toutes les pages ;
+  à la fin, durée, nombre de relevés et nombre de factures qui attendent dans
+  « Factures FNE à intégrer », avec le lien.
+- **Journaux rangés** : `storage/logs/<type>/JJMMAA-<nom>.log` (achat, vente,
+  avoir, portail-fne, comptaflow), un fichier par jour
+  (`App\Support\Journaux`, canal `App\Logging\JournalQuotidien` dont le
+  chemin se recalcule à chaque écriture ; un `path` imposé reste possible).
+  La sortie du robot, la page Robot FNE et les messages suivent.
+- **Superadmin, Gestion FNE** : « Activé » et « Appliqué » en vert.
+- **Écran** : de 769 à 1600 px, le contenu prend l'échelle 90 % (fini le zoom
+  arrière du navigateur) ; sur téléphone, titre sur une ligne, grilles sur
+  deux colonnes puis une, fenêtres à la largeur de l'écran, tableaux qui
+  défilent.
+- `JournauxEtDeversementTest` (2). Suite : 213, identiques à `main`.
+
+
+### Lot 161 — En-têtes compacts — **TERMINÉ le 24/11/2026**
+
+- « Factures FNE à intégrer » : titre, nombre en attente et boutons sur une
+  ligne ; l'explication se déplie (« De quoi s'agit-il ? »).
+- Bannière « Configurez votre métier » : une ligne, masquable (retenu par le
+  navigateur).
+- Proposition laboratoire (prestataire externe payeur + patients multiples)
+  envoyée au propriétaire, en attente de validation avant tout code.
+
+
+### Lot 162 — Déversement : justificatif sans risque, minuteur arrêté, journaux par entreprise — **TERMINÉ le 24/11/2026**
+
+- **« Le PDF source de la facture FNE reçue … est introuvable »** : les 4
+  opérations étaient reçues par Comptaflow ; le justificatif, envoyé après,
+  levait une erreur qui repassait les lignes en échec et relançait trois
+  fois. Le justificatif ne défait plus jamais l'opération (simple
+  avertissement au journal), et une facture reçue sans PDF relevé reçoit une
+  copie PDF établie d'après le relevé (`DocumentPdfService::factureRecue`,
+  vue `fne/facture-recue-pdf`, hors du dossier gelé). « Relancer les échecs »
+  remet les 4 en ordre (Comptaflow est idempotent).
+- « 6 » : c'est le total des opérations de l'entreprise à transférer, pas les
+  lignes validées dans Comptaflow.
+- Minuteur : s'arrête dès que plus rien n'est en cours.
+- Journaux du déversement par entreprise :
+  `storage/logs/comptaflow/<NCC>-<Nom>/JJMMAA-comptaflow-deversement.log`, et
+  chaque ligne du journal général porte « NCC · Nom (#id) »
+  (`Journaux::deversement`).
+- Le bloc « Déverser tout l'historique » est dans la carte « Liaison
+  Comptaflow » de la section Comptabilité.
+
+
+### Lot 163 — Laboratoire : prestataires externes et patients — **TERMINÉ le 24/11/2026**
+
+Validé par le propriétaire (choix : une facture par patient sans prestataire,
+option renommée « Prestataires », reprise des factures « apporteur »).
+- Option superadmin `apporteurs` renommée « Prestataires externes et
+  patients ».
+- **Vente** : « Prestataire externe (payeur) » (liste avec recherche, nom
+  nouveau créé comme prestataire) et « Patient(s) » (étiquettes ; nom
+  nouveau créé comme patient). Au moins l'un des deux. Prestataire choisi :
+  il est le payeur (client de la facture, FNE à son nom), les patients sont
+  rattachés (`vente_patients`). Sans prestataire : le patient paie ; plusieurs
+  patients = une facture par patient (`uneFactureParPatient`, chaque analyse
+  affectée par « Pour », jeton anti-double-envoi dérivé par patient).
+  Chaque ligne porte son patient (`vente_details.patient_id`).
+- **Documents** : bloc « Patients » (nom, nombre d'analyses, sous-total) sur
+  la facture écran et le PDF, à la place de « Bénéficiaire des soins », hors
+  du bloc de certification. FNE inchangée.
+- **Tiers** : onglets Tous / Patients / Prestataires externes ; la case
+  « apporteur » devient « Prestataire externe ».
+- **Page « Prestataires externes »** : factures, patients envoyés, chiffre
+  d'affaires, reste à encaisser, par période.
+- Migration `2026_11_24_000002` : `vente_patients`, `vente_details.patient_id`,
+  reprise des factures apporteur (bénéficiaire → patient). Modèle
+  `VentePatient` (le modèle `Vente`, du périmètre FNE, n'est pas touché).
+- `LaboratoirePrestatairesPatientsTest` (5). Suite : 213, identiques à `main`.
+
+
+### Lot 164 — Brouillons, identité des entreprises, retour robot, fiche du portail, tirets — **TERMINÉ le 24/11/2026**
+
+- **Laboratoire** : les clients existants (non classés) sont proposés des
+  deux côtés ; un client choisi comme prestataire le devient.
+- **Brouillons de vente** : « Enregistrer en brouillon » dans la vente
+  (table `brouillons_vente`, migration `2026_11_24_000003` : ni facture, ni
+  stock, ni écriture, ni FNE) ; Factures vente › « Brouillons » ; « Passer en
+  facture » rouvre la vente remplie (panier, client, prestataire, patients) ;
+  le brouillon facturé disparaît.
+- **Superadmin** : la fiche « Modifier » corrige l'e-mail de l'entreprise, son
+  téléphone et l'adresse de connexion du responsable. Nouvelle habilitation
+  `identite_entreprises` (support) et page « Identité des entreprises » :
+  nom, e-mail, téléphone, connexion du responsable, chaque modification
+  tracée. La création superadmin a été vérifiée : elle porte déjà le même
+  parcours que l'inscription publique (entreprise, responsable, FNE, offre,
+  domaine) et s'affiche sans erreur ; à préciser avec le propriétaire si un
+  écart précis est constaté sur le serveur.
+- **Retour robot** (superadmin) : les connexions au portail qui ont échoué,
+  par entreprise : « Accès refusé : vérifiez le NCC et le mot de passe, ou
+  que l'entreprise a bien un compte FNE », portail en erreur, mot de passe à
+  changer. Compteur dans le menu.
+- **Fiche du portail** : « Actualiser » relève aussi la fiche « Paramétrage »
+  (IDU, commune, quartier, local, mentions, pied de page) ; le login est le
+  NCC de l'entreprise, sinon celui de son compte FNE.
+- **Après un enregistrement**, la page revient à la position où l'on était
+  (plus de saut en haut). Le passage de tous les formulaires sans rechargement
+  reste à faire écran par écran.
+- **Tirets** « — » retirés des listes déroulantes (68 options, 28 écrans).
+- `BrouillonsIdentiteRetoursTest` (3). Suite : 213, identiques à `main`.
+
+
+### Lot 165 — Menu Robot et Maintenance, filtres automatiques, titres sans tiret, groupes d'articles — **TERMINÉ le 24/11/2026**
+
+- **Achats** : le robot relève chaque jour les factures reçues depuis le
+  1er janvier ; le portail rend toujours les mêmes (6 pour DC-KNOWING CGA, 4
+  pour SAS'T), d'où « inchangé » : aucune nouvelle facture d'achat.
+- **Menu superadmin** : sections ROBOT (Robot FNE en direct, Retour robot) et
+  MAINTENANCE (Pannes & assistance, Maintenance & traçabilité, Corbeille,
+  Nettoyage des données), sorties de SUPERVISION.
+- **Filtres automatiques** (toute l'application) : dans un formulaire de
+  recherche (GET), taper filtre après 0,6 s, changer une liste ou une date
+  filtre aussitôt ; boutons « Filtrer », « Chercher », « Afficher » retirés ;
+  le curseur revient dans le champ. `data-filtre-manuel` garde le bouton.
+- **Tirets** : « — » remplacés par « · » dans les titres d'onglet, la barre
+  du haut (« Ventes · Factures FNE à intégrer / SAS'T · SAS'T PREVENT
+  COCODY ») et les titres de page (77 écrans).
+- **Factures FNE à intégrer** : panneau « Groupes d'articles » à droite :
+  lignes de la page par catégorie (articles stockés, prestations de
+  services), lignes libres à part, avec le nombre de lignes, le montant HT et
+  le compte qui sera passé.
+- Test ajouté à `IntegrationFacturesPortailFneTest`. Suite : 213, identiques à `main`.
+
+### Lot 166 — Fiche FNE vide (SAS'T), groupes par nature, relance des échecs visible — **TERMINÉ le 24/11/2026**
+
+- **Fiche de l'espace FNE (SAS'T, 2196217J : IDU, commune, quartier…
+  vides)** : dès qu'un relevé existait, *tous* les champs repris se
+  grisaient, même ceux que le portail laisse vides : vides et verrouillés.
+  Désormais seul un champ que le portail renseigne se grise ; les autres se
+  saisissent. Un bandeau dans « DGI & Local professionnel » donne la date du
+  dernier relevé, les champs que l'espace FNE ne renseigne pas, l'échec de
+  connexion du robot s'il y en a un, et un bouton **Relever maintenant**
+  (route `admin.entreprise.parametres.relever-fiche`, qui dit pourquoi le
+  robot ne part pas : mot de passe absent, relevé non autorisé).
+- **Rangement de la fiche** toutes les 5 minutes (`3-59/5`) au lieu de
+  toutes les heures : après « Actualiser », elle mettait jusqu'à une heure à
+  paraître.
+- **Diagnostic** : `php artisan selflow:diagnostic-fiche <NCC> [--appliquer]`
+  suit la chaîne (entreprise, accès du robot, dernière connexion, fichiers
+  déposés, relevés rangés, portail face à Selflow) ; `--appliquer` range le
+  dossier et reprend la fiche.
+- **Groupes d'articles** (Factures FNE à intégrer) : par nature (Ventes,
+  Avoirs émis, Achats, Avoirs reçus), avec le nombre de pièces en attente de
+  chaque nature sur toutes les pages.
+- **Relancer les échecs** : les lignes en échec passent « en file » dès le
+  clic (elles restaient « en échec » jusqu'au worker et le cadre rouge
+  revenait) ; sablier sur le bouton, cadre rouge effacé, message en bas.
+  « Lancer / reprendre » affiche aussi son message en bas. Tous les boutons
+  s'enfoncent au clic.
+- Tests : `ConnexionFneEtatTest` (règle de grisage mise à jour, relever
+  maintenant), `RecetteNouvelleEntrepriseTest`, `JournauxEtDeversementTest` (relance), `IntegrationFacturesPortailFneTest`. Suite : 213, identiques à la référence.
+
+### Lot 167 — Fiche FNE : diagnostic du robot ; cabinets Comptaflow à la liaison — **TERMINÉ le 24/11/2026**
+
+- **SAS'T (2196217J)** : `selflow:diagnostic-fiche` sur le serveur a montré
+  une connexion du robot « ok » mais **aucun fichier de fiche déposé** et
+  aucun relevé rangé : `fne.js` n'est jamais allé au bout pour ce NCC. La
+  commande lit désormais aussi le journal du robot de la fiche
+  (`laravel.log`, bloc « -- NCC -- » et lignes `fne[NCC]`) et ses captures
+  d'erreur (`SCRAPER-PORTAIL-FNE/erreurs/`). Causes possibles à départager
+  avec ce journal : échec sur la page « Paramétrage », ou attente du
+  navigateur (verrou) dépassée pendant que ventes, achats et avoirs
+  tournent.
+- **Accès à la création du dossier Comptaflow** : vérifiés des deux côtés.
+  Selflow envoie l'adresse et l'empreinte bcrypt du premier administrateur ;
+  Comptaflow crée le compte avec, sans lien d'activation. Si l'adresse
+  existe déjà chez Comptaflow, le compte existant n'est pas réécrit (son mot
+  de passe reste le sien). En mode « lier », aucun accès ne part.
+- **Cabinets Comptaflow** (facultatif) : à la liaison, liste avec recherche
+  des cabinets et de leurs membres : « espace du cabinet » (le dossier entre
+  dans le portefeuille, le gérant le voit) ou un membre précis (le dossier lui
+  est confié, rôle admin, et est rangé aussi dans son cabinet). Bouton
+  « cabinet » sur les liaisons actives pour affecter après coup. Le cabinet
+  et le membre s'affichent sous le dossier. Colonnes
+  `entreprises.comptaflow_cabinet_id/_nom/_membre` (migration
+  `2026_11_24_000004`, protégée).
+- **Côté Comptaflow** (dépôt hors de portée de cette session) : correctif
+  `correctifs-comptaflow/0001-…patch` : `POST /api/external/cabinets`,
+  `POST /api/external/companies/affecter`, `affectation` acceptée par
+  `companies/provision`, tests `AffectationCabinetSelflowTest` (non joués
+  ici : dépendances non téléchargeables). Tant qu'il n'est pas déployé,
+  l'écran le dit et la liaison fonctionne sans cabinet.
+- Tests : `LiaisonCabinetComptaflowTest` (6).
+
+### Lot 168 — Relevé de la fiche dédié et prioritaire ; correctif Comptaflow poussé — **TERMINÉ le 24/11/2026**
+
+- SAS'T : la fiche a été déposée à 13:00 (`2196217J_20261124.json` et
+  `.xlsx`) ; elle se range au passage suivant de `portail-fne:importer`, ou
+  tout de suite avec `selflow:diagnostic-fiche 2196217J --appliquer`.
+- **Relevé dédié** (propriétaire : « le lancer séparément, destiné
+  uniquement à cette tâche ») : `fne.js <NCC> --fiche-seule` fait connexion,
+  Paramétrage, fiche et points de facturation, sans les factures reçues
+  (achats.js les relève). Il est **prioritaire** : il pose
+  `navigateur.priorite` dans le dossier d'import ; ventes, achats et avoirs
+  en attente lui laissent le navigateur ; il attend jusqu'à 30 min
+  (`FNE_ATTENTE_FICHE_MS`) au lieu de 12. « Relever maintenant » et
+  « Actualiser » le lancent ainsi. Le passage de nuit reste complet.
+- Comptaflow : correctif du lot 167 poussé sur la branche
+  `affectation-cabinets-selflow` de `IT-dcknowing/comptaflow` (non fusionné
+  dans `main`).
+- Sur le serveur, `node` n'est pas dans le PATH : le chemin est dans
+  `PORTAIL_FNE_NODE` du `.env`.
+
+### Lot 169 — Seuil des stickers jamais à 0 ; cabinets Comptaflow fusionnés — **TERMINÉ le 24/11/2026**
+
+- SAS'T : fiche reprise (IDU, commune, quartier, référence cadastrale,
+  mentions…), vérifiée sur le serveur avec `selflow:diagnostic-fiche`.
+- **Seuil d'alerte des stickers** : un 0 rendu par le portail est repris
+  comme **5** (propriétaire : « si c'est 0, on doit écrire 5 ») ;
+  migration `2026_11_24_000005` qui passe à 5 les 0 déjà en base. Le
+  formulaire refusait déjà 0 (min:1) et la colonne vaut 5 par défaut.
+  `AlerteStickersService` (gelé) n'est pas touché.
+- Comptaflow : branche `affectation-cabinets-selflow` fusionnée dans `main`
+  et poussée (demande du propriétaire).
+- Test : `ConnexionFneEtatTest::test_un_seuil_de_stickers_a_zero_au_portail_devient_5`.
+  Suite : 213, identiques à la référence.
+
+### Lot 170 — « Déjà payé » cloisonné par entreprise (urgence) ; tous les abonnements ; délier d'un clic ; maquette du tableau de bord — **TERMINÉ le 24/11/2026**
+
+- **Urgence** : une facture de 3 000 F affichait « Montant réglé 551 704 F ».
+  `tresorerie_journal` n'a pas d'`entreprise_id` ; « déjà payé » sommait
+  tous les encaissements portant le même numéro de facture, **toutes
+  entreprises confondues**. Portée `TresorerieJournal::deLEntreprise()`
+  (par les points de vente) et `encaissePour()` / `decaissePour()` ;
+  appliquées à l'écran et aux PDF de vente, d'achat, du ticket, du bon de
+  livraison, aux créances et relevés de tiers, au rapport d'activité, au
+  solde client et aux relations `paiements()` de Vente/Achat. **Plus grave
+  encore** : la modification d'une vente supprimait les lignes de
+  trésorerie du même numéro dans les autres entreprises ; désormais
+  limitée à l'entreprise. Aucun champ FNE touché.
+- **Abonnement / réabonnement** : les entreprises sans échéance (61) ont
+  leur groupe « Sans échéance », avec offre et statut ; « Fixer
+  l'abonnement » propose Business (25 000 F/mois) par défaut, les mois
+  partant d'aujourd'hui.
+- **Liaisons Comptaflow** : le badge « Active » devient « Désactiver » au
+  survol et délie (clé révoquée, dossier gardé chez Comptaflow) après
+  confirmation.
+- **Tableau de bord** : maquette `maquettes/tableau-de-bord-proposition.png`
+  (quatre indicateurs, courbe comparée à la période précédente, « À traiter
+  maintenant », ventes par site, trésorerie, meilleurs articles), en
+  attente de l'accord du propriétaire avant application.
+- Tests : `DejaPayeParEntrepriseTest`, `AbonnementsSansEcheanceTest`.
+  Suite : 213, identiques à la référence.
+
+### Lot 171 — Correction d'une ligne de BCF, vérification des règlements effacés, justificatifs Comptaflow — **TERMINÉ le 24/11/2026**
+
+- **O'SUPER PRIX, BCF-24-11-2026-0001** : une ligne à 154 100 F au lieu de
+  1 541 F. Commande `selflow:corriger-ligne-achat <numéro> --entreprise=…
+  --prix-actuel=… --nouveau-prix=… [--appliquer]` : sans `--appliquer`,
+  elle montre avant/après ; seule la ligne visée change, les totaux de la
+  pièce suivent (calcul de la saisie) ; une pièce facturée, comptabilisée ou
+  réglée est refusée.
+- **Vérification** : `selflow:verifier-reglements-effaces` (lecture seule)
+  liste les numéros de facture portés par plusieurs entreprises, l'encaissé
+  de chacune chez elle, les ventes modifiées, et signale « RÈGLEMENT
+  MANQUANT ? » quand une facture payée n'a aucun encaissement dans un groupe
+  où une vente a été modifiée. Les modifications de vente ne sont pas
+  journalisées : la commande déduit des données.
+- **Comptaflow, justificatif « 404 NOT FOUND »** : la liste des écritures (et
+  six autres écrans) construisait une adresse publique pour des pièces
+  rangées en privé ; `App\Support\PieceJustificative::url()` (dépôt
+  Comptaflow, `main`) les sert par la route `ecriture.justificatif`. Côté
+  Selflow, la pièce transmise est la facture de Selflow, avec son bloc de
+  certification FNE quand elle est normalisée.
+- Tests : `CorrigerLigneAchatTest`, `DejaPayeParEntrepriseTest` (vérification).
+
+### Lot 172 — Temps d'affichage ; audit et corrections du parcours de paramétrage — **TERMINÉ le 24/11/2026**
+
+- **Maintenance › Temps d'affichage** (superadmin, habilitation
+  `administration_interne`) : par page (GET) et par bouton (POST, PUT,
+  DELETE), nombre, moyenne et pire temps côté serveur (`visites.route`,
+  `duree_ms`) et côté navigateur (`mesures_affichage`, envoyé par la page au
+  chargement), filtrable par période et entreprise ; vert < 1 s, orange
+  1-3 s, rouge > 3 s. Migration `2026_11_24_000006`. Base vide : aucune page
+  ne fait de requêtes en rafale ; la lenteur réelle se lira sur cette page
+  avec les données de production (et les Chromium des robots partagent le
+  même serveur).
+- **Audit du parcours** (domaine → secteurs → modules → catégories →
+  produits) ; corrigé :
+  - catégories : l'unicité (entreprise, nom) faisait tomber le parcours en
+    500 dès qu'un rayon servait à deux métiers ; remplacée par un index
+    simple (migration `2026_11_24_000007`, protégée) ;
+  - étape 5 : avec secteurs standards ET personnalisés, les catégories des
+    standards étaient refusées ; une seule règle `metiersCourants()` ;
+    articles et sites validés sur l'entreprise du parcours (le superadmin
+    ne pouvait pas finir l'étape pour une entreprise) ;
+  - étape 1 : domaines proposés par l'entreprise affichés en premier ; nom
+    nettoyé des espaces ; domaine forgé refusé ; un domaine personnalisé
+    complète l'inscription (`secteur_activite`) ; le clic sur une tuile
+    n'envoie plus un nom à moitié saisi ;
+  - étape 3 : vraies cases à cocher, pré-cochées (métier + déjà ouverts),
+    structurels et modules portant des données verrouillés ;
+  - performance : `modulesVerrouilles` (5 comptages sur les grosses tables)
+    calculé une fois par requête.
+- **Restent ouverts** (audit) : catégories non cloisonnées par secteur hors
+  parcours (création et import d'articles), familles du référentiel non
+  cochées par défaut, case « catégorie personnalisée » non lue, écran
+  superadmin « Secteurs & Modules » sans effet, pas de vue superadmin des
+  domaines proposés, requêtes par ligne à l'étape 5.
+- Tests : `TempsAffichageTest`, `CategoriesParSecteurTest`,
+  `ParcoursDomainesEtModulesTest`. Suite : 212 (une de moins que la référence).
+
+### Lot 173 — Panne SF-261125-3EF038 (route `mesure.affichage`) — **TERMINÉ le 25/11/2026**
+
+- `/caissier` tombait : « Route [mesure.affichage] not defined ». Le gabarit
+  mis à jour appelait une route que le cache de routes du serveur ne
+  connaissait pas encore (mise à jour fusionnée sans `optimize:clear`). Le
+  script de mesure et le lien « Temps d'affichage » ne s'affichent plus
+  que si leur route existe (`Route::has`) : un cache en retard ne fait plus
+  tomber les pages.
+
+### Lot 174 — Durée d'abonnement, échéances manquantes, message du superadmin — **TERMINÉ le 25/11/2026**
+
+- **Défaut** : valider une inscription (`validerInscription`) ouvrait
+  l'entreprise sans appliquer l'offre demandée ni poser d'échéance ; 61
+  entreprises sans échéance. Désormais `Abonnements::activerALaValidation`
+  applique l'offre et pose l'échéance (validation + mois choisis), avec une
+  ligne de paiement « INSCRIPTION-… ». Pass cadeau : ses 7 jours ; sur
+  mesure : sur devis.
+- **Durée** : à l'inscription, « Durée de l'abonnement » (1, 2, 3, 6, 12 mois),
+  montant et échéance prévue calculés à la volée
+  (`entreprises.abonnement_demande_mois`). Même choix au renouvellement et au
+  changement d'offre (Paramètres › Facturation, page des offres) : le
+  paiement déclaré porte les mois et le montant (prix × mois) ;
+  l'échéance avance d'autant à la confirmation du superadmin.
+- **Échéances manquantes** : `selflow:fixer-echeances [--exclure=…]
+  [--appliquer]` : un mois après la création ; si ce mois est écoulé, à
+  terme maintenant (bloquée) ; offre « à choisir » → Business ; inscriptions
+  non validées laissées (posées à la validation).
+- **Message à l'entreprise** : sur Abonnement / réabonnement, « Envoyer un
+  message » par entreprise, avec messages proposés à reformuler
+  (`Abonnements::MESSAGES`, {echeance}, {jours}, {entreprise}) ; affiché en
+  bandeau déroulant en haut de toutes ses pages, et dans la fenêtre de
+  blocage (à terme ou paiement en attente). Migration `2026_11_25_000001`.
+- Tests : `AbonnementMoisEtMessageTest` (4). Suite : 212.
+
+### Lot 175 — Message d'abonnement rempli avec les dates — **TERMINÉ le 25/11/2026**
+
+- Côté superadmin, `{echeance}` et `{jours}` restaient visibles dans le
+  message proposé : ils n'étaient remplacés qu'à l'affichage chez
+  l'entreprise. Les messages proposés arrivent désormais remplis avec les
+  dates de chaque entreprise (`Abonnements::remplir`), et le message est
+  enregistré tel que l'entreprise le lit (le nombre de jours est celui du
+  jour de l'envoi).
+
+### Lot 176 — Vraie échéance (création + 1 mois) et jours réels dans le message — **TERMINÉ le 25/11/2026**
+
+- `selflow:fixer-echeances` posait « maintenant » comme échéance des
+  entreprises dont le mois était écoulé : le message disait « le
+  25/11/2026, il y a 0 jours ». L'échéance posée est désormais la vraie,
+  création + 1 mois, même passée (l'entreprise est à terme depuis cette
+  date). `--recaler [--appliquer]` remet à leur vraie date celles posées
+  par la première version (échéance des 3 derniers jours, sans paiement
+  confirmé) et convertit leur message.
+- Le message est gardé en modèle (`Abonnements::versModele`) : le
+  superadmin lit et écrit des dates, l'entreprise lit la date d'échéance et
+  le nombre de jours du jour (calculés à l'affichage).
+
+### Lot 177 — Message effacé au réabonnement, bouton « Commencer » instantané — **TERMINÉ le 25/11/2026**
+
+- Un réabonnement confirmé (paiement activé, prolongation, validation
+  d'inscription) efface le message du superadmin (`Abonnements::sansMessage`).
+  Un message antérieur au dernier paiement confirmé n'est plus affiché, même
+  enregistré avant cette règle.
+- Fenêtre « Abonnement confirmé » : « Commencer » rechargeait toute la page
+  des paramètres ; la fenêtre se ferme aussitôt et la confirmation part en
+  arrière-plan (réponse 204).
+
+### Lot 178 — Prolonger : échéance, jours et montant calculés à la volée — **TERMINÉ le 25/11/2026**
+
+- Superadmin › Abonnement / réabonnement, « Prolonger / mettre à jour » :
+  choisir l'offre ou le nombre de mois remplit l'échéance (échéance actuelle
+  si elle court encore, sinon aujourd'hui, + mois), le montant réglé (prix ×
+  mois) et affiche « Échéance le … · N jours · prix × mois = total ». Une
+  date saisie à la main recalcule les jours. Vérifié au navigateur
+  (17/12/2026 + 2 mois = 17/02/2027, 50 000 F ; Premium : 90 000 F).
+
+### Lot 179 — Factures du portail : articles au catalogue, secteur déduit, client divers, libellés « Fact n° », robot — **TERMINÉ le 25/11/2026**
+
+- **Articles au catalogue** : à l'intégration d'une facture FNE (vente,
+  avoir, achat), toute ligne sans article devient un produit : prix du
+  portail, compte retenu, TVA de la ligne, type déduit (706 en vente, hors
+  601-603 en achat, ou unité de temps → service ; sinon marchandise). Plus
+  de ligne libre. Une pièce suivante retrouve l'article.
+- **Domaine et secteur déduits** (`ClassementParReferentielService`) : le
+  nom de l'article est comparé aux 638 articles types et aux familles du
+  référentiel ; au-delà de la moitié des mots en commun, l'article prend la
+  catégorie de la famille (créée au besoin, rattachée à son domaine et à
+  son secteur) et l'entreprise reçoit le secteur et le domaine, sans
+  recopier tout le catalogue. Non reconnu : pas de catégorie.
+- **Client divers** : un client sans NCC (B2C) va sous « Client divers »
+  (410000) ; son nom reste sur la vente (`ventes.nom_client_origine`,
+  affiché sous le client dans la liste des factures).
+- **Libellés** (défauts de `ModeleLibelle`, jeton `{fact}`) : vente
+  « Fact n° {n°} / {nature} » (lignes « Fact n° {n°} / {rôle} »),
+  règlement « Rglt/Fact n° {n°} / {nature} » (référence du chèque ou du
+  virement à la suite si elle existe), trésorerie « Fact n° {n°} / … ».
+  {n°} = numéro FNE sans le NCC qui le précède, sinon numéro Selflow
+  (`ComptabiliteService::numeroDeFacture`, lecture seule de `numero_fne`).
+  Les gabarits posés par une entreprise restent les siens.
+- **NCC** : celui des accès FNE (superadmin) passe sur la fiche quand elle
+  n'en a pas (`FneCredential::saved`, migration `2026_11_25_000003`). Le
+  RCCM n'est pas sur la page Paramétrage du portail : le robot ne peut pas
+  le reprendre.
+- **Robot** : cocher le téléchargement lance fiche, ventes, achats et avoirs
+  (`ScraperPortailFneService::lancerTout`) ; toutes les 30 minutes, un
+  relevé en échec passager (portail, interruption, jamais lancé) est
+  relancé (`relancerLesEchecs`) ; un mot de passe refusé ne l'est pas (la
+  DGI bloquerait le compte). Portail par défaut : **production** ; le test
+  seulement s'il est choisi (« Par défaut (production) » remplace « Selon
+  les clés »).
+- Migrations `2026_11_25_000002` et `000003`. Tests mis à jour sur les
+  règles changées (libellés, portail par défaut, ligne libre) et ajoutés :
+  `IntegrationFacturesPortailFneTest` (+4), `LibellesEcritureTest` (+1),
+  `NccDesAccesFneTest`, `RelanceDesEchecsDuRobotTest`. Suite : 212.
+
+### Lot 180 — Mots-clés des articles, référentiel enrichi, libellés des achats, panne de mesure — **TERMINÉ le 30/11/2026**
+
+- **Panne SF-261125-66BC70** (`/mesure-affichage`) : interblocage MySQL sur
+  la table `cache` (compteur du limiteur de débit), la mesure partant de
+  chaque page. La route n'a plus de limiteur ; elle n'est plus comptée comme
+  une visite.
+- **Libellés pour tous** (propriétaire) : achats « Fact n° {n° du
+  fournisseur sans NCC, sinon Selflow} / {nature} », règlements
+  fournisseurs « Rglt/Fact n° … / … / {référence} », avoirs « Avoir n° … ».
+  La référence du paiement en fin de libellé de règlement est la règle.
+- **Mots-clés** (`referentiel_mots_cles`, modèle `Referentiel\MotCle`) :
+  381 mots et libellés (honoraire, vêtement, ordinateur, gardiennage,
+  SST…) qui désignent une famille du référentiel, donc le domaine, le
+  secteur, la catégorie et le **type** (la famille sait si l'article se
+  stocke). Mots précis avant mots génériques (« sst » avant « conseil »),
+  puis le plus long. Consultés avant la ressemblance ; un article que rien
+  ne reconnaît reste sans catégorie. Le type d'un article créé depuis le
+  portail vient d'abord de là, le compte et l'unité ne servent qu'à défaut.
+- **Référentiel enrichi** : 10 secteurs (matériel informatique,
+  électroménager, négoce général, conseil et études, HSE/SST, services
+  informatiques, nettoyage, gardiennage, communication, transit), 24
+  familles, 48 articles types. Chargé par la migration
+  `2026_11_30_000002` (idempotent, sauté en épreuves), ou
+  `php artisan db:seed --class=ReferentielSeeder --force`.
+- **Superadmin › Mots-clés des articles** (habilitation
+  `gestion_secteurs_modules`) : liste, ajout (famille choisie dans une liste
+  avec recherche), retrait, et « Tester un libellé ». Les mots ajoutés ne
+  sont jamais écrasés par un rechargement du référentiel.
+- Tests : `MotsClesDesArticlesTest` (3), `IntegrationFacturesPortailFneTest`
+  (+1), `LibellesEcritureTest` (+1), `ReferentielTest` (comptes mis à jour).
+  Suite : 212.
+
+### Lot 181 — Libellés avec les articles, « Annulé », suppression des factures, traçabilité — **TERMINÉ le 30/11/2026**
+
+- **Libellés** (propriétaire) : « Fact n° {n°} / article 1, article 2… » ;
+  au-delà de 120 caractères, « Vente selon Fact n° {n°} » (« Achat selon… »).
+  Le n° est le numéro FNE sans le NCC qui le précède, sinon celui de Selflow.
+  Règlements : « Rglt/{même désignation} / {référence} ».
+- **Statut DGI « Annulé »** : une facture annulée, ou l'avoir d'annulation
+  interne, n'affiche plus « En attente » et ne se coche plus pour le lot.
+- **Supprimer une facture** (admin de l'entreprise seulement, non
+  certifiée, sans avoir ni conversion) : `SuppressionPieceService`
+  contre-passe le stock et la comptabilité, retire la trésorerie, les
+  propositions de stock, remet la facture du portail « à rapprocher ».
+- **Traçabilité** : l'observateur `TraceurDActions` écrit chaque création,
+  modification, suppression faite par une personne (ventes, achats,
+  articles, clients, fournisseurs, trésorerie, sites, catégories,
+  utilisateurs, entreprise) avec une description brève (« Article « X »
+  modifié : prix vente : a → b »). Page superadmin › Traçabilité › audit :
+  filtres entreprise, utilisateur, type d'action, recherche. Migration
+  `2026_11_30_000003` (colonne `description`, gardée).
+- Tests : `SuppressionEtTracabiliteTest` (3), `LibellesEcritureTest` (+3).
+  Suite : 212 (base).
+
+### Lot 182 — Remise en montant fixe, timbre toujours actif, conditions acceptées par tous — **TERMINÉ le 30/11/2026**
+
+- **Remise** : Paramètres › Ventes › « Saisie des remises » : pourcentage ou
+  montant fixe (`entreprises.mode_remise`, migration `2026_11_30_000004`).
+  En montant, la vente et l'achat saisissent des francs (ligne et total) ;
+  le montant devient un taux à deux décimales, seul envoyé : la base et le
+  payload FNE restent en pourcentage (rien de gelé n'est touché).
+- **Timbre de quittance toujours actif** (propriétaire, exception n° 3) :
+  migration `2026_11_30_000005` (défaut vrai, toutes les entreprises
+  activées) ; le relevé du portail ne le décoche plus ; le robot (`fne.js`,
+  `activerLeTimbre`) le coche sur la page Paramétrage et enregistre s'il y
+  est décoché (au mieux, journalisé). Paramètres : plus de choix, « toujours
+  appliqué ». Barème inchangé (`TimbreQuittanceService` non modifié).
+- **Politique d'utilisation** (version du 30/11/2026) : autorisation
+  d'appliquer le timbre, de l'activer sur l'espace FNE et de transmettre les
+  timbres collectés à la DGI ; journal des actions. Contenu partagé
+  (`vitrine/partials/politique-contenu`).
+- **Acceptation obligatoire** : `ImposerLesConditions` (groupe web) renvoie
+  tout utilisateur d'entreprise, quel que soit son mode d'inscription, vers
+  `/conditions-utilisation` tant qu'il n'a pas accepté la version en cours
+  (`App\Support\Conditions::VERSION`) ; colonnes `utilisateurs.
+  conditions_version` et `conditions_acceptees_le` (migration
+  `2026_11_30_000006`), trace `acceptation_conditions` au journal. Ni le
+  superadmin ni l'assistance n'acceptent à la place du client. Coupé dans
+  les épreuves (`SELFLOW_CONDITIONS_OBLIGATOIRES=false`), rallumé par
+  `ConditionsEtTimbreTest`.
+- Tests : `RemiseEnMontantTest`, `ConditionsEtTimbreTest` ;
+  `ConfigurationFneTest`, `ConnexionFneEtatTest` mis à la nouvelle règle.
+
+### Lot 183 — Démo : la vidéo tout de suite ou un appel en visio — **TERMINÉ le 30/11/2026**
+
+- Le formulaire « Voir une démo » de la page d'accueil porte deux choix,
+  l'un obligatoire : « Voir la vidéo » ou « Un call (démonstration) »
+  (`demandes_demo.mode`, `appel_le`, `courriel_envoye_le` ; migration
+  `2026_11_30_000007`).
+- **Vidéo** : message vert « Visualisation de la vidéo en cours. », puis la
+  page `/presentation/demo/video` (lien signé, 24 h) lance la vidéo déposée
+  dans Superadmin › Démos (fichier MP4/WebM/MOV, ou lien YouTube, Vimeo…),
+  sans le son, comme l'exigent les navigateurs pour un lancement d'office.
+- **Appel** : fixé à J+7 pour tous (lundi si J+7 tombe un week-end), à
+  l'heure du cabinet. Courriel HTML mis en forme envoyé aussitôt
+  (`DemoParAppelService`, vue `vitrine/mail-demo-appel`) : date, lien de la
+  visio, téléphone et adresse du cabinet. Message vert « Vous allez recevoir
+  un mail concernant toutes les informations du visio. ».
+- Superadmin › Démos : objet et texte du courriel modifiables, trois modèles
+  proposés (cordial, professionnel, court), variables `{date}`, `{heure}`,
+  `{lien_visio}`, `{telephone_cabinet}`, `{adresse_cabinet}`… ; la liste
+  montre le choix du prospect et la date de l'appel. L'alerte au superadmin
+  reste.
+- Tests : `AccueilEtDemoTest` (+4).
+
+### Lot 184 — Dupliquer une facture, brouillons d'achat — **TERMINÉ le 30/11/2026**
+
+- **Dupliquer** (ventes et achats) : bouton sur chaque facture de la liste.
+  `DuplicationPieceService` fait de la pièce un brouillon complet, à la date
+  du jour : client ou fournisseur, articles (catalogue ou lignes libres),
+  quantités, prix, remises de ligne et globale, TVA, taxes, mode de
+  paiement ; l'écran de saisie s'ouvre dessus (« Duplicata de … »). Rien ne
+  bouge (stock, écritures, FNE) avant la validation.
+- **Brouillons d'achat** (table `brouillons_achat`, migration
+  `2026_11_30_000008`) : « Enregistrer en brouillon » dans l'écran d'achat,
+  liste Achats › Brouillons (onglet en tête des factures d'achat),
+  « Passer en facture », suppression ; l'achat enregistré retire son
+  brouillon.
+- Le brouillon de vente rouvert reprend désormais tout l'en-tête (paiement,
+  remise, taxes sur le TTC, devise), plus seulement le client et la date.
+- Tests : `DuplicataEtBrouillonsAchatTest` (2).
+
+### Lot 185 — Récurrences de factures (ventes et achats) — **TERMINÉ le 30/11/2026**
+
+- Section « Récurrences » (onglet en tête des factures de vente et d'achat,
+  routes `admin.ventes.recurrences` / `admin.achats.recurrences`) :
+  - **les factures les plus récurrentes** : même client (ou fournisseur) et
+    mêmes articles sur douze mois, avec « Programmer » ;
+  - **programmer** une facture (recherche dans la liste) : une seule fois,
+    chaque semaine, mois, trimestre, semestre ou année, première date, date
+    de fin facultative, libellé ; plusieurs programmations par facture ;
+  - liste filtrable (recherche n° / tiers / libellé, fréquence, statut,
+    prochaine date du… au…), modification en ligne (fréquence, date,
+    fin, libellé, active ou arrêtée), suppression.
+- À la date prévue, `selflow:recurrences` (planifiée chaque heure, à :07)
+  duplique la facture **en brouillon** à cette date (`DuplicationPieceService`)
+  puis calcule la date suivante ; « une seule fois » ou date de fin passée :
+  la programmation s'arrête. Une date du jour est traitée dès
+  l'enregistrement. Table `recurrences_factures` (migration
+  `2026_11_30_000009`).
+- Tests : `RecurrencesDeFacturesTest` (4).
+
+### Lot 186 — Achats FNE : même parcours que les ventes, tableau et modèles uniformisés — **TERMINÉ le 30/11/2026**
+
+- **« Tout affiche zéro en achat »** : le relevé n'apporte pas toujours les
+  totaux d'en-tête d'une facture reçue. `PortailFneFactureRecue::totaux()`
+  les recalcule alors sur les lignes (quantité × prix, remise, TVA de la
+  ligne) ; l'achat intégré porte ces montants (il était créé à 0 F, donc
+  compté nulle part), l'onglet DGI et la page d'intégration les affichent.
+- **Un seul parcours** : les factures d'achat FNE s'intègrent par
+  « Factures FNE à intégrer », comme les ventes (même intégration, mêmes
+  écritures, propositions de stock, fournisseur créé avec son NCC). La page
+  se filtre par nature (Toutes, Ventes, Avoirs émis, Achats, Avoirs reçus)
+  ou sur une pièce (`?facture=`). Dans Achats › Factures achat DGI, plus de
+  « Saisir l'achat » à côté : « Intégrer » mène à ce parcours ; une fois
+  intégrée, la pièce est un achat des « Factures enregistrées », comptée
+  dans les totaux. « Rattacher » reste quand un achat déjà saisi
+  correspond, pour ne pas le doubler.
+- **Tableau DGI au style des ventes** (colonnes des achats conservées) :
+  ligne verte de pièce certifiée, pastille « Oui », statut « À intégrer » /
+  « Intégrée », mode de paiement en français.
+- **Modèles d'impression** : la facture reçue (`factures-recues/{id}/
+  imprimer`) s'affiche sous les quatre modèles des achats et des ventes ;
+  intégrée, elle renvoie à son achat. La reproduction (achat non
+  enregistré) porte les mentions « Copie d'après le relevé du portail FNE
+  … l'originale certifiée … Il n'atteste rien de ce document-ci ».
+  L'ancienne présentation reste sous `?ancien=1`. Demande explicite du
+  propriétaire (exception n° 3) pour l'usage du gabarit de `Vues/factures` ;
+  le bloc de certification n'est pas modifié.
+- Tests : `IntegrationFacturesPortailFneTest` (+1) ;
+  `FacturesDuPortailAuxEcransAchatsTest`, `EcranFacturesRecuesTest` mis à
+  la nouvelle présentation.
+
+### Lot 187 — Urgences : conditions annoncées par un message, timbre selon la normalisation — **TERMINÉ le 30/11/2026**
+
+- **Conditions d'utilisation** (propriétaire) : plus de page à part qui
+  bloque l'accès (`ImposerLesConditions` n'est plus branché). Un message
+  « Nos conditions d'utilisation ont été mises à jour » s'affiche dans
+  l'application à chaque utilisateur qui ne l'a pas encore confirmé : résumé
+  des changements, « Lire les conditions », « Plus tard » (masqué jusqu'à la
+  prochaine session), « J'ai pris connaissance » (trace au journal).
+  **Règle désormais** : toute révision des conditions s'annonce ainsi, par un
+  message de mise à jour, jamais par un écran imposé.
+- **Timbre de quittance** : actif d'office **seulement** pour les entreprises
+  dont la normalisation FNE est activée (une clé FNE posée par le superadmin,
+  `Entreprise::normalisationFneActivee()`) ; les autres restent décochées par
+  défaut. Migration `2026_11_30_000010` (défaut faux ; vrai pour les
+  entreprises avec clé, faux pour les autres). Poser une clé active le
+  timbre. Le relevé ne le décoche pas pour une entreprise qui normalise ; pour
+  les autres, le portail fait foi. Le robot ne coche le timbre au portail que
+  pour elles (`timbre: true` dans `identifiants.json`).
+- Tests : `ConditionsEtTimbreTest` réécrit ; `ConfigurationFneTest`,
+  `ConnexionFneEtatTest` à la règle.
+
+### Lot 188 — Urgence : libellé modifiable dans le panier (duplicata) — **TERMINÉ le 30/11/2026**
+
+- Chaque ligne du panier de vente porte son libellé dans un champ
+  modifiable. Une ligne libre change simplement de libellé. Un article du
+  catalogue garde le nom de sa fiche, qui part à la DGI et dans le stock :
+  modifier son libellé en fait une ligne libre (même prix, quantité, remise,
+  TVA), après confirmation s'il suit le stock (la ligne ne sortira plus du
+  stock). Rien de gelé n'est touché.
+
+### Lot 189 — Libellés « Vente de … », suppression et nettoyage qui emportent tout — **TERMINÉ le 30/11/2026**
+
+- **Libellés** (propriétaire) : « Fact n° X / Vente de article 1, article 2 »,
+  « Fact n° X / Achat de … », « Avoir n° X / Avoir sur vente de … » (ou
+  « sur achat »), « Rglt/Fact n° X / Vente de … / référence » ; au-delà de
+  120 caractères, « Vente selon Fact n° X ». Sur l'opération **et** sur
+  chaque ligne d'écriture (gabarits par défaut `{designation}`).
+- **Supprimer une facture** : le stock est remis en place et les mouvements
+  de la pièce disparaissent ; les écritures sont **supprimées** (celles que
+  Comptaflow a déjà reçues sont contre-passées, sans quoi sa comptabilité
+  resterait fausse) ; la trésorerie est retirée.
+- **Superadmin › Nettoyage des données** : purger des ventes, avoirs ou
+  achats emporte écritures, mouvements (stock remis), trésorerie, avoirs et
+  bons de livraison non certifiés, propositions de stock ; seule une pièce
+  certifiée par la DGI est conservée (le message le dit). Nouvelle cible
+  **Produits** : archiver, désarchiver, purger (stock, mouvements, taxes ;
+  les lignes de factures gardent le nom de l'article).
+- Tests : `SuppressionEtTracabiliteTest` (+1, et contrôle des mouvements et
+  écritures), `LibellesEcritureTest` à la règle.
+
+### Lot 190 — FOR MEN : passages en salon (servir d'abord, régler ensuite) — **TERMINÉ le 30/11/2026**
+
+- Module sur mesure **« passages »** (Superadmin › Sur mesure, à activer avec
+  « prestataires » pour la liste des employés, et « connexion » sans
+  « accueil » : `formen.dc-knowing.com` mène alors droit à la connexion).
+- **Passages en cours** (Ventes) : ouvrir un passage pour un client (existant,
+  ou nouveau : nom et téléphone) ; y ajouter à tout moment prestations,
+  produits ou lignes libres, avec quantité, prix, remise et **l'employé qui
+  exécute** ; modifier (libellé compris) ou retirer une ligne ; annuler.
+- **Régler un client** : on choisit le client, ses passages ouverts
+  s'affichent (cochables), le total se calcule ; mode de paiement Caisse,
+  Mobile Money, Banque ou à crédit. La facture est établie par
+  `VenteControleur::enregistrer` : stock, écritures, caisse, normalisation
+  et timbre suivent les règles habituelles ; l'employé est repris sur chaque
+  ligne (« Réalisé par »). Une ligne renommée part en ligne libre (TVA du
+  régime de l'entreprise, comme toute ligne libre).
+- Tables `passages`, `passage_lignes` (migration `2026_11_30_000011`).
+- Tests : `PassagesEnSalonTest` (2).
+
+### Lot 191 — Duplication en lot, pas à pas aligné sur la caisse, devis sans paiement, « Voir » un brouillon — **TERMINÉ le 30/11/2026**
+
+- **Dupliquer en lot** (ventes et achats, Récurrences › « Dupliquer toutes les
+  factures d'une période », bouton « Dupliquer en lot » en tête des
+  factures) : « toutes les factures de novembre » (raccourci mois, ou du… au…,
+  client/fournisseur facultatif) deviennent des brouillons, à la date choisie.
+  Tout de suite si la date d'exécution est aujourd'hui, sinon à cette date
+  (`selflow:recurrences`) ; une duplication programmée se modifie ou se
+  supprime. Table `duplications_lot` (migration `2026_11_30_000012`).
+- **Pas à pas** : la boîte de chaque ligne a le **libellé modifiable**, la
+  remise en % ou en F selon le réglage, « Réalisé par » et le patient, comme
+  le panier de la caisse. Un article renommé passe avec les lignes libres.
+- **Devis et bon de commande** (caisse et pas à pas) : plus de timbre ni de
+  « Net à payer » mais « Total du devis » / « Total du bon de commande » ; le
+  bloc de paiement reste masqué ; en pas à pas, l'étape 3 devient « Taxes ».
+  Les montants de chaque ligne et les totaux restent calculés.
+- **Brouillons** (vente et achat) : bouton « Voir » : client ou fournisseur,
+  date, document, paiement prévu, toutes les lignes, remises, taxes et total
+  estimé, avec « Passer en facture ».
+- Tests : `RecurrencesDeFacturesTest` (+1), `DuplicataEtBrouillonsAchatTest`
+  (vues des brouillons).
+
+### Lot 192 — Le mois du libellé avance au duplicata — **TERMINÉ le 30/11/2026**
+
+- Au duplicata (bouton, duplication en lot, récurrences), les mois écrits
+  dans les libellés avancent d'autant de mois que la date de la pièce :
+  « Honoraires d'octobre » sur une facture de novembre, dupliquée en
+  décembre, devient « Honoraires de novembre » ; « décembre 2026 » +1 →
+  « janvier 2027 » ; élisions ajustées (« de » / « d' »). Un article du
+  catalogue dont le nom porte un mois passe en ligne libre au nouveau
+  libellé. `DuplicationPieceService::avancerLesMois()`.
+- Test : `RecurrencesDeFacturesTest` (+1).
+
+### Lot 193 — Un duplicata est une nouvelle facture — **TERMINÉ le 30/11/2026**
+
+- Plus de « (duplicata de VTE-…) » dans le libellé des brouillons ni dans les
+  messages : le brouillon porte le seul nom du client (ou du fournisseur),
+  comme toute nouvelle facture. La migration `2026_11_30_000013` retire la
+  mention des brouillons déjà créés.
+
+### Lot 194 — Urgence : tous les mois des libellés avancent — **TERMINÉ le 30/11/2026**
+
+- Retour du propriétaire (lot d'octobre exécuté le 30/11 : « octobre » restait).
+  Les mots-clés de mois sont élargis : noms complets avec ou sans accent
+  (« fevrier », « aout »), capitales (« OCTOBRE »), abréviations (« oct. »,
+  « sept », « déc »), formes chiffrées « 10/2026 », « 10-2026 », « 2026-10 »
+  (jamais une date complète « 15/10/2026 »). Abréviation et casse conservées.
+- Duplication en lot : un seul décalage pour tout le lot, du mois de la
+  période (« du ») à celui des brouillons (par défaut la date d'exécution).
+- Les brouillons déjà créés avant la mise à jour gardent leur ancien
+  libellé : les supprimer et relancer la duplication.
+- Test : `RecurrencesDeFacturesTest` (+1, le cas des captures).
+
+### Lot 195 — Brouillon modifiable, « Comptoir » et « Guidée », cPanel déjà en place — **TERMINÉ le 30/11/2026**
+
+- Brouillons (vente et achat) : bouton **Modifier** dans la liste et sur la
+  page « Voir » ; le brouillon rouvert se réenregistre en brouillon ou se
+  valide.
+- Écran de vente : les présentations s'appellent **Comptoir** (tout sur un
+  écran) et **Guidée** (une étape après l'autre).
+- Superadmin › Sur mesure : « A DNS entry … already exists » n'est plus une
+  erreur : le sous-domaine (ou domaine) déjà créé est signalé « déjà en
+  place », on passe au certificat.
+- FOR MEN : la page de connexion suit les couleurs de l'espace ; le logo, le
+  logo blanc, l'icône et la photo se déposent dans Superadmin › Sur mesure
+  (réglages 5 à 8). Sans module « accueil », l'adresse mène à la connexion.
+
+### Lot 196 — Correction ciblée des brouillons, certificat HTTPS suivi — **TERMINÉ le 30/11/2026**
+
+- `php artisan selflow:corriger-mois-brouillons [--entreprise=N] [--appliquer]` :
+  les brouillons créés avant la mise à jour reprennent le mois de leur date
+  (« octobre 2026 » sur un brouillon du 30/11 → « novembre 2026 »). Aperçu
+  sans `--appliquer`. Rien ne recule.
+- Sur mesure › « Demander le certificat HTTPS » : AutoSSL travaillant en
+  arrière-plan, le message dit maintenant l'état réel du HTTPS de chaque
+  adresse, combien attendre, et quoi faire s'il tarde ; « Vérifier les
+  adresses » contrôle aussi le certificat.
+- Test : `RecurrencesDeFacturesTest` (+1).
+
+### Lot 197 — Normalisation par le robot du portail FNE (première partie) — **EN COURS, 30/11/2026**
+
+Demande explicite du propriétaire (exception n° 3) : pour une entreprise sans
+clé d'API dont les accès au portail sont confiés à Selflow, le robot saisit
+la facture dans le formulaire « Générer la facture » du portail.
+`FneService` n'est pas touché ; ce chemin est à côté.
+
+- **Selflow** (`NormalisationParRobotService`, table `normalisations_robot`,
+  migration `2026_11_30_000014`) : bouton « Normaliser par le robot » sur une
+  facture non certifiée ; la demande est écrite dans
+  `<dossier d'import>/normalisations/demandes/<NCC>/<id>.json`, dans les
+  termes du formulaire (inventaire fourni par le propriétaire) : type de
+  facture, mode de paiement (Espèces, Carte bancaire, Chèque, Mobile money,
+  Virement, À terme), type de facturation (B2B/B2C/B2F/B2G), RNE, client
+  (nom, téléphone, e-mail), autres mentions, pied de page, articles
+  (quantité, référence, désignation, unité, PU HT, remise, taux
+  d'imposition), remise globale, et les totaux attendus.
+- **Robot** (`SCRAPER-PORTAIL-FNE/normaliser.js`) : trouve chaque champ par
+  son libellé, choisit les options (le code TVA avant le taux), ajoute les
+  articles, **lit le total TTC du portail et n'envoie rien s'il diffère de
+  Selflow** (1 F de tolérance), puis « Sauvegarder la facture » (mode par
+  défaut, rien n'est certifié) ou « Générer la facture » (mode `generer`),
+  lit la référence FNE (réponse du portail ou page). Résultat dans
+  `normalisations/resultats/<id>.json`. Une demande retirée de la file avant
+  l'envoi ne part jamais deux fois. Les factures avec « autres taxes » sont
+  refusées tant que leur saisie n'est pas reconnue.
+- `php artisan portail-fne:normaliser-robot` (toutes les 5 min) lit les
+  résultats : « generee » avec référence → vente normalisée, `numero_fne`,
+  lien de vérification dès que le relevé apporte le jeton.
+- Éteint par défaut : `PORTAIL_FNE_NORMALISATION_ROBOT=true` pour allumer,
+  `PORTAIL_FNE_NORMALISATION_MODE=generer` pour certifier (après essais en
+  « sauvegarder » sur le portail de test).
+- **Reste** : `node normaliser.js --reconnaissance <NCC>` sur le serveur pour
+  relever le vrai formulaire (adresse, libellés, listes) et ajuster ; les
+  autres taxes ; les avoirs.
+- Tests : `NormalisationParRobotTest` (3) ; remplissage éprouvé sur une copie
+  locale du formulaire (Playwright).
+
+### Lot 198 — Brouillons facturés directement, plus de confirmation du navigateur — **TERMINÉ le 30/11/2026**
+
+- **Brouillons de vente** : « Passer en facture » établit la facture tout de
+  suite, telle que préparée (par `VenteControleur::enregistrer` : stock,
+  écritures, caisse, normalisation) ; « Modifier » rouvre l'écran de vente.
+  Cases à cocher : « Passer en facture la sélection » et « Tout passer en
+  facture ». Un brouillon qui ne passe pas (banque sans compte, stock
+  insuffisant…) reste, avec la raison affichée.
+- **Règle du propriétaire, désormais** : **aucune boîte de confirmation du
+  navigateur**. Les 55 `onsubmit/onclick="return confirm(…)"` et les 9
+  `confirm()` des scripts sont retirés ; le bouton valide directement. Les
+  actions sensibles du superadmin gardent leur confirmation **dans la page**
+  (nom de l'entreprise à retaper, case à cocher, mot de passe).
+- Écran de vente : plus d'alerte « Le montant payé est obligatoire » ; un
+  montant laissé vide vaut « tout payé » (ce que le serveur faisait déjà).
+- Test : `DuplicataEtBrouillonsAchatTest` (+1).
+
+### Lot 199 — Le duplicata reprend le paiement et la mention de l'origine — **TERMINÉ le 30/11/2026**
+
+- Retour (capture : 11 brouillons refusés « Veuillez sélectionner la
+  banque ») : le duplicata reprend le paiement de la facture d'origine dans
+  les termes de l'écran — « Banque : SGBCI » → la banque SGBCI, moyen (chèque,
+  virement, carte) repris ; sans banque connue, la banque **BQ** de
+  l'entreprise (ou la première) ; « Mobile Money : X » → ce compte ; Espèces
+  → Caisse. **Aucune référence de paiement** par défaut.
+- La référence de paiement bancaire devient facultative (« pas d'information
+  de paiement par défaut »).
+- La **mention de la facture** (« Facture du mois d'octobre 2026 ») est
+  reprise et son mois avance ; pour les brouillons d'avant, la mention des
+  paramètres est mise au mois du brouillon. Elle passe à la vente par l'appel
+  interne du duplicata seulement (exception n° 3, demande explicite).
+- « Passer en facture » d'un brouillon « Banque » sans compte : banque BQ.
+- Tests : `DuplicataEtBrouillonsAchatTest` (+2).
+
+### Lot 200 — Robot de normalisation : le portail de test d'abord — **01/12/2026**
+
+- Le robot normalise sur le **portail de test** (`http://54.247.95.108`)
+  tant que `PORTAIL_FNE_NORMALISATION_PORTAIL` n'est pas « production », quel
+  que soit le portail des relevés (production par défaut depuis le 25/11).
+- Une pièce certifiée sur le test **ne normalise pas la vente** : la demande
+  dit « essai réussi sur le portail de test » ; la facture reste à normaliser
+  et le robot peut être relancé (en production une fois basculé).
+- Mode par défaut « generer » (le test certifie pour de faux) ;
+  `PORTAIL_FNE_NORMALISATION_MODE=sauvegarder` reste possible.
+- Colonne `normalisations_robot.portail` (migration `2026_12_01_000001`).
+- Test : `NormalisationParRobotTest` (+1).
+
+### Lot 201 — Deux routes de normalisation, choisies par entreprise — **TERMINÉ le 01/12/2026**
+
+Règle du propriétaire : la normalisation reste celle de l'**API** jusqu'à
+preuve du contraire ; une seconde route, le **robot**, se choisit entreprise
+par entreprise ; **l'une coupe l'autre**.
+
+- Superadmin › Gestion FNE : colonne **Normalisation** (API / Robot).
+  « Robot » demande le **téléchargement activé** (NCC et mot de passe du
+  portail) ; le choisir coupe l'API, choisir « API » coupe le robot ; couper
+  le téléchargement ramène l'API. Avec le robot : liste **Portail de test**
+  (défaut) / **Portail de production**.
+- Colonnes `fne_credentials.route_normalisation` (défaut `api`) et
+  `portail_normalisation_robot` (défaut `test`), migration
+  `2026_12_01_000002`.
+- Aiguillage aux quatre points d'envoi à l'API (`NormaliserFactureFne`,
+  `BatchNormalisationJob`, `FneDashboardControleur`, `NormaliserAchatBapaJob`) :
+  route robot → la vente part au robot, l'API n'est pas appelée ;
+  `FneService` n'est pas touché. Les bordereaux d'achat (BAPA) ne partent pas
+  tant que le robot ne les saisit pas (API coupée).
+- Le portail du robot est celui de l'entreprise (test par défaut) ; une pièce
+  certifiée sur le test ne normalise pas la vente.
+- `PORTAIL_FNE_NORMALISATION_ROBOT` n'est plus qu'un interrupteur général
+  (allumé par défaut) ; `PORTAIL_FNE_NORMALISATION_PORTAIL` ne sert plus.
+- Tests : `NormalisationParRobotTest` (5).
+
+### Lot 202 — Robot : avoirs clients, bordereaux, « enregistrer / normaliser », test comme l'API — **TERMINÉ le 01/12/2026**
+
+- **Fiche du robot** (Gestion FNE, route « Robot ») : portail **Test** (défaut)
+  / **Production**, et geste **Enregistrer sur la FNE (sans certifier)**
+  (défaut) / **Normaliser directement**, gardé jusqu'à ce qu'on le change
+  (`fne_credentials.mode_normalisation_robot`, migration `2026_12_01_000003`).
+- **Le portail de test se comporte comme la clé de test de l'API** : une
+  pièce certifiée sur le test revient dans Selflow normalisée (numéro FNE de
+  test). **Passer le robot en production** demande le mot de passe dans la
+  page et **purge les données de test** de l'entreprise (factures, écritures,
+  opérations, mouvements, trésorerie, suivi du robot), la même purge que la
+  clé réelle de l'API (`SuperadminFneControleur::purgerLesDonneesDeTest`).
+- **Avoirs clients** : le robot les établit depuis la facture d'origine
+  certifiée (liste des factures émises du portail, bouton « Avoir »),
+  quantités à rendre et motif ; refusé tant que la facture d'origine n'est
+  pas certifiée. Pas d'avoir fournisseur (règle du 25/09/2026).
+- **Bordereaux d'achat (BAPA)** : confiés au robot en route robot (formulaire
+  du bordereau du portail) au lieu d'être bloqués ; certifiés → l'achat est
+  normalisé. `normalisations_robot.document` (facture/avoir/bapa) et
+  `achat_id` (migration `2026_12_01_000004`).
+- La reconnaissance relève aussi la page du bordereau et la liste des
+  factures émises (adresses à fixer au besoin : `FNE_URL_NOUVEAU_BORDEREAU`,
+  `FNE_URL_FACTURES_EMISES`).
+- Tests : `NormalisationParRobotTest` (8).
+
+### Lot 203 — FOR MEN bouclé : le caissier du salon — **TERMINÉ le 01/12/2026**
+
+- Les passages sont aussi dans l'**espace caissier** (routes `caissier.passages.*`,
+  mêmes écrans, mêmes droits que « Nouvelle vente ») : le caissier ouvre le
+  passage, ajoute prestations et employé, et règle le client.
+- Menu : nombre de passages en cours en pastille (admin et caissier).
+- Règlement Mobile Money : choix du compte Mobile Money de l'entreprise
+  (comme à l'écran de vente), l'opérateur saisi à défaut de compte.
+- Récapitulatif FOR MEN (`formen.dc-knowing.com`) : modules sur mesure
+  « Passages en salon », « Prestataires », « Connexion personnalisée »
+  (sans « Page d'accueil » : l'adresse mène à la connexion), « Fiche client
+  enrichie », « Facture en attente », « Facture par e-mail » au choix ;
+  logo, logo blanc, icône et photo dans Superadmin › Sur mesure ; sous-domaine
+  déjà créé sur le serveur, puis « Demander le certificat HTTPS ».
+- Test : `PassagesEnSalonTest` (+1).
+
+### Lot 204 — Retours urgents du 02/12/2026 — **TERMINÉ le 02/12/2026**
+
+- **Registre FNE (Factures & Reçus)** : la TVA se lit sur les lignes (remise
+  globale appliquée), plus sur l'en-tête — l'en-tête d'une pièce intégrée du
+  portail porte le total des taxes, timbre compris : de la « TVA » sur des
+  ventes exonérées, parfois plus forte que le HT. Pièces du portail : TVA des
+  lignes, sinon en-tête moins le timbre. Nouvelle colonne **Timbre**
+  (`timbre_quittance` de la vente, `timbre_fiscal` du portail, `pourAchat`).
+  Bouton **Plein écran** (Échap pour sortir) ; n° FNE sans NCC sous le n° de
+  pièce.
+- **Liste des ventes** : n° FNE sans le NCC (`FneDashboardControleur::numeroFneCourt`)
+  sous chaque n° de saisie ; « Oui » + petit **R** quand le robot a certifié
+  (une `NormalisationRobot` « generee ») ; rien pour l'API ; bouton Plein écran.
+- **Duplicata** : `facturerUn` retraduit tout mode qui n'est pas un mode de
+  l'écran (« Banque : virement », « Chèque », « Espèces »…) par
+  `DuplicationPieceService::paiementDe` — banque → banque (BQ), plus de
+  caisse par défaut.
+- **Correction des duplicatas partis en caisse** :
+  `php artisan selflow:corriger-paiement-duplicatas --entreprise="DC-KNOWING CGA"`
+  (aperçu ; `--appliquer` pour exécuter). Factures normalisées en
+  Espèces/Caisse créées depuis le 30/11/2026, hors LA FABRIQUE, AFRICA MOOV,
+  B-HOME (`--garder`), ou `--ids=`. Pour chacune : avoir total normalisé, puis
+  même facture (même date, mêmes lignes, même mention) en Banque BQ / chèque,
+  normalisée.
+- **FNE — mode de paiement (périmètre gelé, corrigé avec l'accord explicite
+  du propriétaire, exception 3)** : `FneService` n'envoyait le moyen bancaire
+  que si `mode_paiement` valait exactement « Banque ». La vente enregistre
+  « Banque : SGBCI » → `paymentMethod` tombait dans le défaut `cash`
+  (certifiée « Espèces » + timbre). Idem « Mobile Money : X ». Désormais
+  `str_starts_with` : Banque + moyen → le moyen (chèque `check`, virement
+  `transfer`, carte `card`), Banque sans moyen → `transfer`, Mobile Money →
+  `mobile-money`. **Sauvegarde de l'ancien fichier** :
+  `SAUVEGARDES/FneService.avant-correction-paiement-2026-12-02.php.bak`
+  (retour en arrière décrit dans `SAUVEGARDES/LISEZMOI.md`). Verrou :
+  `FneModeBancaireTest`.
+- **Facture rétablie** : Banque BQ / chèque, **non payée** (montant reçu 0 →
+  statut Crédit) ; `--a-terme` la rétablit en Crédit (« À terme » à la DGI).
+  Sécurités : l'aperçu dit si l'avoir est certifiable (identifiants FNE de la
+  facture et des lignes) ; refus sur la route Robot ; pas de nouvelle facture
+  si l'avoir n'est pas certifié ; pas d'envoi si le TTC diffère de plus d'1 F.
+- **Télécharger en image** : reçu (ticket) et facture, PNG par html2canvas
+  servi depuis `public/vendor/html2canvas` (la CSP n'admet que le domaine) ;
+  partiel `factures/partials/telecharger-image`, hors blocs de certification.
+- **Robot** : plus d'« En attente » sans fin. `lancerNormalisation` dit
+  pourquoi il ne part pas (`$raisonNonLancement`) et la pièce passe aussitôt
+  en échec avec cette raison ; `NormalisationParRobotService::surveiller()`
+  (à chaque passage de `portail-fne:normaliser-robot`) met en échec toute
+  demande sans réponse après 10 min et la retire de la file ; `normaliser.js`
+  écrit un échec pour chaque demande quand il s'arrête (mot de passe absent,
+  navigateur, connexion) et borne chaque pièce à 5 min
+  (`FNE_DELAI_PIECE_MS`). La liste affiche « depuis N min » et le motif
+  d'échec sous « Relancer le robot ».
+- Tests : `RetoursDuDeuxDecembreTest` (+5), `FneModeBancaireTest` (+2).
+
+### Lot 205 — Les duplicatas du 30/11 retrouvés, « À terme », montants à leur place — **TERMINÉ le 02/12/2026**
+
+- **Pourquoi le script ne trouvait rien** : il cherchait « Espèces/Caisse » dans
+  Selflow. Les 11 duplicatas du 30/11 (VTE-301126-091 à 101) y sont en
+  « Banque : … » ; c'est la DGI qui les a certifiés en espèces (timbre 500 F)
+  avant la correction de `FneService`. La sélection retient désormais aussi
+  toute facture où la DGI a retenu un timbre (`fne_timbre_fiscal > 0`) ;
+  `archived` nul accepté ; `--numeros=VTE-…` pour viser des factures précises.
+- **Facture rétablie « À terme » par défaut** (préférence du propriétaire) :
+  mode Crédit, non payée, `deferred` à la DGI, sans timbre. `--cheque` garde
+  l'ancienne option (Banque / chèque non payé).
+- L'aperçu compare HT, TVA, TTC de Selflow avec le TTC et le timbre de la DGI.
+- **Liste des ventes** : colonnes HT · TVA (des lignes) · Timbre · TTC (HT +
+  TVA) ; le net à payer (timbre compris) en petit sous le TTC — le timbre ne
+  gonfle plus le TTC. « Originale » disposée comme « Fichier DGI » : ligne
+  Facture (voir, télécharger le PDF, e-mail à côté) et ligne Reçu (voir,
+  télécharger).
+- **Contrôle Selflow ↔ DGI** (lecture seule) :
+  `php artisan selflow:controler-factures-fne --entreprise="…" [--depuis=…] [--tout]`
+  — TTC, TVA, en-tête contre lignes, et pièces certifiées en espèces alors que
+  Selflow dit banque.
+- Tests : `FneModeBancaireTest` (cas réel « Banque : SGBCI » + timbre →
+  avoir puis facture à terme), `RetoursDuDeuxDecembreTest` (+1).
+
+### Lot 206 — Le total de la facture suit ses lignes, comme la FNE — **TERMINÉ le 02/12/2026**
+
+- **Constat (VTE-301126-098, FNE 1864699A26000000169)** : la FNE certifie
+  150 000 F HT, TVA 0 (TVAD), TTC 150 000 ; Selflow affichait TVA 27 000,
+  TTC 177 000, alors que sa propre ligne disait TVAD 0 F.
+- **Cause** : `VenteControleur::enregistrer` calculait le total d'une ligne
+  libre avec `tva ?? 18`, et la ligne avec le régime de l'entreprise (TEE →
+  0 %). Les brouillons passés en facture (duplicatas, récurrences) ne
+  transmettent pas le taux : 18 % au total, 0 % à la ligne. La FNE lit les
+  lignes. Une seule règle désormais : `tauxLigneLibre()` pour les deux.
+- **Recalage des ventes déjà enregistrées** (aperçu, puis `--appliquer`) :
+  `php artisan selflow:recaler-totaux-ventes --entreprise="…" [--depuis=…] [--numeros=…]`
+  — TVA et TTC depuis les lignes ; encaissement et « reçu » ramenés au net dû
+  quand ils le dépassent ; statut refait ; écritures contre-passées puis
+  refaites. Les lignes et la certification ne bougent pas.
+- `selflow:corriger-paiement-duplicatas` refuse une facture au total non
+  recalé (l'avoir reprendrait le faux total).
+- Modes de paiement à la DGI : six valeurs (Espèces, Carte bancaire, Chèque,
+  Mobile money, Virement, À terme). « Crédit » de Selflow = « À terme »
+  (`deferred`) ; un chèque payé plus tard reste « Chèque ».
+- Tests : `RetoursDuDeuxDecembreTest` (+2).
+
+### Lot 207 — Un NCC, deux entreprises : le test et la production ne se mêlent plus — **TERMINÉ le 02/12/2026**
+
+- **Constat** : le NCC 1864699A porte DC-KNOWING Test (n° 10 : clé de test,
+  robot sur le portail de test) et DC-KNOWING CGA (n° 29 : clé de
+  production, API). Le relevé du portail et le robot choisissaient « la plus
+  récemment modifiée » : les relevés de production allaient à la n° 10.
+- **Relevés** : `EntreprisePortailFne::ordonner()` met l'entreprise de
+  production en tête (clé « validee », règle de `FneService`, ou portail de
+  relevé « production » ; un portail de relevé « test » l'exclut).
+  `parAccesFne` et `AdressePortailFne::pourLogin` s'en servent. Le journal ne
+  signale plus l'ambiguïté que si deux entreprises du même environnement se
+  disputent le NCC.
+- **Robot** : une file par portail — `demandes/<NCC>` (production),
+  `demandes/<NCC>_TEST` (test), `NormalisationParRobotService::file()`.
+  `lancerNormalisation(login, portail, entreprise)` prend le portail de la
+  demande et le mot de passe de SON entreprise, et passe la file à
+  `normaliser.js` (`FNE_DOSSIER_DEMANDES`). La commande planifiée lance une
+  file par login, portail et entreprise.
+- Une demande de test déjà en attente dans l'ancienne file commune n'est plus
+  lue : la surveillance la passe en échec après 10 min ; la relancer.
+- Test : `RetoursDuDeuxDecembreTest` (+1).
+- **Robot, formulaire introuvable** (reconnaissance du 02/12/2026 sur le portail
+  de test) : la connexion passe (tableau de bord `/fr/dashboard`), mais le
+  bouton « Générer la facture » est sur « Reçus et factures émis »
+  (`/fr/invoice-management?type=issued`), et toutes les pages portent `/fr`.
+  `normaliser.js` part désormais de cette page (puis du tableau de bord), avec
+  le préfixe de langue ; même chose pour l'avoir et le bordereau.
+- **Formulaire réel relevé** (`/fr/invoice-management/generate`) : Type de
+  facture (Vente, Proforma), Mode de paiement (Carte bancaire, Chèque,
+  Espèces, Mobile money, Virement, « A terme »), Type de facturation (B2B,
+  B2C, B2F, B2G), RNE, Nom de la société / du client, Téléphone, Email,
+  Autres Mentions, Pied de page ; par article Quantité, Référence,
+  Désignation, Unité de mesure, PU HT, Remise (%), et la TVA dans une liste
+  « react-select » sans libellé ; Remise (%) globale ; boutons « Sauvegarder
+  la facture » et « Générer la facture ». La TVA se choisit désormais par
+  `choisirLaTaxe` (libellé, sinon la n-ième liste). La reconnaissance relève
+  aussi la page des factures réceptionnées (bordereau encore introuvable).
+
+### Lot 208 — Robot : un seul bouton, des réponses lues tout de suite — **TERMINÉ le 02/12/2026**
+
+- **Un seul « Normaliser »** dans la liste des ventes, selon la route choisie
+  en Superadmin : route API → le bouton de l'API ; route robot → le bouton du
+  robot (même libellé, même couleur), puis son suivi à la même place. Les deux
+  ne s'affichent plus côte à côte.
+- **« En attente du robot » des heures durant** : la demande du 01/12 avait
+  échoué en 11 s, mais son résultat n'était lu que par la tâche planifiée
+  `portail-fne:normaliser-robot`, qui ne passait pas sur le serveur. La liste
+  des ventes lit désormais les résultats et applique la surveillance à
+  chaque ouverture, et se relit toute seule toutes les 15 s tant qu'une
+  pièce est chez le robot.
+- **Erreurs du vrai portail** (journal du 02/12) :
+  - « Champ Quantité (n° 2) introuvable » : les champs d'article se
+    remplissent par leur nom (`items.<n>.quantity`, `.description`,
+    `.measurementUnit`, `.amount`, `.discount`), après avoir attendu la ligne
+    ajoutée ;
+  - « total TTC illisible » : la relecture cherche le montant dans les blocs
+    voisins du libellé, essaie « Montant TTC » et « Total à payer », déduit
+    TTC = HT + TVA au besoin. Un total illisible ne bloque plus une simple
+    sauvegarde (rien n'est certifié, le message demande de vérifier) ; il
+    bloque toujours la certification. La reconnaissance relève aussi les
+    lignes de totaux de la page.
+
+### Lot 209 — « Accès non autorisé » dès la connexion d'un caissier — **TERMINÉ le 08/12/2026**
+
+- **Constat** (Poissonnerie EDEN, point de vente farell) : page « Accès non
+  autorisé ». Un caissier est envoyé à la connexion sur
+  `caissier.tableau_de_bord`, qui exige `tableau_de_bord_personnel` ; sans ce
+  droit, la première page était un refus, et « Retour à l'accueil »
+  (`errors/403`) le renvoyait au même tableau de bord.
+- `Habilitations::accueil($utilisateur)` : la première page ouverte au compte
+  (tableau de bord, nouvelle vente, factures, passages, brouillons, stock,
+  encaissements, créances). Servie par la connexion (mot de passe et Google),
+  le changement de mot de passe et la page 403. Le tableau de bord fermé
+  redirige vers cette page au lieu de refuser.
+- Chaque refus est écrit au journal : `[accès refusé] utilisateur #id (email,
+  rôle) entreprise #id : route …, habilitation « … » manquante`.
+- `php artisan selflow:pages-ouvertes <email>` (lecture seule) : rôle, statut,
+  entreprise, point de vente (et s'il appartient à une autre entreprise),
+  habilitations, page d'arrivée, chaque page de l'espace ouverte ou fermée,
+  derniers refus du journal. `selflow:diagnostic-acces` (volets du menu)
+  reste inchangée.
+- Test : `AccueilDuCaissierTest` (+5).
+- Le diagnostic de farell2025@gmail.com : **administrateur** de Poissonnerie
+  EDEN (n° 22), sans point de vente. Le message « Accès refusé. Vous ne
+  disposez pas de l'habilitation requise… » ne s'adresse qu'aux comptes non
+  administrateurs : c'est un autre compte de l'entreprise (caissier ou
+  délégué) qui l'a vu. `selflow:pages-ouvertes --entreprise="…"` liste
+  chaque compte : rôle, statut, point de vente, habilitations, page
+  d'arrivée et s'il peut entrer.
+- **Filtre « Point de vente »** sur Superadmin › Switch (`pdv`), Utilisateurs
+  (`recherche_pdv` : le compte affecté au point de vente, ou les comptes sans
+  point de vente de l'entreprise qui le porte ; le point de vente s'affiche
+  sous l'entreprise) et Entreprises (`pdv`).
+- **Ce qui n'est pas accordé ne s'affiche pas** (08/12/2026, propriétaire) :
+  les caissiers de Poissonnerie EDEN ont « Tableau de bord », « Nouvelle
+  vente », « Créances » ; MR NGUESSAN (HEIBN) « Nouvelle vente » et
+  « Créances ». Le menu filtrait déjà, mais des boutons dans les pages
+  menaient aux factures : « Retour aux factures » sur l'impression qui suit
+  la vente (→ « Nouvelle vente » si les factures sont fermées), « Factures
+  vente » des brouillons, « Retour/Annuler » de la livraison.
+  `admin.{ventes,achats}.factures.fne.actualiser(.statut)` et
+  `admin.achats.avoirs_fournisseurs.fne.actualiser(.statut)` classées
+  (factures vente / achat) : non classées, elles étaient fermées à tout compte
+  non administrateur.
+
+### Lot 210 — L'offre s'élargit : les points de vente manquants arrivent seuls — **TERMINÉ le 08/12/2026**
+
+- **Constat** (propriétaire) : une entreprise créée en Business (3 points de
+  vente) déclare plus de 3 points au portail ; le robot n'en a créé que 3,
+  ce qui est juste. Passée à une offre supérieure, rien ne reprenait les
+  autres : la reprise ne courait qu'à l'import d'un relevé **nouveau** des
+  points (un fichier déjà lu est ignoré).
+- `Entreprise::booted` (`updated`) : quand `quota_points_de_vente` augmente
+  (ou passe à illimité), après validation de la transaction :
+  `PointsDeVentePortailService::importer()` sur le dernier relevé connu (les
+  points manquants sont créés), `SynchronisationPortailFneService::reprendre()`
+  (la fiche reprend ce que le portail détient), puis un relevé frais de la
+  fiche et des points en arrière-plan (`lancerPourLogin(login, true)`). Vaut
+  pour toute voie qui change le quota : paiement validé, réabonnement,
+  modification par le superadmin.
+- Rappel : la fiche (informations fiscales) et les points de facturation sont
+  relevés à chaque passage du robot (01:00, 13:00, 20:00), cinq minutes avant
+  les ventes, achats et avoirs, et au bouton « Actualiser » ; chaque nouveau
+  relevé reprend la fiche et crée les points manquants dans la limite de
+  l'offre.
+- Test : `OffreElargieReprendLesPointsTest` (+1).
+
+### Lot 211 — Les relevés du portail en file : les factures ne renoncent plus — **TERMINÉ le 08/12/2026**
+
+- **Constat** (propriétaire) : accès FNE fournis et téléchargement activé pour
+  NEYD, B-HOME et LA FABRIQUE ; seul le paramétrage est arrivé. Impression
+  que le robot ne relève qu'après un clic sur « Actualiser ».
+- **Cause** : chaque passage (01:00, 13:00, 20:00) et chaque activation
+  lançaient d'un coup les quatre relevés (fiche, ventes, achats, avoirs) de
+  toutes les entreprises. Un seul navigateur les sert à tour de rôle
+  (`navigateur.lock`), la fiche en priorité, et chaque relevé n'attend que
+  12 min (`FNE_ATTENTE_NAVIGATEUR_MS`) avant « relevé reporté ». Les fiches
+  passaient, les factures renonçaient. `relancerLesEchecs` ne les rattrapait
+  pas : elle lit l'état de connexion du login, que la fiche venait de mettre
+  à « ok ». « Actualiser », en journée, trouvait le navigateur libre.
+- **File** (`FileDuRobotService`) : le passage met en file (login, type) tous
+  les relevés de tous les logins autorisés ; `lancerTout()` (accès fournis,
+  relances) aussi, et fait partir le premier aussitôt. Une tâche de chaque
+  minute (`selflow-portail-fne-file`) lance le suivant quand le navigateur
+  est libre (verrou absent ou laissé par un processus mort) et que le
+  précédent a eu 90 s pour le prendre. Un relevé écarté (type éteint, accès
+  retiré) cède sa place aussitôt. Le bouton « Actualiser » reste direct.
+- `php artisan portail-fne:file [--ajouter=NCC] [--avancer]` : la file, le
+  navigateur, le dernier lancement.
+- Test : `FileDuRobotTest` (+3).
+
+### Lot 212 — Chaque point de vente voit ses articles, et seulement les siens — **TERMINÉ le 08/12/2026**
+
+- **Constat** (HEIBN) : le dépôt NgUESSAN (Mbatto), créé le jour même, sans
+  aucun article, affichait au Catalogue « 71 produit(s) · articles de
+  NgUESSAN » — ceux de GLOIRE (Abengourou).
+- **Cause** : `PointDeVente::initialiserLesFichesDeStock()` posait une fiche
+  pour chaque article stockable de l'entreprise, et la colonne
+  `stocks.reference` vaut `true` par défaut (lot du 20/10/2026) : chaque
+  article devenait « référencé » sur le nouveau site, donc visible
+  (`Produit::scopeVisiblesAuSite`) au catalogue, en caisse et en stock.
+- **Correction** : la fiche d'un nouveau site s'ouvre **non référencée**
+  (sauf entreprise à un seul site) ; l'article y apparaît au premier
+  mouvement (achat, entrée, transfert, inventaire — `StockService::verrouiller`).
+- **Réparation** : `php artisan selflow:isoler-points-de-vente --entreprise="…"`
+  (aperçu, puis `--appliquer`) retire de chaque site les articles qui n'y
+  ont jamais servi (quantité nulle, aucun mouvement sur le site) et qui
+  servent ailleurs. Rien n'est supprimé ; la fiche reste, non référencée.
+- Test : `PointDeVenteIsoleTest` (+2).
+
+### Lot 213 — Entreprise disparue, produits effacés : la purge de la clé réelle bornée, l'enquête — **TERMINÉ le 14/12/2026**
+
+- **Constat** (propriétaire) : HEIBN introuvable dans Selflow ; « les produits
+  entrés disparaissent ».
+- **Ce qui fait disparaître une entreprise** : rien d'automatique. Seule la
+  mise en corbeille par un superadmin (`SuperadminControleur::supprimer`) la
+  retire des listes (Switch, Entreprises, Utilisateurs : `horsCorbeille`) ;
+  ses comptes passent inactifs et leurs adresses deviennent
+  `corbeille.<id>.<id>@selflow.invalid`. Effacement définitif après 30 jours
+  (`selflow:purger-corbeille`, 03:30) ou sur « Vider la corbeille ».
+  Restauration : Superadmin › Corbeille.
+- **Défaut grave corrigé** : `SuperadminFneControleur::ajouterCleReelle`
+  lançait `purgerLesDonneesDeTest` à CHAQUE enregistrement de la clé réelle,
+  même pour une entreprise déjà en production : produits, ventes, achats,
+  stocks, mouvements, trésorerie et écritures effacés. Désormais seulement au
+  premier passage en production (statut ≠ « validee » ou aucune clé réelle
+  antérieure) ; sinon la clé est mise à jour sans toucher aux données.
+- **Traces** : la purge, la mise en corbeille (avec le nom et le NCC) et
+  l'effacement définitif écrivent au journal d'audit.
+- `php artisan selflow:enquete-entreprise <nom|numéro|email>` (lecture
+  seule) : l'entreprise (corbeille comprise, ou « effacée définitivement »),
+  par qui et quand elle a été mise en corbeille, ses comptes, points de
+  vente, produits, pièces, mouvements, les actions du journal d'audit et les
+  traces de purge/corbeille/suppression du journal applicatif.
+- Test : `DisparitionEntrepriseTest` (+2).
 
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
