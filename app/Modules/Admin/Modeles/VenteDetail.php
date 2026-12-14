@@ -34,6 +34,12 @@ class VenteDetail extends Model
         return $this->hasMany(VenteDetailTaxe::class, 'vente_detail_id');
     }
 
+    /** Le patient de la ligne, quand la vente en porte plusieurs (CPPA). */
+    public function patient(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'patient_id');
+    }
+
     public function produit(): BelongsTo
     {
         return $this->belongsTo(Produit::class, 'produit_id');

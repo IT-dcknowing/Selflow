@@ -118,4 +118,26 @@ class LaboratoirePrestatairesPatientsTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.ventes.nouvelle'))->assertOk()
             ->assertSee('Prestataire externe (payeur)')->assertSee('Patient(s)');
     }
+
+    public function test_la_facture_range_les_patients_sous_l_acte_qu_ils_ont_fait(): void
+    {
+        // 14/12/2026 (CPPA) : un patient qui a fait deux actes figure sous les deux.
+        $this->vendre([
+            'prestataire_nom' => 'Clinique Sainte Anne',
+            'patients' => ['nom:Kouassi Aya', 'nom:Koné Ali'],
+            'articles' => [
+                ['produit_id' => $this->nfs->id, 'quantite' => 1, 'unite' => 'u', 'patient' => 'nom:Kouassi Aya'],
+                ['produit_id' => $this->glycemie->id, 'quantite' => 1, 'unite' => 'u', 'patient' => 'nom:Kouassi Aya'],
+                ['produit_id' => $this->nfs->id, 'quantite' => 1, 'unite' => 'u', 'patient' => 'nom:Koné Ali'],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $vente = Vente::sole();
+        $actes = collect(VentePatient::parActe($vente->id))->keyBy('acte');
+        $this->assertSame(['Kouassi Aya', 'Koné Ali'], $actes['Numération formule sanguine']['patients']);
+        $this->assertSame(['Kouassi Aya'], $actes['Glycémie']['patients']);
+
+        $this->actingAs($this->admin)->get(route('admin.ventes.imprimer', $vente))->assertOk()
+            ->assertSee('blocPatients', false)->assertSee('formule sanguine', false)->assertSee('Patients par acte', false);
+    }
 }

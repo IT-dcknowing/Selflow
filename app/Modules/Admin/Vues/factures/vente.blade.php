@@ -591,6 +591,8 @@ var DATA = {
         beneficiaire: {!! json_encode($vente->beneficiaire ? ['nom' => $vente->beneficiaire->nom, 'adresse' => $vente->beneficiaire->adresse, 'tel' => $vente->beneficiaire->telephone] : null) !!},
         aApporteur: {!! json_encode((bool) $vente->apporteur_id) !!},
         patients: {!! json_encode(\App\Modules\Admin\Modeles\VentePatient::detailPour((int) $vente->id)) !!},
+        // Les patients rangés sous leur acte (14/12/2026, CPPA).
+        actes: {!! json_encode(\App\Modules\Admin\Modeles\VentePatient::parActe((int) $vente->id)) !!},
         items: [
             @foreach($vente->details as $detail)
             @php
@@ -1055,6 +1057,32 @@ function fiscalLinesSeller(sep) {
     return lines.join(sep || ' · ');
 }
 
+/**
+ * Le bloc des patients (14/12/2026, CPPA) : chaque acte en titre, de la
+ * couleur du modèle, et sous lui les patients qui l'ont fait. Un patient qui
+ * a fait deux actes figure sous les deux. Sans détail par ligne : la liste
+ * des patients, puis le bénéficiaire des soins.
+ */
+function blocPatients(d, theme) {
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const cadre = contenu => `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)">${contenu}</div>`;
+    if (d.actes && d.actes.length) {
+        return cadre(`<strong style="color:var(--tx)">Patients par acte</strong>` + d.actes.map(a => `
+            <div style="margin-top:6px">
+                <div style="font-weight:800;color:${theme.color};text-transform:uppercase;letter-spacing:.03em;font-size:11px">${esc(a.acte)}
+                    <span style="font-weight:600;color:var(--mu);text-transform:none;letter-spacing:0">· ${a.patients.length} patient${a.patients.length > 1 ? 's' : ''}</span></div>
+                <div style="color:var(--tx);line-height:1.6;padding-left:8px">${a.patients.map(esc).join('<br>')}</div>
+            </div>`).join(''));
+    }
+    if (d.patients && d.patients.length) {
+        return cadre(`<strong style="color:var(--tx)">${d.patients.length > 1 ? 'Patients' : 'Patient'} :</strong> ${d.patients.map(p => esc(p.nom) + (p.lignes ? ' (' + p.lignes + ' analyse(s), ' + Math.round(p.total).toLocaleString('fr-FR') + ' F)' : '')).join(' · ')}`);
+    }
+    if (d.beneficiaire) {
+        return cadre(`<strong style="color:var(--tx)">Bénéficiaire des soins :</strong> ${esc(d.beneficiaire.nom)}${d.beneficiaire.tel ? ' · Tél : ' + esc(d.beneficiaire.tel) : ''}${d.beneficiaire.adresse ? ' · ' + esc(d.beneficiaire.adresse) : ''}`);
+    }
+    return '';
+}
+
 function fiscalLinesClient(c, sep) {
     var lines = [];
     if (c.adresse)  lines.push(c.adresse);
@@ -1250,7 +1278,7 @@ function model1(d) {
                 <div style="font-size:10px;font-weight:700;color:${theme.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">${d.aApporteur ? 'Tiers payant / Apporteur' : 'Client'}</div>
                 <div style="font-size:13px;font-weight:700;color:var(--tx)">${d.client.nom}</div>
                 <div style="font-size:11px;color:var(--mu);margin-top:4px;line-height:1.7">${fiscalLinesClient(d.client, '<br>')}</div>
-                ${(d.patients && d.patients.length) ? `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)"><strong style="color:var(--tx)">${d.patients.length > 1 ? 'Patients' : 'Patient'} :</strong> ${d.patients.map(p => p.nom + (p.lignes ? ' (' + p.lignes + ' analyse(s), ' + Math.round(p.total).toLocaleString('fr-FR') + ' F)' : '')).join(' · ')}</div>` : (d.beneficiaire ? `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)"><strong style="color:var(--tx)">Bénéficiaire des soins :</strong> ${d.beneficiaire.nom}${d.beneficiaire.tel ? ' · Tél : '+d.beneficiaire.tel : ''}${d.beneficiaire.adresse ? ' · '+d.beneficiaire.adresse : ''}</div>` : '')}
+                ${blocPatients(d, theme)}
             </div>
             <div style="background:var(--white);border-radius:8px;padding:12px 14px;border:0.5px solid var(--border)">
                 <div style="font-size:10px;font-weight:700;color:${theme.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Informations</div>
@@ -1393,7 +1421,7 @@ function model2(d) {
                 <div style="font-size:10px;color:${theme.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;font-weight:700;">${d.aApporteur ? 'Tiers payant / Apporteur' : 'Client'}</div>
                 <div style="font-size:13px;font-weight:700;color:var(--tx)">${d.client.nom}</div>
                 <div style="font-size:11px;color:var(--mu);margin-top:4px;line-height:1.7;">${fiscalLinesClient(d.client, '<br>')}</div>
-                ${(d.patients && d.patients.length) ? `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)"><strong style="color:var(--tx)">${d.patients.length > 1 ? 'Patients' : 'Patient'} :</strong> ${d.patients.map(p => p.nom + (p.lignes ? ' (' + p.lignes + ' analyse(s), ' + Math.round(p.total).toLocaleString('fr-FR') + ' F)' : '')).join(' · ')}</div>` : (d.beneficiaire ? `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)"><strong style="color:var(--tx)">Bénéficiaire des soins :</strong> ${d.beneficiaire.nom}${d.beneficiaire.tel ? ' · Tél : '+d.beneficiaire.tel : ''}${d.beneficiaire.adresse ? ' · '+d.beneficiaire.adresse : ''}</div>` : '')}
+                ${blocPatients(d, theme)}
                 <div style="display:flex;gap:14px;margin-top:10px;flex-wrap:wrap;">
                     <div style="font-size:11px"><span style="color:var(--mu)">Date : </span><span style="color:var(--tx);font-weight:600;">${d.date}</span></div>
                     ${isDeliveryMode ? '' : `

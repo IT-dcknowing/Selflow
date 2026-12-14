@@ -12800,6 +12800,22 @@ par entreprise ; **l'une coupe l'autre**.
   actif ni en caisse (onglet « Archives »).
 - Test : `PointDeVenteIsoleTest` (+1).
 
+### Lot 215 — CPPA : les patients rangés sous l'acte qu'ils ont fait — **TERMINÉ le 14/12/2026**
+
+- **Demande** (Centre d'anatomie pathologique privé d'Abidjan) : sur la
+  facture d'un apporteur, la liste des patients ne disait pas ce que chacun
+  avait fait. Chaque acte en titre (couleur du modèle), les patients dessous ;
+  un patient qui a fait deux actes figure sous les deux.
+- `VentePatient::parActe()` lit les lignes (`vente_details.patient_id`) et
+  range les patients par acte (désignation de la ligne), dans l'ordre des
+  lignes, avec le nombre de patients ; relation `VenteDetail::patient()`.
+- Facture à l'écran (`factures/vente`, les deux modèles qui portaient la liste
+  des patients) : `blocPatients()` — « Patients par acte », puis à défaut la
+  liste des patients, puis le bénéficiaire des soins, comme avant. PDF
+  (`factures/pdf/document`) : même bloc, teinte du modèle. Hors des blocs de
+  certification.
+- Test : `LaboratoirePrestatairesPatientsTest` (+1).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
