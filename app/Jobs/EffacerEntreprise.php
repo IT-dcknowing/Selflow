@@ -48,6 +48,19 @@ class EffacerEntreprise implements ShouldQueue
             return;
         }
 
+        // Une trace qui survit à l'entreprise (14/12/2026) : son nom, son
+        // numéro, qui l'avait mise en corbeille et quand.
+        try {
+            \App\Modules\Admin\Modeles\JournalAudit::create([
+                'utilisateur_id' => $entreprise->corbeille_par, 'entreprise_id' => null,
+                'action' => 'effacement_definitif_entreprise', 'entite' => 'Entreprise', 'entite_id' => $entreprise->id,
+                'nouvelle_valeur' => ['entreprise' => $entreprise->nom, 'ncc' => $entreprise->ncc,
+                    'corbeille_le' => $entreprise->corbeille_le?->toDateTimeString(), 'corbeille_par' => $entreprise->corbeille_par],
+            ]);
+        } catch (\Throwable) {
+        }
+        Log::warning("EffacerEntreprise : effacement définitif de l'entreprise #{$entreprise->id} « {$entreprise->nom} »");
+
         SuppressionEntrepriseService::supprimer($entreprise);
     }
 }

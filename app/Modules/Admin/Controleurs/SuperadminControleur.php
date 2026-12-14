@@ -745,7 +745,7 @@ class SuperadminControleur
                 'email' => sprintf('corbeille.%d.%d@selflow.invalid', $entreprise->id, $u->id),
             ])->saveQuietly());
 
-        $this->journaliser('mise_en_corbeille_entreprise', 'Entreprise', $entreprise->id);
+        $this->journaliser('mise_en_corbeille_entreprise', 'Entreprise', $entreprise->id, null, ['entreprise' => $entreprise->nom, 'ncc' => $entreprise->ncc]);
 
         return redirect()->route('superadmin.entreprises')->with('succes', sprintf(
             "« %s » est placée en corbeille. Elle y reste %d jours, restaurable à tout moment, avant son effacement définitif.",

@@ -104,6 +104,24 @@ class SuperadminFneControleur extends Controller
     {
         $pdvIds = \App\Modules\Admin\Modeles\PointDeVente::where('entreprise_id', $entreprise->id)->pluck('id')->toArray();
 
+        // La purge laisse sa trace au journal d'audit (14/12/2026) : ce qu'elle
+        // va effacer, qui l'a déclenchée, quand. Sans elle, des produits
+        // « disparus » ne s'expliquaient pas.
+        try {
+            \App\Modules\Admin\Modeles\JournalAudit::create([
+                'utilisateur_id' => Auth::id(), 'entreprise_id' => Auth::user()?->entreprise_id,
+                'action' => 'purge_donnees_test_fne', 'entite' => 'Entreprise', 'entite_id' => $entreprise->id,
+                'nouvelle_valeur' => [
+                    'entreprise' => $entreprise->nom,
+                    'produits' => \Illuminate\Support\Facades\DB::table('produits')->where('entreprise_id', $entreprise->id)->count(),
+                    'ventes' => $pdvIds ? \Illuminate\Support\Facades\DB::table('ventes')->whereIn('point_de_vente_id', $pdvIds)->count() : 0,
+                    'achats' => $pdvIds ? \Illuminate\Support\Facades\DB::table('achats')->whereIn('point_de_vente_id', $pdvIds)->count() : 0,
+                ],
+                'adresse_ip' => request()->ip(),
+            ]);
+        } catch (\Throwable) {
+        }
+
         \Illuminate\Support\Facades\DB::transaction(function() use ($pdvIds, $entreprise, $apres) {
             // Réinitialiser le solde stickers pour la production
             $entreprise->update(['fne_sticker_balance' => 0]);
@@ -194,12 +212,24 @@ class SuperadminFneControleur extends Controller
         }
 
         $cred = FneCredential::firstOrNew(['entreprise_id' => $entreprise->id]);
+        // 14/12/2026 : la purge ne vaut qu'au PREMIER passage en production.
+        // Elle repartait à chaque enregistrement de la clé réelle — y compris
+        // pour la corriger ou la renouveler — et effaçait alors les vrais
+        // produits, ventes, achats, stocks et écritures de l'entreprise.
+        $dejaEnProduction = $cred->exists && $cred->statut === 'validee' && filled($cred->getRawOriginal('cle_reelle'));
         $cred->cle_reelle = $request->cle_reelle;
         $cred->cle_reelle_ajoutee_at = now();
         $cred->cle_reelle_ajoutee_par = Auth::id();
         $cred->statut = 'validee';
 
-        // PURGE DES DONNÉES DE TEST DE L'ENTREPRISE (passage en production)
+        if ($dejaEnProduction) {
+            $cred->save();
+            Log::notice("[FNE] Clé RÉELLE mise à jour (sans purge : déjà en production) pour l'entreprise #{$entreprise->id} par l'utilisateur #" . Auth::id());
+
+            return back()->with('success', "✅ Clé réelle FNE mise à jour pour « {$entreprise->nom} ». L'entreprise était déjà en production : aucune donnée n'a été touchée.");
+        }
+
+        // PURGE DES DONNÉES DE TEST DE L'ENTREPRISE (premier passage en production)
         self::purgerLesDonneesDeTest($entreprise, fn () => $cred->save());
 
         Log::warning("[FNE] Clé RÉELLE (production) activée et base de données purgée pour l'entreprise #{$entreprise->id} par l'utilisateur #" . Auth::id());

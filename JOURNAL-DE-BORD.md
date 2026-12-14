@@ -12741,6 +12741,32 @@ par entreprise ; **l'une coupe l'autre**.
   servent ailleurs. Rien n'est supprimé ; la fiche reste, non référencée.
 - Test : `PointDeVenteIsoleTest` (+2).
 
+### Lot 213 — Entreprise disparue, produits effacés : la purge de la clé réelle bornée, l'enquête — **TERMINÉ le 14/12/2026**
+
+- **Constat** (propriétaire) : HEIBN introuvable dans Selflow ; « les produits
+  entrés disparaissent ».
+- **Ce qui fait disparaître une entreprise** : rien d'automatique. Seule la
+  mise en corbeille par un superadmin (`SuperadminControleur::supprimer`) la
+  retire des listes (Switch, Entreprises, Utilisateurs : `horsCorbeille`) ;
+  ses comptes passent inactifs et leurs adresses deviennent
+  `corbeille.<id>.<id>@selflow.invalid`. Effacement définitif après 30 jours
+  (`selflow:purger-corbeille`, 03:30) ou sur « Vider la corbeille ».
+  Restauration : Superadmin › Corbeille.
+- **Défaut grave corrigé** : `SuperadminFneControleur::ajouterCleReelle`
+  lançait `purgerLesDonneesDeTest` à CHAQUE enregistrement de la clé réelle,
+  même pour une entreprise déjà en production : produits, ventes, achats,
+  stocks, mouvements, trésorerie et écritures effacés. Désormais seulement au
+  premier passage en production (statut ≠ « validee » ou aucune clé réelle
+  antérieure) ; sinon la clé est mise à jour sans toucher aux données.
+- **Traces** : la purge, la mise en corbeille (avec le nom et le NCC) et
+  l'effacement définitif écrivent au journal d'audit.
+- `php artisan selflow:enquete-entreprise <nom|numéro|email>` (lecture
+  seule) : l'entreprise (corbeille comprise, ou « effacée définitivement »),
+  par qui et quand elle a été mise en corbeille, ses comptes, points de
+  vente, produits, pièces, mouvements, les actions du journal d'audit et les
+  traces de purge/corbeille/suppression du journal applicatif.
+- Test : `DisparitionEntrepriseTest` (+2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
