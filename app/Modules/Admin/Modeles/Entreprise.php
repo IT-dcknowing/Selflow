@@ -317,6 +317,26 @@ class Entreprise extends Model
     }
 
     /** Les entreprises actives : tout sauf la corbeille. */
+    /**
+     * Les entreprises qui ont porté ce nom (14/12/2026) : HEIBN, renommée
+     * « GLOIRE DISTRIBUSTION SARL 2 » depuis ses paramètres, semblait avoir
+     * disparu. Le traceur d'actions note chaque renommage.
+     *
+     * @return array<int, int>
+     */
+    public static function idsParAncienNom(string $terme): array
+    {
+        $terme = trim($terme);
+        if ($terme === '' || ! \App\Support\Structure::aTable('journal_audit')) {
+            return [];
+        }
+
+        return \App\Modules\Admin\Modeles\JournalAudit::where('action', 'modification_entreprise')->where('entite', 'Entreprise')
+            ->where(fn ($q) => $q->where('description', 'like', '%nom : %' . $terme . '%')
+                ->orWhere('nouvelle_valeur', 'like', '%nom : %' . $terme . '%'))
+            ->pluck('entite_id')->filter()->unique()->values()->all();
+    }
+
     public function scopeHorsCorbeille($query)
     {
         return $query->whereNull('corbeille_le');

@@ -58,7 +58,9 @@ class SuperadminSwitchControleur
             ])
             ->when($request->filled('q'), function ($q) use ($request) {
                 $mot = '%' . $request->string('q') . '%';
+                $anciens = Entreprise::idsParAncienNom((string) $request->string('q'));
                 $q->where(fn ($w) => $w->where('nom', 'like', $mot)
+                    ->orWhereIn('id', $anciens)
                     ->orWhereHas('utilisateurs', fn ($u) => $u->where('email', 'like', $mot)->orWhere('nom', 'like', $mot)));
             })
             // Par point de vente (08/12/2026).

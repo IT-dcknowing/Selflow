@@ -50,4 +50,18 @@ class DisparitionEntrepriseTest extends TestCase
             ->expectsOutputToContain('OUI — depuis le')
             ->assertSuccessful();
     }
+
+    public function test_une_entreprise_renommee_se_retrouve_par_son_ancien_nom(): void
+    {
+        $e = Entreprise::create(['nom' => 'HEIBN', 'modules_actifs' => ['principal']]);
+        $admin = Utilisateur::create(['nom' => 'N', 'prenom' => 'G', 'email' => 'nguessan@exemple.ci', 'password' => bcrypt('x'),
+            'role' => 'admin', 'statut' => 'actif', 'entreprise_id' => $e->id]);
+        $this->actingAs($admin);
+        $e->update(['nom' => 'GLOIRE DISTRIBUSTION SARL 2']);
+
+        $this->assertContains($e->id, Entreprise::idsParAncienNom('HEIBN'));
+        $this->actingAs($this->superadmin())->get(route('superadmin.utilisateurs', ['recherche_entreprise' => 'HEIBN']))
+            ->assertOk()->assertSee('nguessan@exemple.ci');
+        $this->artisan('selflow:enquete-entreprise', ['recherche' => 'HEIBN'])->expectsOutputToContain('GLOIRE DISTRIBUSTION SARL 2')->assertSuccessful();
+    }
 }

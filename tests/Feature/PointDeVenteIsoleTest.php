@@ -59,4 +59,27 @@ class PointDeVenteIsoleTest extends TestCase
         $this->assertFalse(Produit::whereKey($babine->id)->visiblesAuSite($mbatto->id)->exists());
         $this->assertTrue(Produit::whereKey($babine->id)->visiblesAuSite($gloire->id)->exists(), 'Abengourou garde son article.');
     }
+
+    public function test_un_article_cree_dans_une_categorie_partagee_reste_sur_son_site(): void
+    {
+        $e = Entreprise::create(['nom' => 'HEIBN', 'modules_actifs' => ['principal', 'ventes', 'stock', 'produits']]);
+        $a = PointDeVente::create(['entreprise_id' => $e->id, 'nom' => 'ABENGOUROU', 'ville' => 'A', 'commune' => 'A']);
+        $b = PointDeVente::create(['entreprise_id' => $e->id, 'nom' => 'MBATTO', 'ville' => 'B', 'commune' => 'B']);
+        $poisson = \App\Modules\Admin\Modeles\Categorie::create(['entreprise_id' => $e->id, 'nom' => 'POISSON', 'prefixe' => 'PO']);
+        $poisson->pointsDeVente()->sync([$a->id, $b->id]);
+        $admin = \App\Modules\Authentification\Modeles\Utilisateur::create(['nom' => 'A', 'prenom' => 'B', 'email' => 'iso@exemple.ci',
+            'password' => bcrypt('x'), 'role' => 'admin', 'statut' => 'actif', 'entreprise_id' => $e->id, 'point_de_vente_id' => $a->id]);
+
+        $this->actingAs($admin)->withSession(['point_de_vente_actif_id' => $a->id])->post(route('admin.produits.creer'), [
+            'nom' => 'CARPE ROUGE 10KG', 'type' => 'marchandise', 'unite' => 'carton', 'prix_achat' => 10000, 'prix_vente' => 12000,
+            'taux_tva' => 0, 'stock_actuel' => 5, 'stock_minimum' => 2, 'categorie_id' => (string) $poisson->id,
+        ]);
+        $carpe = Produit::where('nom', 'CARPE ROUGE 10KG')->firstOrFail();
+
+        $this->assertTrue(Produit::whereKey($carpe->id)->visiblesAuSite($a->id)->exists());
+        $this->assertFalse(Produit::whereKey($carpe->id)->visiblesAuSite($b->id)->exists(), 'Mbatto ne la voit pas : elle a été créée à Abengourou.');
+        foreach (['admin.produits.index', 'admin.stock.index', 'admin.stock.inventaire', 'admin.ventes.nouvelle'] as $page) {
+            $this->actingAs($admin)->withSession(['point_de_vente_actif_id' => $b->id])->get(route($page))->assertOk()->assertDontSee('CARPE ROUGE 10KG');
+        }
+    }
 }

@@ -78,6 +78,12 @@ class EnqueteEntreprise extends Command
             $this->table(['', ''], [
                 ['Entreprise', "#{$e->id} {$e->nom}"],
                 ['Statut', $e->statut ?? '—'],
+                ['Renommages', JournalAudit::where('action', 'modification_entreprise')->where('entite_id', $id)
+                    ->where(fn ($q) => $q->where('description', 'like', '%nom : %')->orWhere('nouvelle_valeur', 'like', '%nom : %'))
+                    ->orderBy('created_at')->get()
+                    ->map(fn ($a) => $a->created_at?->format('d/m/Y H:i') . ' par ' . (optional(Utilisateur::find($a->utilisateur_id))->email ?? '#' . $a->utilisateur_id)
+                        . ' — ' . (preg_match('/nom : ([^;]+)/u', (string) ($a->description ?? ($a->nouvelle_valeur['description'] ?? '')), $m) ? trim($m[1]) : '?'))
+                    ->implode("\n") ?: 'aucun'],
                 ['Corbeille', $e->corbeille_le ? 'OUI — depuis le ' . $e->corbeille_le->format('d/m/Y H:i') . ' par ' . ($par?->email ?? '#' . $e->corbeille_par)
                     . ' (effacement définitif dans ' . $e->joursAvantEffacement() . ' jour(s))' : 'non'],
                 ['Créée le', $e->created_at?->format('d/m/Y H:i') ?? '—'],

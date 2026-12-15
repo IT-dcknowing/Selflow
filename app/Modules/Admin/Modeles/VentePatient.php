@@ -44,4 +44,37 @@ class VentePatient extends Model
             'total' => (float) ($parPatient[$p->client_id]->total ?? 0),
         ])->values()->all();
     }
+
+    /**
+     * Les patients rangés sous l'acte qu'ils ont fait (14/12/2026, CPPA) :
+     * l'apporteur voit, acte par acte, qui l'a fait. Un patient qui a fait
+     * deux actes figure sous les deux. L'ordre est celui des lignes.
+     *
+     * @return array<int, array{acte: string, patients: array<int, string>, nombre: int, total: float}>
+     */
+    public static function parActe(int $venteId): array
+    {
+        if (! \App\Support\Structure::aTable('vente_patients') || ! \App\Support\Structure::aColonne('vente_details', 'patient_id')) {
+            return [];
+        }
+        $lignes = VenteDetail::with(['produit:id,nom', 'patient:id,nom'])->where('vente_id', $venteId)->whereNotNull('patient_id')->orderBy('id')->get();
+        if ($lignes->isEmpty()) {
+            return [];
+        }
+
+        $actes = [];
+        foreach ($lignes as $l) {
+            $acte = trim((string) ($l->libelle_virtuel ?: ($l->produit->nom ?? 'Acte')));
+            $cle = mb_strtolower($acte);
+            $actes[$cle] ??= ['acte' => $acte, 'patients' => [], 'nombre' => 0, 'total' => 0.0];
+            $nom = (string) ($l->patient->nom ?? 'Patient');
+            if (! in_array($nom, $actes[$cle]['patients'], true)) {
+                $actes[$cle]['patients'][] = $nom;
+            }
+            $actes[$cle]['nombre'] += (int) max(1, round((float) $l->quantite));
+            $actes[$cle]['total'] += (float) $l->montant_ttc;
+        }
+
+        return array_values($actes);
+    }
 }

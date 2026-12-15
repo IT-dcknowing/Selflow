@@ -12765,7 +12765,56 @@ par entreprise ; **l'une coupe l'autre**.
   par qui et quand elle a été mise en corbeille, ses comptes, points de
   vente, produits, pièces, mouvements, les actions du journal d'audit et les
   traces de purge/corbeille/suppression du journal applicatif.
-- Test : `DisparitionEntrepriseTest` (+2).
+- Test : `DisparitionEntrepriseTest` (+3).
+- **Résultat de l'enquête sur HEIBN** : rien n'a été supprimé. L'entreprise
+  #28 a été **renommée « GLOIRE DISTRIBUSTION SARL 2 »** le 08/12/2026 à
+  15:54 par Superprixyakro@gmail.com, depuis ses paramètres ; ses points de
+  vente s'appellent MBATTO et ABENGOUROU ; 122 produits, 10 146 ventes, 17 351
+  mouvements. Elle n'avait pas d'accès FNE : la purge de la clé réelle n'est
+  pas en cause chez elle (le défaut reste corrigé pour les autres).
+- **Recherche par ancien nom** : `Entreprise::idsParAncienNom()` lit les
+  renommages au journal d'audit (traceur d'actions) ; Superadmin › Switch
+  (`q`) et Utilisateurs (`recherche_entreprise`) trouvent une entreprise par
+  un nom qu'elle a porté ; l'enquête affiche ses renommages (date, auteur,
+  ancien → nouveau).
+
+### Lot 214 — Un article créé sur un site y reste, même dans une catégorie partagée — **TERMINÉ le 14/12/2026**
+
+- **Constat** (propriétaire) : des articles entrés sur un point de vente
+  apparaissent dans les autres (stock, inventaire…).
+- **Vérification par page et par site** (deux sites, un article créé et entré
+  à ABENGOUROU) : catalogue, stock, inventaire, nouvelle vente, entrée
+  suivent tous `Produit::scopeVisiblesAuSite` ; la page Transferts le propose
+  comme source, ce qui est voulu ; le rebut ne liste que les périssables.
+- **Fuite trouvée** : `ProduitControleur::creer` référençait l'article sur
+  TOUS les sites de sa catégorie. Une catégorie partagée (POISSON, VIANDE —
+  la reprise du 10/11 les a affectées aux sites qui les utilisaient)
+  rendait un article créé à Abengourou visible au catalogue, au stock, à
+  l'inventaire et en caisse de Mbatto. Désormais : référencé seulement sur
+  le site où on le crée ; il gagne un autre site par un mouvement. La
+  catégorie règle toujours la visibilité des services (non stockables).
+- Réparation des articles déjà propagés : `selflow:isoler-points-de-vente`
+  (lot 212) les retire des sites où ils n'ont jamais servi.
+- Rappel : un article **archivé** qui porte encore du stock reste à
+  l'inventaire et au stock (pour être compté), mais n'est plus au catalogue
+  actif ni en caisse (onglet « Archives »).
+- Test : `PointDeVenteIsoleTest` (+1).
+
+### Lot 215 — CPPA : les patients rangés sous l'acte qu'ils ont fait — **TERMINÉ le 14/12/2026**
+
+- **Demande** (Centre d'anatomie pathologique privé d'Abidjan) : sur la
+  facture d'un apporteur, la liste des patients ne disait pas ce que chacun
+  avait fait. Chaque acte en titre (couleur du modèle), les patients dessous ;
+  un patient qui a fait deux actes figure sous les deux.
+- `VentePatient::parActe()` lit les lignes (`vente_details.patient_id`) et
+  range les patients par acte (désignation de la ligne), dans l'ordre des
+  lignes, avec le nombre de patients ; relation `VenteDetail::patient()`.
+- Facture à l'écran (`factures/vente`, les deux modèles qui portaient la liste
+  des patients) : `blocPatients()` — « Patients par acte », puis à défaut la
+  liste des patients, puis le bénéficiaire des soins, comme avant. PDF
+  (`factures/pdf/document`) : même bloc, teinte du modèle. Hors des blocs de
+  certification.
+- Test : `LaboratoirePrestatairesPatientsTest` (+1).
 
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
