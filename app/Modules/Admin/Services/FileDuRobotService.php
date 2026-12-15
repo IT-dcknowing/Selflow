@@ -52,6 +52,10 @@ class FileDuRobotService
             }
         }
         Cache::forever(self::CLE, $file);
+
+        // La veille fait avancer la file et importe les relevés, même sans
+        // planificateur sur le serveur (15/12/2026).
+        ArtisanEnArrierePlan::lancer('veille-robot', ['portail-fne:veiller --minutes=120'], 125);
     }
 
     /** Le passage programmé : tous les logins autorisés, tous les types. */

@@ -26,6 +26,9 @@ class IntegrationPortailFneControleur extends Controller
     public function index(): View|RedirectResponse
     {
         $entreprise = Auth::user()->entreprise;
+        // Ce que le robot a déposé s'importe sans attendre le planificateur
+        // (15/12/2026) — au plus une fois toutes les 10 minutes.
+        \App\Modules\Admin\Services\ArtisanEnArrierePlan::importerLesReleves();
         $toutes = $this->service->enAttente($entreprise);
         $Service = \App\Modules\Admin\Services\IntegrationFacturePortailService::class;
 
@@ -153,6 +156,9 @@ class IntegrationPortailFneControleur extends Controller
     {
         $entreprise = Auth::user()->entreprise;
         $arrierePlan->demander($entreprise, (int) Auth::id(), $request->boolean('reconnus'));
+        // Un processus à part fait le travail (15/12/2026) : il continue page
+        // fermée, et sans attendre le planificateur du serveur.
+        \App\Modules\Admin\Services\ArtisanEnArrierePlan::lancer('integration-portail', ['portail-fne:integrer-demandes --secondes=1200'], 21);
 
         return response()->json($arrierePlan->lot($entreprise, 5));
     }
@@ -165,8 +171,11 @@ class IntegrationPortailFneControleur extends Controller
         // Filet : si le planificateur n'a pas touché la demande depuis 90 s
         // (cron arrêté), la page ouverte fait avancer un lot elle-même.
         if ($etat && $etat['etat'] !== 'termine'
-            && \Illuminate\Support\Carbon::parse($etat['maj_le'])->lt(now()->subSeconds(90))) {
-            $etat = $arrierePlan->lot($entreprise, 5);
+            && \Illuminate\Support\Carbon::parse($etat['maj_le'])->lt(now()->subSeconds(30))) {
+            // Plus rien n'avance depuis 30 s : on relance le processus, et la
+            // page ouverte fait un lot elle-même en attendant.
+            \App\Modules\Admin\Services\ArtisanEnArrierePlan::lancer('integration-portail', ['portail-fne:integrer-demandes --secondes=1200'], 21);
+            $etat = $arrierePlan->lot($entreprise, 10);
         }
 
         return response()->json($etat);

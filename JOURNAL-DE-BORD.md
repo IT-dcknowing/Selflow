@@ -12852,6 +12852,36 @@ par entreprise ; **l'une coupe l'autre**.
   payload FNE (gelé) n'est pas touché.
 - Tests : `ImportFacturesRecuesTest` (+1), `NomsDesClientsDiversTest` (+2).
 
+### Lot 218 — Le planificateur de Selflow n'est pas dans la crontab — **TERMINÉ le 15/12/2026**
+
+- **Constat** (`crontab -l`, 15/12/2026) : `schedule:run` et `queue:work` ne
+  sont lancés que pour `/home/cp2255957p00/public_html/api_cga_backend`.
+  **Aucune tâche planifiée de Selflow ne tourne** : imports des relevés
+  (`portail-fne:importer*` — d'où « Achats 0 » malgré la correction du lot
+  217, la migration n'ayant rien à reprendre tant que rien n'était importé),
+  passages du robot, file des relevés (seule la fiche partait),
+  `portail-fne:integrer-demandes`, robot de normalisation, récurrences,
+  corbeille… À AJOUTER sur le serveur (voir la réponse du 15/12) :
+  `* * * * * cd …/public_html/Selflow && /usr/local/bin/php artisan schedule:run >> /dev/null 2>&1`,
+  et un `queue:work` si `QUEUE_CONNECTION` n'est pas `sync`.
+- **Selflow ne dépend plus seulement de la crontab** :
+  - `ArtisanEnArrierePlan::lancer()` : commande Selflow en processus détaché
+    (`nohup`, PHP CLI : `SELFLOW_PHP_CLI` ou `PHP_BINDIR/php`), avec verrou ;
+  - « Tout intégrer » lance `portail-fne:integrer-demandes --secondes=1200`
+    en arrière-plan : le travail continue page fermée ; le filet de la page
+    relance après 30 s d'inaction (au lieu de 90) par lots de 10 ;
+  - la commande traite aussi les demandes arrivées en cours, libère son
+    verrou à la fin, retire les demandes sans entreprise ou terminées ;
+  - un lot ne calcule plus deux fois la liste des pièces en attente (le
+    rapprochement coûte) ; le processus travaille par lots de 50 ;
+  - `portail-fne:veiller` (lancé dès qu'un relevé entre en file) : chaque
+    minute, avance la file et importe les relevés déposés ; s'arrête après
+    5 minutes calmes ; « Factures FNE à intégrer » importe aussi à
+    l'ouverture (au plus toutes les 10 min).
+- Bandeau « Configurez votre métier » : masqué chez une entreprise qui a
+  déjà des ventes ou des achats (`Entreprise::dejaEnActivite()`).
+- Test : `SansPlanificateurTest` (+2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

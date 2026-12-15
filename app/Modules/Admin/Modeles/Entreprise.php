@@ -337,6 +337,24 @@ class Entreprise extends Model
             ->pluck('entite_id')->filter()->unique()->values()->all();
     }
 
+    /**
+     * L'entreprise travaille déjà (15/12/2026) : des ventes ou des achats —
+     * factures FNE intégrées, passées en écriture avec leurs comptes. Le
+     * bandeau « Configurez votre métier » n'a plus lieu d'être.
+     */
+    public function dejaEnActivite(): bool
+    {
+        return \Illuminate\Support\Facades\Cache::remember('entreprise:en-activite:' . $this->id, now()->addMinutes(30), function () {
+            $sites = \Illuminate\Support\Facades\DB::table('points_de_vente')->where('entreprise_id', $this->id)->pluck('id');
+            if ($sites->isEmpty()) {
+                return false;
+            }
+
+            return \Illuminate\Support\Facades\DB::table('ventes')->whereIn('point_de_vente_id', $sites)->exists()
+                || \Illuminate\Support\Facades\DB::table('achats')->whereIn('point_de_vente_id', $sites)->exists();
+        });
+    }
+
     public function scopeHorsCorbeille($query)
     {
         return $query->whereNull('corbeille_le');
