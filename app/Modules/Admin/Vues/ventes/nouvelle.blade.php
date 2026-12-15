@@ -560,13 +560,69 @@
                     @else
                     <div class="form-group" data-pas="2">
                         <label class="form-label">Client (optionnel)</label>
-                        <select name="client_id" class="form-control">
+                        <select name="client_id" id="choixClient" class="form-control">
                             <option value="">Client de passage</option>
                             @foreach($clients as $client)
                             <option value="{{ $client->id }}">{{ $client->nom }}</option>
                             @endforeach
                         </select>
                     </div>
+                    {{-- « Client divers » : le nom réel du client, choisi parmi
+                         ceux déjà facturés ou saisi (15/12/2026). Il reste sur
+                         la facture. --}}
+                    @if(!empty($clientDiversId))
+                    <div class="form-group" data-pas="2" id="blocNomDivers" style="display:none;">
+                        <label class="form-label" for="nomClientDivers">Nom du client <span style="color:var(--text-3); font-weight:400;">(client divers)</span></label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="text" name="nom_client_origine" id="nomClientDivers" class="form-control" list="listeNomsDivers" maxlength="255" placeholder="Nom à porter sur la facture" autocomplete="off">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="ouvrirNomsDivers()" title="Choisir parmi les noms déjà facturés">
+                                <i class="fas fa-list"></i> Choisir un nom
+                            </button>
+                        </div>
+                        <datalist id="listeNomsDivers">
+                            @foreach($nomsDivers as $nom)<option value="{{ $nom }}"></option>@endforeach
+                        </datalist>
+                        <div id="panneauNomsDivers" style="display:none; margin-top:6px; border:1px solid var(--border); border-radius:8px; background:#fff; padding:8px;">
+                            <input type="search" id="rechercheNomsDivers" class="form-control" placeholder="Rechercher un nom…" oninput="filtrerNomsDivers()" style="margin-bottom:6px;">
+                            <div id="listeChoixNomsDivers" style="max-height:220px; overflow:auto;">
+                                @forelse($nomsDivers as $nom)
+                                    <button type="button" class="nom-divers" data-nom="{{ $nom }}" onclick="choisirNomDivers(this.dataset.nom)"
+                                            style="display:block; width:100%; text-align:left; padding:6px 8px; border:0; background:none; border-bottom:1px solid var(--border); cursor:pointer;">{{ $nom }}</button>
+                                @empty
+                                    <div style="color:var(--text-3); font-size:12px; padding:6px;">Aucun nom n'est encore enregistré sous « Client divers ».</div>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+                    <script>
+                    (function () {
+                        var choix = document.getElementById('choixClient');
+                        var bloc = document.getElementById('blocNomDivers');
+                        var divers = @json((string) $clientDiversId);
+                        var basculer = function () {
+                            var oui = choix && choix.value === divers;
+                            bloc.style.display = oui ? '' : 'none';
+                            if (!oui) { document.getElementById('nomClientDivers').value = ''; }
+                        };
+                        if (choix) { choix.addEventListener('change', basculer); basculer(); }
+                    })();
+                    function ouvrirNomsDivers() {
+                        var p = document.getElementById('panneauNomsDivers');
+                        p.style.display = p.style.display === 'none' ? 'block' : 'none';
+                        if (p.style.display === 'block') { document.getElementById('rechercheNomsDivers').focus(); }
+                    }
+                    function filtrerNomsDivers() {
+                        var t = document.getElementById('rechercheNomsDivers').value.toLowerCase().trim();
+                        document.querySelectorAll('#listeChoixNomsDivers .nom-divers').forEach(function (b) {
+                            b.style.display = !t || b.dataset.nom.toLowerCase().indexOf(t) !== -1 ? 'block' : 'none';
+                        });
+                    }
+                    function choisirNomDivers(nom) {
+                        document.getElementById('nomClientDivers').value = nom;
+                        document.getElementById('panneauNomsDivers').style.display = 'none';
+                    }
+                    </script>
+                    @endif
                     @endif
                     <div class="form-group" data-pas="2">
                         <label class="form-label" for="dateVente">Date d'établissement de la facture <span style="color:var(--danger)">*</span></label>
@@ -968,6 +1024,10 @@ document.addEventListener('DOMContentLoaded', function () {
     var d = @json($brouillon->donnees);
     var champ = function (nom, valeur) { var el = document.querySelector('#formVente [name="' + nom + '"]'); if (el && valeur !== undefined && valeur !== null) el.value = valeur; };
     champ('client_id', d.client_id); champ('date_vente', d.date_vente);
+    // Le bloc « Nom du client » suit le client rouvert (15/12/2026).
+    var choixRouvert = document.querySelector('#formVente [name="client_id"]');
+    if (choixRouvert) choixRouvert.dispatchEvent(new Event('change'));
+    champ('nom_client_origine', d.nom_client_origine);
     // Tout le reste de l'en-tête : paiement, remise, pièce, devise (30/11/2026,
     // duplicata : « rien oublier, même le montant »).
     ['mode_paiement', 'moyen_bancaire', 'reference_paiement', 'banque_id', 'type_piece', 'devise', 'taux_change',

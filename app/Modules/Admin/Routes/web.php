@@ -593,6 +593,7 @@ Route::prefix('admin')
 
         Route::prefix('clients')->name('clients.')->group(function () {
             Route::get('/', [ClientControleur::class, 'index'])->name('index');
+            Route::get('/divers/noms', [ClientControleur::class, 'nomsDivers'])->name('noms_divers');
             Route::post('/', [ClientControleur::class, 'creer'])->name('creer');
             Route::put('/{client}', [ClientControleur::class, 'modifier'])->name('modifier');
             Route::delete('/{client}', [ClientControleur::class, 'supprimer'])->name('supprimer');

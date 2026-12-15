@@ -382,6 +382,21 @@ class ImportFacturesRecuesTest extends TestCase
      * @param  array<string, mixed>  $remplacements
      * @return array<string, mixed>
      */
+    public function test_une_facture_recue_releve_arrive_comme_achat_a_integrer(): void
+    {
+        // 15/12/2026 : l'import n'écrivait pas `liste_portail` ; les achats
+        // relevés n'apparaissaient nulle part dans « Factures FNE à intégrer ».
+        $entreprise = $this->uneEntreprise(['ncc' => '1864699 A']);
+        $this->poser('1864699A_20260827.json', $this->enveloppe([$this->uneFacture()]));
+        app(ImportFacturesRecuesService::class)->importerDossier($this->dossier);
+
+        $facture = PortailFneFactureRecue::sole();
+        $this->assertSame('received', $facture->liste_portail);
+        $this->assertSame(\App\Modules\Admin\Services\IntegrationFacturePortailService::ACHAT,
+            \App\Modules\Admin\Services\IntegrationFacturePortailService::nature($facture));
+        $this->assertTrue(app(\App\Modules\Admin\Services\IntegrationFacturePortailService::class)->enAttente($entreprise)->contains('id', $facture->id));
+    }
+
     private function uneFacture(array $remplacements = []): array
     {
         return array_replace([

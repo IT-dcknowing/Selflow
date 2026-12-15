@@ -643,6 +643,7 @@ class Habilitations
 
         // ── Tiers ──
         'admin.clients.index'         => 'tiers_clients',
+        'admin.clients.noms_divers'   => 'tiers_clients',
         'admin.clients.creer'         => 'tiers_clients',
         'admin.clients.modifier'      => 'tiers_clients',
         'admin.clients.supprimer'     => 'tiers_clients',

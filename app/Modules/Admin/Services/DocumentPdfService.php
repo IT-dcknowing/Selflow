@@ -296,7 +296,7 @@ class DocumentPdfService
             'entreprise' => $this->entreprise($entreprise, $vente->pointDeVente->nom),
             'tiers'      => [
                 'intitule' => $vente->apporteur_id ? 'Tiers payant / Apporteur' : 'Client',
-                'nom'      => $vente->client?->nom ?? 'Client de passage',
+                'nom'      => $vente->nomDuClient(),
                 'adresse'  => $vente->client?->adresse,
                 'tel'      => $vente->client?->telephone,
                 'ncc'      => $vente->client?->ncc,

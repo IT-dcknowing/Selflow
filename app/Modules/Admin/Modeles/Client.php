@@ -134,6 +134,30 @@ class Client extends Model
         );
     }
 
+    /**
+     * Les noms réellement facturés sous « Client divers » (15/12/2026) : un
+     * client sans NCC est rangé sous la fiche commune, mais son nom reste sur
+     * la facture (`ventes.nom_client_origine`). Le plus récent d'abord.
+     *
+     * @return \Illuminate\Support\Collection<int, object{nom: string, factures: int, total: float, derniere: ?string}>
+     */
+    public static function nomsDivers(int $entrepriseId, ?string $recherche = null, int $limite = 500)
+    {
+        $divers = self::where('entreprise_id', $entrepriseId)->where('numero_tiers', self::NUMERO_DIVERS)->value('id');
+        if (! $divers || ! \App\Support\Structure::aColonne('ventes', 'nom_client_origine')) {
+            return collect();
+        }
+
+        return \Illuminate\Support\Facades\DB::table('ventes')
+            ->where('client_id', $divers)
+            ->whereNotNull('nom_client_origine')->where('nom_client_origine', '!=', '')
+            ->when(filled($recherche), fn ($q) => $q->where('nom_client_origine', 'like', '%' . trim((string) $recherche) . '%'))
+            ->groupBy('nom_client_origine')
+            ->selectRaw('nom_client_origine as nom, COUNT(*) as factures, SUM(montant_ttc) as total, MAX(date_vente) as derniere')
+            ->orderByDesc('derniere')->orderBy('nom')
+            ->limit($limite)->get();
+    }
+
     public static function obtenirClientsPrioritaires($entrepriseId, ?int $pointDeVenteId = null)
     {
         // Les clients du point de vente actif (20/10/2026) : deux magasins
