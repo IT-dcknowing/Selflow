@@ -69,7 +69,11 @@ class VenteControleur
         // Un brouillon rouvert (« Passer en facture », 24/11/2026).
         $brouillon = \App\Modules\Admin\Controleurs\BrouillonVenteControleur::pourLaVente(request()->integer('brouillon') ?: null);
 
-        return view('admin::ventes.nouvelle', compact('clients', 'apporteurs', 'gestionApporteurs', 'produits', 'categories', 'pointDeVenteId', 'banques', 'brouillon'));
+        // « Client divers » et les noms déjà facturés sous lui (15/12/2026).
+        $clientDiversId = Client::where('entreprise_id', $entreprise->id)->where('numero_tiers', Client::NUMERO_DIVERS)->value('id');
+        $nomsDivers = $clientDiversId ? Client::nomsDivers((int) $entreprise->id)->pluck('nom') : collect();
+
+        return view('admin::ventes.nouvelle', compact('clients', 'apporteurs', 'gestionApporteurs', 'produits', 'categories', 'pointDeVenteId', 'banques', 'brouillon', 'clientDiversId', 'nomsDivers'));
     }
 
     public function enregistrer(Request $request): RedirectResponse
@@ -388,6 +392,14 @@ class VenteControleur
                 // depuis un formulaire : seulement l'appel interne du duplicata.
                 'autres_mentions' => $request->attributes->get('autres_mentions_duplicata'),
             ]));
+
+            // Le nom du client sous « Client divers » (15/12/2026) : choisi
+            // parmi les noms déjà facturés, ou saisi ; il reste sur la facture.
+            if ($request->filled('nom_client_origine') && $vente->client_id
+                && \App\Support\Structure::aColonne('ventes', 'nom_client_origine')
+                && Client::whereKey($vente->client_id)->where('numero_tiers', Client::NUMERO_DIVERS)->exists()) {
+                $vente->forceFill(['nom_client_origine' => mb_substr(trim((string) $request->input('nom_client_origine')), 0, 255)])->saveQuietly();
+            }
 
             // Taxes sur le total TTC (champ `customTaxes` de la FNE)
             self::enregistrerTaxesSurTtc($vente, $request->input('taxes_ttc', []), $montantTtc);

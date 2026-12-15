@@ -579,7 +579,7 @@ var DATA = {
         moyen_bancaire: {!! json_encode($vente->moyen_bancaire) !!},
         reference_paiement: {!! json_encode($vente->reference_paiement) !!},
         client: {
-            nom: {!! json_encode($vente->client?->nom ?? 'Client de passage') !!},
+            nom: {!! json_encode($vente->nomDuClient()) !!},
             adresse: {!! json_encode($vente->client?->adresse ?? '') !!},
             tel: {!! json_encode($vente->client?->telephone ?? '') !!},
             email: {!! json_encode($vente->client?->email ?? '') !!},

@@ -12831,6 +12831,27 @@ par entreprise ; **l'une coupe l'autre**.
   connecté n'est pas concerné.
 - Test : `MotDePasseProvisoireTest` (+3).
 
+### Lot 217 — Les achats du portail arrivent ; les noms des clients divers — **TERMINÉ le 15/12/2026**
+
+- **Achats non récupérés** (B-HOME : « Achats 0 » à intégrer, alors que le
+  portail liste des factures reçues FADCO, FOFANA, TOP TR…) : l'import des
+  factures reçues (`ImportFacturesRecuesService`, relevé `achats.js`)
+  n'écrivait pas `liste_portail`. « Factures FNE à intégrer »
+  (`IntegrationFacturePortailService::enAttente`, `nature`) et l'écran des
+  achats ne retiennent que `received` : chaque facture d'achat relevée était
+  en base, mais invisible. L'import écrit désormais `received` ; la migration
+  `2026_12_15_000001` reprend les factures déjà relevées (imports de type
+  `achats`, liste vide).
+- **Noms des clients divers** : les clients sans NCC (B2C) sont rangés sous
+  « Client divers », leur nom sur la facture (`ventes.nom_client_origine`).
+  `Client::nomsDivers()` ; page Tiers › « Voir les noms » sur la ligne
+  Client divers (`admin.clients.noms_divers`, recherche, nombre de factures,
+  total, dernière date). Nouvelle vente : « Client divers » choisi → champ
+  « Nom du client » + « Choisir un nom » (liste avec recherche) ; le nom est
+  gardé sur la vente et imprimé (`Vente::nomDuClient()`, écran et PDF). Le
+  payload FNE (gelé) n'est pas touché.
+- Tests : `ImportFacturesRecuesTest` (+1), `NomsDesClientsDiversTest` (+2).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |

@@ -170,6 +170,12 @@
                                 style="padding: 5px 10px;">
                                 <i class="fas fa-edit"></i>
                             </button>
+                            @if($c->numero_tiers === \App\Modules\Admin\Modeles\Client::NUMERO_DIVERS)
+                            {{-- Les noms facturés sous « Client divers » (15/12/2026). --}}
+                            <a href="{{ route('admin.clients.noms_divers') }}" class="btn btn-outline btn-sm" style="padding:5px 10px;" title="Voir les noms facturés sous « Client divers »">
+                                <i class="fas fa-eye"></i> Voir les noms
+                            </a>
+                            @endif
                             @if($c->ventes_count == 0)
                             <form method="POST" action="{{ route('admin.clients.supprimer', $c) }}">
                                 @csrf @method('DELETE')

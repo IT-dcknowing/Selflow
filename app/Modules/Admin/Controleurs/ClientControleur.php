@@ -13,6 +13,16 @@ use Illuminate\View\View;
 class ClientControleur
 {
 
+    /** Les noms facturés sous « Client divers » (15/12/2026). */
+    public function nomsDivers(Request $request): View
+    {
+        $entreprise = Auth::user()->entreprise;
+        $recherche = trim((string) $request->input('q', ''));
+        $noms = Client::nomsDivers((int) $entreprise->id, $recherche);
+
+        return view('admin::clients.noms_divers', compact('noms', 'recherche'));
+    }
+
     public function index(Request $request): View
     {
         $entreprise = Auth::user()->entreprise;
