@@ -32,6 +32,17 @@ class ForcerChangementMotDePasse
                 'assistance.quitter.lien',
             ];
 
+            // Revenir à la page de connexion, c'est renoncer pour l'instant
+            // (15/12/2026) : on y retourne, déconnecté, au lieu d'être renvoyé
+            // sans fin sur la saisie du nouveau mot de passe.
+            if ($request->route()?->getName() === 'connexion' && $request->isMethod('GET')) {
+                auth()->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('connexion');
+            }
+
             if (!in_array($request->route()?->getName(), $routesAutorisees)) {
                 return redirect()->route('password.changer.afficher')
                     ->with('info', 'Vous devez définir un nouveau mot de passe avant de continuer.');
