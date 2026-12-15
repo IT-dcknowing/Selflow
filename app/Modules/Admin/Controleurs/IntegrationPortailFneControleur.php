@@ -72,9 +72,15 @@ class IntegrationPortailFneControleur extends Controller
         foreach ($courts as $nature => $libelle) {
             $groupes[$nature] = ['libelle' => $libelle, 'pieces' => 0, 'sur_la_page' => 0, 'groupes' => []];
         }
+        // Le nombre de FACTURES, une par numéro FNE (15/12/2026, propriétaire :
+        // « le nombre de factures, et non leur contenu ») : une facture relevée
+        // sous deux identifiants du portail ne compte qu'une fois.
+        $vues = [];
         foreach ($toutesNatures as $f) {
             $n = $Service::nature($f);
-            if (isset($groupes[$n])) {
+            $cle = $f->reference ?: '#' . $f->id;
+            if (isset($groupes[$n]) && ! isset($vues[$n][$cle])) {
+                $vues[$n][$cle] = true;
                 $groupes[$n]['pieces']++;
             }
         }
@@ -103,6 +109,8 @@ class IntegrationPortailFneControleur extends Controller
             ksort($groupes[$n]['groupes']);
         }
         $groupes = array_filter($groupes, fn ($g) => $g['pieces'] > 0);
+        // La pastille du menu dit le même nombre que la page.
+        \Illuminate\Support\Facades\Cache::put($Service::cleNombreEnAttente($entreprise->id), (int) collect($groupes)->sum('pieces'), 120);
 
         return view('admin::portail-fne.integration', [
             'groupes'       => $groupes,
@@ -118,6 +126,7 @@ class IntegrationPortailFneControleur extends Controller
 
     public function integrer(Request $request, PortailFneFactureRecue $facture): RedirectResponse
     {
+        IntegrationFacturePortailService::oublierNombreEnAttente((int) Auth::user()->entreprise_id);
         $entreprise = Auth::user()->entreprise;
         abort_unless((int) $facture->entreprise_id === (int) $entreprise->id, 404);
 
@@ -154,6 +163,7 @@ class IntegrationPortailFneControleur extends Controller
      */
     public function lancerEnArrierePlan(Request $request, \App\Modules\Admin\Services\IntegrationPortailEnArrierePlan $arrierePlan): \Illuminate\Http\JsonResponse
     {
+        IntegrationFacturePortailService::oublierNombreEnAttente((int) Auth::user()->entreprise_id);
         $entreprise = Auth::user()->entreprise;
         $arrierePlan->demander($entreprise, (int) Auth::id(), $request->boolean('reconnus'));
         // Un processus à part fait le travail (15/12/2026) : il continue page
@@ -183,6 +193,7 @@ class IntegrationPortailFneControleur extends Controller
 
     public function integrerPretes(Request $request): RedirectResponse|\Illuminate\Http\JsonResponse
     {
+        IntegrationFacturePortailService::oublierNombreEnAttente((int) Auth::user()->entreprise_id);
         $entreprise = Auth::user()->entreprise;
         $ecartees = collect((array) $request->input('a_la_main', []))->map(fn ($id) => (int) $id);
 
@@ -224,6 +235,7 @@ class IntegrationPortailFneControleur extends Controller
 
     public function ignorer(Request $request, PortailFneFactureRecue $facture): RedirectResponse
     {
+        IntegrationFacturePortailService::oublierNombreEnAttente((int) Auth::user()->entreprise_id);
         abort_unless((int) $facture->entreprise_id === (int) Auth::user()->entreprise_id, 404);
 
         $this->service->ignorer($facture, (string) $request->input('motif', ''));

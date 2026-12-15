@@ -12888,3 +12888,29 @@ par entreprise ; **l'une coupe l'autre**.
 |---|---|---|---|
 | **137** | `entrees-stock-tous-sites-couleurs` | Afficher le point de vente à côté de chaque produit et distinguer visuellement « Tous les points de vente » | La vue « Tous » affiche les fiches de stock référencées ; chaque option porte le couple article/site et sa couleur. La saisie transmet et contrôle le site de chaque ligne côté serveur ; l'historique reprend les mêmes couleurs. |
 
+
+## Retour du 15/12/2026 (soir) — comptes de tiers, factures FNE à intégrer, accès refusé
+
+Branche `corrections-comptes-tiers-fne-et-acces` (partie de `application-sur-mesure`). Aucune migration. FNE gelée : rien touché.
+
+- **Numéro de tiers modifiable, écritures passées reprises** (propriétaire : « Tout intégrer » crée des tiers avant le
+  déversement des contacts). Avant : le n° de tiers était en lecture seule, et changer le compte général d'une fiche ne
+  valait que pour l'avenir. Désormais `ReportCompteDeTiersService` : à la modification d'un client ou d'un fournisseur
+  (hors fiche venue de Comptaflow et hors « divers » 410000/400000), les écritures du tiers prennent le nouveau
+  `compte_tiers`, et leur ligne de tiers le nouveau compte général. Les factures pointent vers la fiche et suivent
+  d'elles-mêmes. Ce qui a déjà été envoyé à Comptaflow y reste sous l'ancien numéro : l'écran le dit, avec le nombre.
+  `NumerotationTiersTest::test_le_numero_se_corrige_a_la_modification` remplace l'ancien test de lecture seule.
+- **Filtres de « Factures FNE à intégrer »** : le nombre de factures, une par numéro FNE (une facture relevée sous deux
+  identifiants ne compte plus deux fois), écrit « N factures ».
+- **Pastille rouge** au menu (entrée et titre « Ventes ») et **bandeau « Intégrer »** sur les autres pages :
+  `IntegrationFacturePortailService::nombreEnAttente()` (requête légère, cache 120 s). La mémoire des sections du menu
+  lit le titre seul, pour ne pas changer avec le nombre.
+- **« Accès non autorisé » en étant connecté** : la session est commune aux onglets ; « Accéder » / « Se connecter »
+  (Switch entreprise) remplace le superadmin dans tous les onglets. `VerifierRole` : une page superadmin demandée
+  pendant une assistance referme l'assistance et ouvre la page (`assistance.quitter.lien?retour=`, chemin `/superadmin`
+  seulement) ; toute autre page hors de l'espace du compte ramène à son espace avec un message. POST et JSON gardent 403.
+- **Tout intégrer à 0** : les achats du portail ne portent pas de point de vente ; avec plusieurs sites, chaque pièce
+  part « à compléter à la main ». La barre affiche désormais ce nombre. Choix du propriétaire attendu : point de vente
+  pour tout le lot, point de vente des achats par entreprise, ou achats sans point de vente.
+- Tests : `CorrectionsDu15DecembreTest` (14). Suite complète : aucun nouvel échec (219 déjà présents sur
+  `application-sur-mesure` en local SQLite).

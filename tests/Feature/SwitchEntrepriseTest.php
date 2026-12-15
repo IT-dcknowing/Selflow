@@ -58,9 +58,12 @@ class SwitchEntrepriseTest extends TestCase
         $this->assertAuthenticatedAs($this->admin);
         $this->assertSame(1, JournalAudit::where('action', 'assistance_debut')->where('entreprise_id', $this->entreprise->id)->count());
 
-        // Le bandeau est là, et le superadmin n'a plus son espace pendant ce temps.
+        // Le bandeau est là. Une page superadmin demandée pendant ce temps
+        // (un autre onglet) ne tombe plus sur un 403 : elle passe par la
+        // sortie de l'assistance, qui y ramène (15/12/2026).
         $this->get(route('admin.tableau_de_bord'))->assertOk()->assertSee('id="bandeau-assistance"', false);
-        $this->get(route('superadmin.tableau_de_bord'))->assertForbidden();
+        $this->get(route('superadmin.tableau_de_bord'))->assertRedirect(route('assistance.quitter.lien', ['retour' => '/superadmin']));
+        $this->assertAuthenticatedAs($this->admin);
 
         $this->post(route('assistance.quitter'))->assertRedirect(route('superadmin.switch.index'));
         $this->assertAuthenticatedAs($this->superadmin);
@@ -76,7 +79,9 @@ class SwitchEntrepriseTest extends TestCase
 
     public function test_quitter_sans_incarnation_est_refuse(): void
     {
-        $this->actingAs($this->admin)->post(route('assistance.quitter'))->assertForbidden();
+        // Sans assistance ouverte, la sortie ne fait rien d'autre que ramener
+        // à son espace : jamais de page 403 (code de quitter()).
+        $this->actingAs($this->admin)->post(route('assistance.quitter'))->assertRedirect(route('accueil'));
         $this->assertAuthenticatedAs($this->admin);
     }
 

@@ -9,7 +9,7 @@
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-width:0;">
         <h1 style="font-size:20px; margin:0; white-space:nowrap;"><i class="fas fa-file-import" style="color:var(--primary);"></i> Factures FNE à intégrer</h1>
         @if($factures->total() > 0)
-            <span style="background:#fef3c7; color:#92400e; border-radius:20px; padding:3px 10px; font-size:12px; font-weight:800; white-space:nowrap;">{{ $factures->total() }} en attente</span>
+            <span style="background:#fef3c7; color:#92400e; border-radius:20px; padding:3px 10px; font-size:12px; font-weight:800; white-space:nowrap;">{{ number_format(collect($groupes)->sum('pieces'), 0, ',', ' ') }} facture(s) en attente</span>
         @endif
         <details style="font-size:12.5px; color:var(--text-2);">
             <summary style="cursor:pointer; color:var(--primary); font-weight:600; list-style:none;"><i class="fas fa-circle-info"></i> De quoi s'agit-il ?</summary>
@@ -35,9 +35,9 @@
 <div style="display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px;">
     @foreach($__natures as $cle => $lib)
         @php $__nb = $cle === '' ? collect($groupes)->sum('pieces') : ($groupes[$cle]['pieces'] ?? 0); $__actif = ($natureFiltre ?? '') === $cle && !$factureFiltre; @endphp
-        <a href="{{ route('admin.ventes.portail_fne.index', $cle === '' ? [] : ['nature' => $cle]) }}"
+        <a title="Nombre de factures (une par numéro FNE), et non de lignes d'articles" href="{{ route('admin.ventes.portail_fne.index', $cle === '' ? [] : ['nature' => $cle]) }}"
            style="padding:6px 12px; border-radius:20px; font-size:12.5px; font-weight:700; text-decoration:none; {{ $__actif ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:1px solid var(--border);' }}">
-            {{ $lib }} <span style="opacity:.75;">{{ $__nb }}</span>
+            {{ $lib }} <span style="opacity:.75;">· {{ number_format($__nb, 0, ',', ' ') }} {{ $__nb > 1 ? 'factures' : 'facture' }}</span>
         </a>
     @endforeach
     @if($factureFiltre)
@@ -64,10 +64,10 @@ function afficherEtat(e) {
     const total = e.faites + e.restantes + e.a_la_main.length;
     const pct = total ? Math.round(100 * (e.faites + e.a_la_main.length) / total) : 100;
     if (e.etat === 'termine') {
-        zone.innerHTML = '<strong>' + e.faites + ' pièce(s) intégrée(s).</strong>' + (e.a_la_main.length ? ' ' + e.a_la_main.length + ' restent à compléter à la main ci-dessous.' : ' Tout est dans Selflow.');
+        zone.innerHTML = '<strong>' + e.faites + ' pièce(s) intégrée(s).</strong>' + (e.a_la_main.length ? ' ' + e.a_la_main.length + ' restent à compléter à la main ci-dessous' + (e.faites === 0 ? ' : le plus souvent, il manque le point de vente qui a reçu la pièce.' : '.') : ' Tout est dans Selflow.');
         return;
     }
-    zone.innerHTML = '<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;"><strong><i class="fas fa-spinner fa-spin"></i> Intégration en cours sur le serveur</strong><span>' + e.faites + ' intégrée(s) · ' + e.restantes + ' restante(s)</span></div>'
+    zone.innerHTML = '<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;"><strong><i class="fas fa-spinner fa-spin"></i> Intégration en cours sur le serveur</strong><span>' + e.faites + ' intégrée(s) · ' + (e.a_la_main.length ? e.a_la_main.length + ' à compléter à la main · ' : '') + e.restantes + ' restante(s)</span></div>'
         + '<div style="height:8px; background:var(--border); border-radius:6px; margin-top:8px; overflow:hidden;"><div style="height:100%; width:' + pct + '%; background:var(--primary); transition:width .4s;"></div></div>'
         + '<div style="font-size:12px; color:var(--text-3); margin-top:6px;">Vous pouvez quitter cette page ou changer d\'entreprise : le travail continue, et cette barre reprend à votre retour.</div>';
 }

@@ -1137,8 +1137,21 @@
             <div class="nav-famille" aria-hidden="true">Commerce</div>
 
             <!-- 2. Ventes -->
+            @php
+                // Factures FNE à intégrer (15/12/2026) : la pastille du menu et
+                // le bandeau des autres pages. Une erreur ici ne doit jamais
+                // empêcher une page de s'afficher.
+                $__fneAIntegrer = 0;
+                try {
+                    if (in_array('ventes', $modulesActifs ?? [], true) && auth()->user()->aHabilitation('factures_vente') && auth()->user()->entreprise) {
+                        $__fneAIntegrer = \App\Modules\Admin\Services\IntegrationFacturePortailService::nombreEnAttente(auth()->user()->entreprise);
+                    }
+                } catch (\Throwable $e) {
+                    $__fneAIntegrer = 0;
+                }
+            @endphp
             @if(in_array('ventes', $modulesActifs) && (auth()->user()->aHabilitation('nouvelle_vente') || auth()->user()->aHabilitation('factures_vente') || auth()->user()->aHabilitation('historique_ventes')))
-            <div class="nav-section"><i class="fas fa-cart-shopping nav-section-icone" aria-hidden="true"></i><span>Ventes</span></div>
+            <div class="nav-section"><i class="fas fa-cart-shopping nav-section-icone" aria-hidden="true"></i><span>Ventes</span>@if(($__fneAIntegrer ?? 0) > 0)<span class="nav-badge" style="margin-left:6px;" title="{{ $__fneAIntegrer }} facture(s) FNE à intégrer">{{ $__fneAIntegrer > 999 ? '999+' : $__fneAIntegrer }}</span>@endif</div>
             @if(auth()->user()->aHabilitation('nouvelle_vente') && \App\Modules\Admin\Modeles\Passage::moduleActif(auth()->user()->entreprise) && Route::has('admin.passages.index'))
             {{-- Les passages en salon (30/11/2026, module sur mesure). --}}
             <a href="{{ route('admin.passages.index') }}" class="nav-item {{ request()->routeIs('admin.passages.index', 'admin.passages.voir') ? 'active' : '' }}">
@@ -1164,6 +1177,8 @@
             </a>
             <a href="{{ route('admin.ventes.portail_fne.index') }}" class="nav-item {{ request()->routeIs('admin.ventes.portail_fne.*') ? 'active' : '' }}">
                 <i class="fas fa-file-import"></i> Factures FNE à intégrer
+                {{-- Le décompte en rouge dès qu'une facture arrive (15/12/2026). --}}
+                @if(($__fneAIntegrer ?? 0) > 0)<span class="nav-badge" title="{{ $__fneAIntegrer }} facture(s) reçue(s) à intégrer">{{ $__fneAIntegrer > 999 ? '999+' : $__fneAIntegrer }}</span>@endif
             </a>
             @if(\App\Modules\Admin\Modeles\Intervenant::moduleActif(auth()->user()->entreprise))
             {{-- Les prestataires (« Réalisé par »), module sur mesure (23/11/2026). --}}
@@ -1535,7 +1550,10 @@
             }
             menu.insertBefore(groupe, noeud.nextSibling);
 
-            var titre = (noeud.textContent || '').trim();
+            // Le titre seul, sans la pastille d'un décompte : la mémoire des
+            // sections ouvertes ne doit pas changer avec le nombre affiché.
+            var libelle = noeud.querySelector('span');
+            var titre = ((libelle ? libelle.textContent : noeud.textContent) || '').trim();
             var porteLActif = !!groupe.querySelector('.nav-item.active');
 
             if (!groupe.children.length) {
@@ -2053,6 +2071,20 @@
                         style="border:0; background:none; color:var(--text-3); cursor:pointer; font-size:15px; padding:0 4px;">✕</button>
             </div>
             <script>try { if (localStorage.getItem('selflow_banniere_metier') === '0') { var __b = document.getElementById('banniere-configurer-metier'); if (__b) __b.remove(); } } catch (e) {}</script>
+        @endif
+
+        {{-- Des factures FNE attendent (15/12/2026) : un bandeau sur toutes
+             les pages, sauf la leur, avec un bouton qui y mène. --}}
+        @if(($__fneAIntegrer ?? 0) > 0 && !request()->routeIs('admin.ventes.portail_fne.*') && !request()->routeIs('superadmin.*'))
+            <div id="bandeau-fne-a-integrer" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:8px 12px; margin-bottom:14px; font-size:13px;">
+                <span style="background:#dc2626; color:#fff; border-radius:20px; padding:1px 8px; font-weight:800; font-size:12px;">{{ $__fneAIntegrer }}</span>
+                <span style="flex:1; min-width:200px; color:#991b1b;">
+                    <strong>{{ $__fneAIntegrer > 1 ? 'Des factures FNE ont été reçues' : 'Une facture FNE a été reçue' }}</strong> et {{ $__fneAIntegrer > 1 ? 'attendent' : 'attend' }} d'être intégrée{{ $__fneAIntegrer > 1 ? 's' : '' }} dans Selflow.
+                </span>
+                <a href="{{ route('admin.ventes.portail_fne.index') }}" style="white-space:nowrap; background:#dc2626; color:#fff; padding:6px 14px; border-radius:7px; font-weight:700; font-size:12.5px; text-decoration:none;">
+                    <i class="fas fa-file-import"></i> Intégrer
+                </a>
+            </div>
         @endif
 
         @unless(request()->routeIs('superadmin.*'))

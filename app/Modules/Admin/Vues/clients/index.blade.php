@@ -528,15 +528,16 @@
                             </select>
                         </div>
                         @endif
-                        {{-- En lecture seule : changer le numéro d'un tiers déjà
-                             déversé le rendrait introuvable chez Comptaflow, et
-                             ses écritures futures retomberaient sur le collectif
-                             tandis que les anciennes resteraient sur l'ancien
-                             numéro. --}}
+                        {{-- Modifiable depuis le 15/12/2026 (propriétaire) : « Tout intégrer »
+                             crée des tiers avant le déversement des contacts, et leurs numéros
+                             sont parfois à reprendre. La correction vaut aussi pour les
+                             écritures déjà passées (ReportCompteDeTiersService). Une fiche
+                             venue de Comptaflow reste verrouillée par le script. --}}
                         <div class="form-group" style="margin-bottom:0; grid-column: 1/-1;">
                             <label class="form-label">N° tiers auxiliaire</label>
-                            <input type="text" id="edit_numero_tiers" class="form-control" disabled
-                                   title="Attribué par le système ; il ne se modifie pas.">
+                            <input type="text" name="numero_tiers" id="edit_numero_tiers" class="form-control" maxlength="20"
+                                   style="text-transform:uppercase;" autocomplete="off">
+                            <small style="color:var(--text-3); font-size:11.5px;">Corriger le numéro (ou le compte général) reprend aussi les écritures déjà passées pour ce tiers.</small>
                         </div>
                     </div>
                 </div>
@@ -700,6 +701,11 @@ document.querySelectorAll('.btn-modifier-client').forEach(function(btn) {
             el.style.cursor     = isCompta ? 'not-allowed' : '';
             el.title            = isCompta ? 'Ce champ provient de COMPTAFLOW et ne peut pas être modifié.' : '';
         });
+        // La fiche « divers » garde son numéro : tout le comptoir y est rangé.
+        if ((data.numero || '') === '410000') {
+            const n = document.getElementById('edit_numero_tiers');
+            if (n) { n.readOnly = true; n.style.background = '#e2e8f0'; n.title = 'Numéro réservé à la fiche « divers ».'; }
+        }
         // Le select compte n'a pas readOnly → juste disabled
         if (selectCompte) {
             selectCompte.disabled     = isCompta;

@@ -39,9 +39,47 @@ class VerifierRole
             : $roles;
 
         if (! in_array($utilisateur->role, $acceptes, true)) {
-            abort(403, 'Accès refusé. Vous n\'avez pas les droits nécessaires pour cette page.');
+            return $this->horsDeSonEspace($request, $utilisateur, $roles);
         }
 
         return $next($request);
+    }
+
+    /**
+     * La page demandée n'est pas de l'espace du compte connecté (15/12/2026).
+     *
+     * **Le cas ordinaire n'est pas une tentative d'intrusion.** La session est
+     * commune à tous les onglets du navigateur : « Accéder » ou « Se
+     * connecter » dans « Switch entreprise » remplace le superadministrateur
+     * par le compte du client **dans tous les onglets**, et le premier clic
+     * dans un autre onglet superadmin tombait sur « Accès non autorisé ». Se
+     * connecter avec un autre compte dans un autre onglet fait la même chose.
+     *
+     * - assistance ouverte et page superadmin demandée : l'assistance se
+     *   referme (tracée comme d'habitude) et la page s'ouvre ;
+     * - sinon : retour à l'espace du compte connecté, avec un message qui dit
+     *   sous quel compte on est.
+     *
+     * Une requête qui n'est pas une navigation (formulaire, appel JSON) garde
+     * son refus : la rejouer ailleurs n'aurait pas de sens.
+     */
+    private function horsDeSonEspace(Request $request, Utilisateur $utilisateur, array $roles): Response
+    {
+        $message = 'Accès refusé. Vous n\'avez pas les droits nécessaires pour cette page.';
+
+        if (! $request->isMethod('GET') || $request->expectsJson()) {
+            abort(403, $message);
+        }
+
+        $incarnation = $request->session()->get(\App\Modules\Admin\Controleurs\SuperadminSwitchControleur::SESSION);
+        if (in_array('superadmin', $roles, true) && is_array($incarnation) && ! empty($incarnation['superadmin_id'])) {
+            return redirect()->route('assistance.quitter.lien', ['retour' => $request->getRequestUri()]);
+        }
+
+        $compte = $utilisateur->email ?: trim($utilisateur->prenom . ' ' . $utilisateur->nom);
+
+        return redirect()->route('accueil')->with('avertissement',
+            "Cette page n'est pas de l'espace du compte connecté ({$compte}). Vous êtes ramené à votre espace. "
+            . 'Si vous vous êtes connecté avec un autre compte dans un autre onglet, c\'est ce compte qui est actif dans tout le navigateur.');
     }
 }

@@ -113,6 +113,57 @@ class IntegrationFacturePortailService
     }
 
     /**
+     * Le nombre de factures qui attendent d'être intégrées (15/12/2026) : la
+     * pastille rouge du menu et le bandeau des autres pages.
+     *
+     * Il se lit sur chaque page : pas de chargement des lignes, pas de
+     * rapprochement (c'est la page elle-même qui le fait), une requête légère
+     * gardée deux minutes. Une facture compte une fois par numéro FNE, comme
+     * les filtres de la page.
+     */
+    public static function nombreEnAttente(Entreprise $entreprise): int
+    {
+        return (int) \Illuminate\Support\Facades\Cache::remember(self::cleNombreEnAttente($entreprise->id), 120, function () use ($entreprise) {
+            if (! Schema::hasTable('portail_fne_factures_recues') || ! Schema::hasColumn('portail_fne_factures_recues', 'liste_portail')) {
+                return 0;
+            }
+
+            $nccEntreprise = strtoupper(preg_replace('/\s+/', '', (string) $entreprise->ncc));
+            $nosBapa = Achat::query()
+                ->whereNotNull('numero_fne')
+                ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
+                ->pluck('numero_fne')->flip();
+
+            return PortailFneFactureRecue::query()
+                ->where('entreprise_id', $entreprise->id)
+                ->whereIn('liste_portail', [PortailFneFactureRecue::LISTE_EMISES, 'received'])
+                ->whereIn('subtype', ['normal', 'refund'])
+                ->whereNull('achat_id')
+                ->where(fn ($q) => $q->whereNull('statut_rapprochement')
+                    ->orWhereNotIn('statut_rapprochement', [PortailFneFactureRecue::RAPPROCHEE, PortailFneFactureRecue::ECARTEE]))
+                ->get(['id', 'reference', 'liste_portail', 'emetteur_ncc'])
+                // Notre propre BAPA revenu par le relevé des achats : écarté,
+                // comme sur la page.
+                ->reject(fn ($f) => $f->liste_portail === 'received' && (
+                    ($nccEntreprise !== '' && strtoupper(preg_replace('/\s+/', '', (string) $f->emetteur_ncc)) === $nccEntreprise)
+                    || ($f->reference && isset($nosBapa[$f->reference]))
+                ))
+                ->unique(fn ($f) => $f->reference ?: '#' . $f->id)
+                ->count();
+        });
+    }
+
+    public static function cleNombreEnAttente(int $entrepriseId): string
+    {
+        return 'factures_fne_a_integrer:' . $entrepriseId;
+    }
+
+    public static function oublierNombreEnAttente(int $entrepriseId): void
+    {
+        \Illuminate\Support\Facades\Cache::forget(self::cleNombreEnAttente($entrepriseId));
+    }
+
+    /**
      * Les factures que Selflow a normalisées lui-même : rapprochées, jamais
      * reprises. On cherche dans toutes les entreprises du même NCC — le
      * 23/11/2026, douze des vingt-neuf factures relevées pour DC-KNOWING CGA

@@ -168,13 +168,28 @@ class FournisseurControleur
                 'regime_imposition.in' => Entreprise::REGIME_TIERS_INCONNU,
             ]);
 
-            $fournisseur->update(array_merge(
-                $request->only(array_merge(['nom', 'type_facturation', 'telephone', 'email', 'adresse', 'secteur', 'rccm', 'regime_imposition'], $entreprise->comptabiliteOuverte() ? ['compte_comptable'] : [])),
-                ['ncc' => ($request->input('type_facturation') === 'B2B') ? $request->input('ncc') : null]
-            ));
+            // Le numéro et le compte corrigés valent aussi pour les écritures
+            // déjà passées (15/12/2026) : voir ReportCompteDeTiersService.
+            $nouveauNumero = \App\Modules\Admin\Services\ReportCompteDeTiersService::numeroSaisi($fournisseur, $request->input('numero_tiers'));
+            $ancienNumero = $fournisseur->numero_tiers;
+            $ancienCompte = $fournisseur->compte_comptable ?: config('selflow.plan_comptable_defaut.fournisseur_collectif');
+            $report = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $entreprise, $fournisseur, $nouveauNumero, $ancienNumero, $ancienCompte) {
+                $fournisseur->update(array_merge(
+                    $request->only(array_merge(['nom', 'type_facturation', 'telephone', 'email', 'adresse', 'secteur', 'rccm', 'regime_imposition'], $entreprise->comptabiliteOuverte() ? ['compte_comptable'] : [])),
+                    ['ncc' => ($request->input('type_facturation') === 'B2B') ? $request->input('ncc') : null]
+                ));
+                if ($nouveauNumero) {
+                    $fournisseur->forceFill(['numero_tiers' => $nouveauNumero])->save();
+                }
+
+                return \App\Modules\Admin\Services\ReportCompteDeTiersService::reporter(
+                    $entreprise->id, $ancienNumero, $fournisseur->numero_tiers,
+                    $ancienCompte, $fournisseur->compte_comptable ?: config('selflow.plan_comptable_defaut.fournisseur_collectif')
+                );
+            });
         }
 
-        return back()->with('succes', 'Fournisseur modifié avec succès.');
+        return back()->with('succes', 'Fournisseur modifié avec succès.' . \App\Modules\Admin\Services\ReportCompteDeTiersService::phrase($report ?? []));
     }
 
     public function supprimer(Request $request, Fournisseur $fournisseur): RedirectResponse

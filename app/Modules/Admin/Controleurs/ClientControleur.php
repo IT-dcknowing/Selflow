@@ -193,15 +193,30 @@ class ClientControleur
                 'regime_imposition.in' => Entreprise::REGIME_TIERS_INCONNU,
             ]);
 
-            $client->update(array_merge(
-                $request->only(array_merge(['nom', 'type_facturation', 'telephone', 'email', 'adresse', 'rccm', 'regime_imposition'], $entreprise->comptabiliteOuverte() ? ['compte_comptable'] : [])),
-                ['ncc' => Client::nccRetenu($request->input('type_facturation'), $request->input('ncc')), 'est_apporteur' => $entreprise->aAttribution('apporteurs') && $request->boolean('est_apporteur')]
-            ));
+            // Le numéro et le compte corrigés valent aussi pour les écritures
+            // déjà passées (15/12/2026) : voir ReportCompteDeTiersService.
+            $nouveauNumero = \App\Modules\Admin\Services\ReportCompteDeTiersService::numeroSaisi($client, $request->input('numero_tiers'));
+            $ancienNumero = $client->numero_tiers;
+            $ancienCompte = $client->compte_comptable ?: config('selflow.plan_comptable_defaut.client_collectif');
+            $report = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $entreprise, $client, $nouveauNumero, $ancienNumero, $ancienCompte) {
+                $client->update(array_merge(
+                    $request->only(array_merge(['nom', 'type_facturation', 'telephone', 'email', 'adresse', 'rccm', 'regime_imposition'], $entreprise->comptabiliteOuverte() ? ['compte_comptable'] : [])),
+                    ['ncc' => Client::nccRetenu($request->input('type_facturation'), $request->input('ncc')), 'est_apporteur' => $entreprise->aAttribution('apporteurs') && $request->boolean('est_apporteur')]
+                ));
+                if ($nouveauNumero) {
+                    $client->forceFill(['numero_tiers' => $nouveauNumero])->save();
+                }
+
+                return \App\Modules\Admin\Services\ReportCompteDeTiersService::reporter(
+                    $entreprise->id, $ancienNumero, $client->numero_tiers,
+                    $ancienCompte, $client->compte_comptable ?: config('selflow.plan_comptable_defaut.client_collectif')
+                );
+            });
         }
 
         $this->enregistrerPreferences($client, $request, $entreprise);
 
-        return back()->with('succes', 'Client modifié avec succès.');
+        return back()->with('succes', 'Client modifié avec succès.' . \App\Modules\Admin\Services\ReportCompteDeTiersService::phrase($report ?? []));
     }
 
     /** La fiche enrichie d'un espace sur mesure (style, cheveux…), si le module est actif. */
