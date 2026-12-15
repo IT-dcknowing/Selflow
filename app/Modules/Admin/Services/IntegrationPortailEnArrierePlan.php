@@ -52,11 +52,20 @@ class IntegrationPortailEnArrierePlan
     {
         $etat = self::etat($entreprise->id);
         if (! $etat || $etat['etat'] === 'termine') {
+            // Plus rien à faire pour elle : elle sort de la liste des demandes.
+            Cache::forever(self::DEMANDES, array_values(array_diff((array) Cache::get(self::DEMANDES, []), [$entreprise->id])));
+
             return $etat;
         }
 
         $etat['etat'] = 'en_cours';
-        foreach ($this->candidates($entreprise, $etat['a_la_main'], $etat['reconnus'])->take($taille) as $facture) {
+        // La liste n'est calculée qu'une fois par lot (15/12/2026) : elle
+        // rapproche chaque pièce de ce que Selflow connaît, ce qui coûte ; la
+        // relire après le lot doublait le temps de chaque passage.
+        $candidates = $this->candidates($entreprise, $etat['a_la_main'], $etat['reconnus']);
+        $traitees = 0;
+        foreach ($candidates->take($taille) as $facture) {
+            $traitees++;
             try {
                 $this->service->integrer($facture, $entreprise, (int) $etat['utilisateur']);
                 $etat['faites']++;
@@ -68,7 +77,7 @@ class IntegrationPortailEnArrierePlan
             }
         }
 
-        $etat['restantes'] = $this->candidates($entreprise, $etat['a_la_main'], $etat['reconnus'])->count();
+        $etat['restantes'] = max(0, $candidates->count() - $traitees);
         $etat['maj_le'] = now()->toIso8601String();
         if ($etat['restantes'] === 0) {
             $etat['etat'] = 'termine';
@@ -86,10 +95,12 @@ class IntegrationPortailEnArrierePlan
         foreach ((array) Cache::get(self::DEMANDES, []) as $id) {
             $entreprise = Entreprise::find($id);
             if (! $entreprise) {
+                Cache::forever(self::DEMANDES, array_values(array_diff((array) Cache::get(self::DEMANDES, []), [$id])));
+
                 continue;
             }
             do {
-                $etat = $this->lot($entreprise);
+                $etat = $this->lot($entreprise, 50);
             } while ($etat && $etat['etat'] !== 'termine' && microtime(true) < $fin);
             if (microtime(true) >= $fin) {
                 return;

@@ -2032,7 +2032,8 @@
         @if(auth()->check() && auth()->user()->entreprise
             && !auth()->user()->entreprise->souscription_terminee_le
             && auth()->user()->role === 'admin'
-            && !request()->routeIs('admin.souscription.*'))
+            && !request()->routeIs('admin.souscription.*')
+            && !auth()->user()->entreprise->dejaEnActivite())
             {{-- 24/11/2026 : une ligne, et masquable (le choix est retenu par le navigateur). --}}
             <div data-visite-banniere id="banniere-configurer-metier"
                  style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;
