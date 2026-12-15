@@ -12816,6 +12816,21 @@ par entreprise ; **l'une coupe l'autre**.
   certification.
 - Test : `LaboratoirePrestatairesPatientsTest` (+1).
 
+### Lot 216 — Mot de passe provisoire : on peut revenir à la connexion — **TERMINÉ le 15/12/2026**
+
+- **Constat** (propriétaire) : connecté avec un mot de passe provisoire, on
+  est conduit à en saisir un nouveau ; en renonçant pour revenir à la page de
+  connexion, on était ramené de force sur cette saisie.
+- **Causes** : le lien « Se déconnecter » était un `<a href="#">` placé dans
+  le bouton du formulaire — le clic suivait le lien et ne déconnectait pas ;
+  et `ForcerChangementMotDePasse` renvoyait toute autre adresse, `/connexion`
+  comprise, vers la saisie.
+- **Correction** : vrai bouton « Revenir à la page de connexion » (et
+  « Se déconnecter ») qui déconnecte ; aller sur `/connexion` pendant un
+  changement imposé déconnecte et affiche la connexion. Un compte ordinaire
+  connecté n'est pas concerné.
+- Test : `MotDePasseProvisoireTest` (+3).
+
 ## Retour du 04/11/2026 (suite) — affichage multi-sites des entrées de stock
 
 | Lot | Branche | Demande | Correctif préparé |
