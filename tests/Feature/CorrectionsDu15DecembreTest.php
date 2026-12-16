@@ -236,6 +236,20 @@ class CorrectionsDu15DecembreTest extends TestCase
         $this->get(route('admin.ventes.portail_fne.index'))->assertOk()->assertDontSee('id="bandeau-fne-a-integrer"', false);
     }
 
+    /** 16/12/2026 : la pastille était étirée en barre, le pop-up cachait la pièce. */
+    public function test_pastille_ronde_et_pop_up_dans_le_coin(): void
+    {
+        $this->factureDuPortail('2026FAC001');
+        Cache::flush();
+
+        $html = $this->actingAs($this->admin)->get(route('admin.tableau_de_bord'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('.js-nav .nav-section span.nav-badge {', $html, 'La règle des titres de section n’étire plus la pastille.');
+        $this->assertMatchesRegularExpression('/\.nav-badge,\s*\.js-nav[^{]*\{[^}]*flex: 0 0 auto[^}]*border-radius: 9px/s', $html);
+        $this->assertMatchesRegularExpression('/\.toast-zone \{[^}]*right: 20px/s', $html);
+        $this->assertDoesNotMatchRegularExpression('/\.toast-zone \{[^}]*translate\(-50%/s', $html, 'Le pop-up n’est plus au milieu de l’écran.');
+    }
+
     public function test_rien_a_integrer_ni_pastille_ni_bandeau(): void
     {
         Cache::flush();

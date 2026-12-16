@@ -13059,3 +13059,9 @@ L'ARTISAN AUTOMOBILE (entreprise 96, un seul site, 6 556 pièces) : « 2 intégr
 - **Un achat, une pièce.** Le rapprochement automatique rattachait à un achat toutes les factures du même fournisseur et du même jour, quel que soit le montant : neuf sur dix disparaissaient de l'intégration. Un achat déjà rattaché n'est plus proposé, et le montant égal passe en premier.
 - Point de vente : un seul site est posé d'office, ventes comme achats (déjà le cas ; un achat garde aussi le site déjà posé sur sa pièce).
 - Tests : `IntegrationRapideSiteUniqueTest` (6). Suite complète : 2 201 tests, 215 échecs, tous antérieurs.
+
+## 16/12/2026 — Pastille rouge ronde et pop-up dans le coin (branche `badge-rouge-et-pop-up-qui-cache`)
+
+- La pastille « factures FNE à intégrer » à côté de « Ventes » était étirée en longue barre rouge : la règle des titres de section (`.js-nav .nav-section span { flex: 1 }`) s'appliquait aussi à elle. Elle redevient un petit rond rouge avec le chiffre.
+- Le pop-up (toast) était au milieu de l'écran (commit 2a7dae26) : son fond blanc cachait la pièce en cours, et une erreur y restait jusqu'à ce qu'on la ferme. Il passe en haut à droite, sous la barre du haut, plus petit (400 px).
+- Test : `test_pastille_ronde_et_pop_up_dans_le_coin`. Suite complète : 2 202 tests, 215 échecs, tous antérieurs.
