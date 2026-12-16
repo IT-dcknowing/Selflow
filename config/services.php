@@ -19,7 +19,10 @@ return [
     ],
     
     'hub' => [
-    'token' => env('HUB_TOKEN', 'super_secret_123'),
+        // Jeton du FlowHub (en-tête X-Hub-Token). Aucune valeur de repli : au moins
+        // 32 caractères, identique à SELLFLOW_HUB_TOKEN dans le .env du Hub. Sans lui,
+        // l'API refuse tout (App\Modules\Authentification\Middleware\VerifierJetonHub).
+        'token' => env('HUB_TOKEN'),
     ],
 
     'resend' => [
@@ -43,6 +46,12 @@ return [
         'client_id'     => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect'      => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
+    ],
+
+
+    // Adresse du bouton « Retour à CGA Connect » ; à défaut, le site d'où vient le clic.
+    'cga_connect' => [
+        'url' => env('CGA_CONNECT_URL'),
     ],
 
 ];

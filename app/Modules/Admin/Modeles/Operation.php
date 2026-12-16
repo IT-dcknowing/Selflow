@@ -71,6 +71,12 @@ class Operation extends Model
                 ->lockForUpdate()
                 ->firstOrFail();
 
+
+            $dernier = self::where('entreprise_id', $entrepriseId)
+                ->orderByDesc('id')
+                ->value('numero_saisie');
+
+
             // Le plus grand identifiant technique n'est pas forcément
             // l'opération portant le plus grand numéro de saisie : imports,
             // reprises et écritures historiques peuvent rompre cet ordre.

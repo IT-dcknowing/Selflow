@@ -206,6 +206,14 @@
                 </div>
             @endif
 
+            {{-- CGA Connect : un lien refusé revient ici avec son motif. --}}
+            @if (session('error'))
+                <div class="alerte-erreur" role="alert">
+                    <i class="fa-solid fa-circle-exclamation" style="margin-top:2px;"></i>
+                    {{ session('error') }}
+                </div>
+            @endif
+
             @if (session('status'))
                 <div class="alerte-erreur" role="status" style="background:#ECFDF5;border-color:#A7F3D0;color:#065F46;">
                     <i class="fa-solid fa-circle-check" style="margin-top:2px;"></i>

@@ -12989,3 +12989,37 @@ Branche `corrections-comptes-tiers-fne-et-acces` (partie de `application-sur-mes
 - Le relevé en erreur du 16/12 (2197588Q_20261216.json) sera relu seul au
   prochain passage, ou tout de suite par `php artisan portail-fne:importer-ventes`.
 - Tests : `ReleveFneParPaquetsTest` (6). Suite : 2183 tests, aucun nouvel échec.
+
+## 16/12/2026 — Le travail fait sur le serveur ramené dans `main` (branche `travail-du-serveur-flowhub-et-cga`)
+
+Le `main` du serveur avait avancé seul (commits directs, fusions « keep theirs »).
+Il a été poussé tel quel dans `sauvegarde-serveur-2026-12-16`, puis fusionné ici.
+Méthode : chaque fichier différent a été classé. Quand la version du serveur est
+une ancienne version déjà connue de `main` (21 fichiers : produits par site,
+tableau de bord, stock…), `main` est gardé, car il est plus récent. Quand elle
+est propre au serveur, elle est reprise telle quelle (`main` n'y avait pas touché
+depuis la base commune 9ae9fd1) :
+
+- **FlowHub** : `RapportsHubService`, `HubRapportsController`, route
+  `GET /api/rapports/{cle}`, `DashboardApiController` du serveur. Le jeton
+  `HUB_TOKEN` n'a plus de valeur de repli : au moins 32 caractères, sinon l'API
+  du Hub répond 503 (`VerifierJetonHub`). `SELLFLOW_HUB_TOKEN` du Hub doit être
+  identique.
+- **CGA Connect** : `CgaController`, `LoginController`, `BoutonRetourCga`,
+  composant `retour_cga`, routes `/cga_connect/{id}` (signée) et
+  `/api/cga_connect/link/{id}`, `CGA_CONNECT_URL`, message d'erreur sur la page
+  de connexion. **Attention :** `/api/cga_connect/link/{id}` est hors du groupe
+  `hub.token` : sans protection, n'importe qui obtient un lien de connexion pour
+  n'importe quel compte. Repris tel quel ; à protéger avec l'accord du
+  propriétaire (CGA doit alors envoyer un jeton).
+- `Operation::prochainNumeroSaisie` (lecture `$dernier` inutilisée, sans effet),
+  `LiaisonComptaflowService` (mise en forme), migration gardée
+  `2026_11_11_000004_create_categorie_point_de_vente_table` (sans effet si la
+  table existe, déjà jouée sur le serveur), bloc cPanel de `public/.htaccess`
+  (journal PHP), tests `CgaConnectTest` et `TableauDeBordApiHubTest`.
+
+Écartés volontairement : `comptes-selflow.json` (export des comptes avec les
+mots de passe chiffrés, à ne jamais versionner), `error_log`,
+`DashboardApiController.php.old`. Gardés de `main` : relevés par paquets, report
+du compte de tiers, compteur des factures à intégrer, accès en assistance,
+règles des articles par site du 14/12.
