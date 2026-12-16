@@ -39,26 +39,16 @@ class VenteControleur
     public function nouvelle(): View
     {
         $entreprise = Auth::user()->entreprise;
-        $pointDeVenteId = Auth::user()->estCaissier()
-            ? Auth::user()->point_de_vente_id
-            // La caisse creait un point de vente « Siege » a Abidjan, commune
-            // Cocody, responsable « Superviseur », des qu'aucun n'etait actif.
-            // Trois informations inventees — et le nom du point de vente est ce
-            // que la plateforme de la DGI recoit : elle refuse la piece s'il ne
-            // correspond a aucun site declare sur l'espace FNE. On ouvrait donc
-            // en silence un magasin qui n'existe nulle part, et la premiere
-            // facture partait a son nom.
-            : (session('point_de_vente_actif_id')
-                ?? Auth::user()->pointDeVenteDOuverture()
-                ?? PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('nom')->value('id'));
+        $pointDeVenteId = self::siteDeVente($entreprise);
         $clients = Client::obtenirClientsPrioritaires($entreprise->id, (int) $pointDeVenteId ?: null);
         $gestionApporteurs = $entreprise->aAttribution('apporteurs');
+        // 24/11/2026 : les clients créés avant l'option ne disent pas s'ils sont
+        // patients ou prestataires. Ils sont proposés des deux côtés (les
+        // prestataires en tête) ; celui qu'on choisit comme prestataire le devient.
         $apporteurs = $gestionApporteurs
-            ? Client::where('entreprise_id', $entreprise->id)->where('est_apporteur', true)->duSite((int) $pointDeVenteId ?: null)->orderBy('nom')->get()
+            ? Client::where('entreprise_id', $entreprise->id)->duSite((int) $pointDeVenteId ?: null)
+                ->orderByDesc('est_apporteur')->orderBy('nom')->get()
             : collect();
-        if ($gestionApporteurs) {
-            $clients = $clients->where('est_apporteur', false)->values();
-        }
         // Archiver un article, c'est dire qu'on ne le vend plus. La caisse le
         // proposait quand même : le filtre ne vivait que sur l'écran du
         // catalogue.
@@ -76,25 +66,38 @@ class VenteControleur
         $categories = $produits->pluck('categorie')->unique()->sort()->values();
         $banques = CodeJournal::banques()->where('entreprise_id', $entreprise->id)->orderBy('intitule')->get();
 
-        return view('admin::ventes.nouvelle', compact('clients', 'apporteurs', 'gestionApporteurs', 'produits', 'categories', 'pointDeVenteId', 'banques'));
+        // Un brouillon rouvert (« Passer en facture », 24/11/2026).
+        $brouillon = \App\Modules\Admin\Controleurs\BrouillonVenteControleur::pourLaVente(request()->integer('brouillon') ?: null);
+
+        // « Client divers » et les noms déjà facturés sous lui (15/12/2026).
+        $clientDiversId = Client::where('entreprise_id', $entreprise->id)->where('numero_tiers', Client::NUMERO_DIVERS)->value('id');
+        $nomsDivers = $clientDiversId ? Client::nomsDivers((int) $entreprise->id)->pluck('nom') : collect();
+
+        return view('admin::ventes.nouvelle', compact('clients', 'apporteurs', 'gestionApporteurs', 'produits', 'categories', 'pointDeVenteId', 'banques', 'brouillon', 'clientDiversId', 'nomsDivers'));
     }
 
     public function enregistrer(Request $request): RedirectResponse
     {
         $entreprise = Auth::user()->entreprise;
         $gestionApporteurs = $entreprise->aAttribution('apporteurs');
-        $pointDeVenteId = Auth::user()->estCaissier()
-            ? Auth::user()->point_de_vente_id
-            // La caisse creait un point de vente « Siege » a Abidjan, commune
-            // Cocody, responsable « Superviseur », des qu'aucun n'etait actif.
-            // Trois informations inventees — et le nom du point de vente est ce
-            // que la plateforme de la DGI recoit : elle refuse la piece s'il ne
-            // correspond a aucun site declare sur l'espace FNE. On ouvrait donc
-            // en silence un magasin qui n'existe nulle part, et la premiere
-            // facture partait a son nom.
-            : (session('point_de_vente_actif_id')
-                ?? Auth::user()->pointDeVenteDOuverture()
-                ?? PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('nom')->value('id'));
+        $pointDeVenteId = self::siteDeVente($entreprise);
+
+        // Prestataire externe et patients (24/11/2026, option « Prestataires ») :
+        // le prestataire paie ; sans lui, le patient paie ; plusieurs patients
+        // sans prestataire = une facture par patient.
+        // Les champs viennent du formulaire (toujours envoyés, même vides) :
+        // l'API et les autres écrans, qui ne les ont pas, gardent leur logique.
+        if ($gestionApporteurs && ($request->has('patients') || $request->has('prestataire_id') || $request->has('prestataire_nom'))) {
+            [$prestataireId, $patients] = $this->resoudrePrestataireEtPatients($request, $entreprise, (int) $pointDeVenteId);
+            if (! $prestataireId && $patients === []) {
+                return back()->withInput()->with('error', 'Choisissez un prestataire externe ou saisissez au moins un patient.');
+            }
+            if (! $prestataireId && count($patients) > 1 && ! $request->boolean('_par_patient')) {
+                return $this->uneFactureParPatient($request, $patients);
+            }
+            $request->merge(['apporteur_id' => $prestataireId ?: null, 'client_id' => $patients !== [] ? reset($patients) : null]);
+            $request->attributes->set('patients_vente', $patients);
+        }
 
         $request->validate(array_merge([
             'client_id' => ['nullable', 'integer', Appartenance::a('clients', 'id')],
@@ -127,7 +130,9 @@ class VenteControleur
             $request->validate([
                 'banque_id' => ['required', 'integer', Appartenance::a('codes_journaux', 'id')],
                 'moyen_bancaire' => ['required', 'string', 'in:carte,virement,cheque'],
-                'reference_paiement' => ['required', 'string', 'max:255'],
+                // Facultative (30/11/2026, propriétaire) : « pas d'information
+                // de paiement par défaut », la référence se saisit si on l'a.
+                'reference_paiement' => ['nullable', 'string', 'max:255'],
             ], [
                 'banque_id.required' => 'Veuillez sélectionner la banque.',
                 'moyen_bancaire.required' => 'Veuillez sélectionner le moyen de paiement bancaire.',
@@ -176,6 +181,7 @@ class VenteControleur
                     return back()->withInput()->with(
                         'error',
                         "❌ Stock insuffisant pour « {$produit->nom} » : disponible {$stockDisponible}, demandé {$article['quantite']}."
+                        . self::ouEstLeStock($produit, (int) $pointDeVenteId)
                     );
                 }
 
@@ -260,7 +266,13 @@ class VenteControleur
                         ? (float) $article['prix_unitaire']
                         : (float) $produit->prix_vente;
                 } else {
-                    $tvaRate = self::tauxBorne($article['tva'] ?? 18);
+                    // 02/12/2026 : le même taux que la ligne enregistrée plus
+                    // bas (régime de l'entreprise). Le total prenait 18 % faute
+                    // de taux transmis — les brouillons passés en facture
+                    // l'omettent : ligne TVAD à 0 F, mais 27 000 F de TVA en
+                    // pied sur 150 000 F d'honoraires d'une entreprise TEE. La
+                    // FNE, qui lit les lignes, certifiait 150 000 F.
+                    $tvaRate = self::tauxLigneLibre();
                     $prix = floatval($article['prix_unitaire'] ?? 0);
                 }
 
@@ -374,7 +386,20 @@ class VenteControleur
                 'type_piece' => $request->input('type_piece') === Vente::TYPE_RECU
                     ? Vente::TYPE_RECU
                     : Vente::TYPE_FACTURE,
-            ]);
+            ] + array_filter([
+                // Le duplicata reprend la mention de sa facture d'origine, mois
+                // avancé (30/11/2026, propriétaire, exception n° 3) ; jamais
+                // depuis un formulaire : seulement l'appel interne du duplicata.
+                'autres_mentions' => $request->attributes->get('autres_mentions_duplicata'),
+            ]));
+
+            // Le nom du client sous « Client divers » (15/12/2026) : choisi
+            // parmi les noms déjà facturés, ou saisi ; il reste sur la facture.
+            if ($request->filled('nom_client_origine') && $vente->client_id
+                && \App\Support\Structure::aColonne('ventes', 'nom_client_origine')
+                && Client::whereKey($vente->client_id)->where('numero_tiers', Client::NUMERO_DIVERS)->exists()) {
+                $vente->forceFill(['nom_client_origine' => mb_substr(trim((string) $request->input('nom_client_origine')), 0, 255)])->saveQuietly();
+            }
 
             // Taxes sur le total TTC (champ `customTaxes` de la FNE)
             self::enregistrerTaxesSurTtc($vente, $request->input('taxes_ttc', []), $montantTtc);
@@ -400,8 +425,7 @@ class VenteControleur
                     // Une saisie libre suit le régime fiscal de l'entreprise :
                     // TEE/TCE/RME sont exonérés légalement, les autres régimes
                     // appliquent le taux normal. Le navigateur ne décide pas du taux.
-                    $regimeFiscal = Auth::user()->entreprise?->regime_imposition;
-                    $tvaRate = in_array($regimeFiscal, Produit::REGIMES_EXONERATION_LEGALE, true) ? 0.0 : 18.0;
+                    $tvaRate = self::tauxLigneLibre();
 
                     if (filter_var($article['ajouter_catalogue'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                         $produit = Produit::create([
@@ -434,7 +458,7 @@ class VenteControleur
                     'remise_taux' => $remiseLigne,
                     'montant_tva' => $tva,
                     'montant_ttc' => $ht + $tva,
-                ]);
+                ] + self::intervenantDeLaLigne($article) + self::patientDeLaLigne($article, $request));
 
                 // Taxes de la ligne : celles de la fiche produit, ou celles
                 // saisies directement sur une ligne libre.
@@ -556,6 +580,7 @@ class VenteControleur
             }
 
             $venteId = $vente->id;
+            self::rattacherLesPatients($vente->id, $request);
         }); // fin DB::transaction
         } catch (\InvalidArgumentException|\DomainException $e) {
             \App\Modules\Admin\Services\EnvoiUniqueService::liberer($request, 'vente');
@@ -591,6 +616,11 @@ class VenteControleur
         // La pièce s'affiche aussitôt, prête à imprimer (retour du
         // 18/10/2026) : qui n'a pas la liste des factures revient à l'écran de
         // vente, et la facture s'y ouvre quand même.
+        // Le brouillon devenu facture disparaît de la liste des brouillons.
+        if ($venteCreee && $request->filled('brouillon_id') && \App\Support\Structure::aTable('brouillons_vente')) {
+            \App\Modules\Admin\Modeles\BrouillonVente::where('entreprise_id', $entreprise->id)->whereKey((int) $request->input('brouillon_id'))->delete();
+        }
+
         $prefixe = request()->routeIs('caissier.*') ? 'caissier' : 'admin';
         $retour = \App\Modules\Authentification\Regles\Habilitations::ouvre(Auth::user(), $routeRetour)
             ? redirect()->route($routeRetour, ['etape' => $etape])
@@ -640,6 +670,19 @@ class VenteControleur
 
     public function factures(): View
     {
+        // Les réponses du robot du portail se lisent à l'ouverture de la liste
+        // (02/12/2026) : sans cela, elles attendaient la tâche planifiée, et
+        // une facture restait « En attente du robot » des heures durant si
+        // celle-ci ne passait pas. Lecture de quelques fichiers, sans appel.
+        if (\App\Modules\Admin\Services\NormalisationParRobotService::actif()) {
+            try {
+                \App\Modules\Admin\Services\NormalisationParRobotService::importerResultats();
+                \App\Modules\Admin\Services\NormalisationParRobotService::surveiller();
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('[normalisation robot] lecture des résultats impossible : ' . $e->getMessage());
+            }
+        }
+
         $entreprise = Auth::user()->entreprise;
         $pointDeVenteId = Auth::user()->estCaissier()
             ? Auth::user()->point_de_vente_id
@@ -884,7 +927,7 @@ class VenteControleur
         $vente->load(['details.produit', 'details.taxes', 'taxesPersonnalisees', 'client', 'apporteur', 'beneficiaire', 'pointDeVente.entreprise']);
 
         // Calculer ce qui a été effectivement payé
-        $dejaPaye = TresorerieJournal::where('reference_document', $vente->numero_facture)->sum('montant_entree');
+        $dejaPaye = TresorerieJournal::encaissePour($vente);
 
         // Les banques, pour le règlement saisi à « Valider & Facturer ».
         $banques = CodeJournal::banques()->where('entreprise_id', Auth::user()->entreprise_id)->orderBy('intitule')->get();
@@ -908,7 +951,7 @@ class VenteControleur
         self::verifierLAccesALaPiece($vente);
 
         $vente->load(['details.produit', 'details.taxes', 'taxesPersonnalisees', 'client', 'apporteur', 'beneficiaire', 'pointDeVente.entreprise', 'parent']);
-        $dejaPaye = TresorerieJournal::where('reference_document', $vente->numero_facture)->sum('montant_entree');
+        $dejaPaye = TresorerieJournal::encaissePour($vente);
 
         // Le modele choisi a l'ecran suit la piece : on telechargeait
         // toujours le premier, quel que soit l'onglet actif.
@@ -931,7 +974,7 @@ class VenteControleur
         self::verifierLAccesALaPiece($vente);
 
         $vente->load(['details.produit', 'client', 'pointDeVente.entreprise']);
-        $dejaPaye = TresorerieJournal::where('reference_document', $vente->numero_facture)->sum('montant_entree');
+        $dejaPaye = TresorerieJournal::encaissePour($vente);
 
         return response($pdf->recuDeVente($vente, (float) $dejaPaye), 200, [
             'Content-Type' => 'application/pdf',
@@ -945,7 +988,7 @@ class VenteControleur
         self::verifierLAccesALaPiece($vente);
 
         $vendeur = $vente->utilisateur;
-        $dejaPaye = TresorerieJournal::where('reference_document', $vente->numero_facture)->sum('montant_entree');
+        $dejaPaye = TresorerieJournal::encaissePour($vente);
 
         // Le bon de livraison imprimé avec le ticket : celui de cette vente —
         // le bon qu'elle facture, ou un bon de la commande qu'elle solde —, et
@@ -1065,7 +1108,9 @@ class VenteControleur
             $request->validate([
                 'banque_id' => ['required', 'integer', Appartenance::a('codes_journaux', 'id')],
                 'moyen_bancaire' => ['required', 'string', 'in:carte,virement,cheque'],
-                'reference_paiement' => ['required', 'string', 'max:255'],
+                // Facultative (30/11/2026, propriétaire) : « pas d'information
+                // de paiement par défaut », la référence se saisit si on l'a.
+                'reference_paiement' => ['nullable', 'string', 'max:255'],
             ], [
                 'banque_id.required' => 'Veuillez sélectionner la banque.',
                 'moyen_bancaire.required' => 'Veuillez sélectionner le moyen de paiement bancaire.',
@@ -1097,7 +1142,7 @@ class VenteControleur
 
             // 2. Supprimer les anciens détails et écritures de trésorerie
             VenteDetail::where('vente_id', $vente->id)->delete();
-            TresorerieJournal::where('reference_document', $vente->numero_facture)->delete();
+            TresorerieJournal::deLEntreprise(TresorerieJournal::entrepriseDeLaPiece($vente))->where('reference_document', $vente->numero_facture)->delete();
 
             // 3. Recalculer avec les nouveaux articles
             $montantHt = 0;
@@ -1227,7 +1272,7 @@ class VenteControleur
                     'remise_taux' => $remiseLigne,
                     'montant_tva' => $tva,
                     'montant_ttc' => $ht + $tva,
-                ]);
+                ] + self::intervenantDeLaLigne($article) + self::patientDeLaLigne($article, $request));
 
                 self::copierTaxesProduitSurLigne($detail, $produit);
                 if (!$produit) {
@@ -1729,6 +1774,18 @@ class VenteControleur
             ->with('succes', "Facture d'avoir générée avec succès ! Les stocks et écritures comptables inverses ont été validés.");
     }
 
+    /**
+     * Le taux d'une saisie libre : TEE/TCE/RME sont exonérés légalement, les
+     * autres régimes appliquent le taux normal. Une seule règle pour la ligne
+     * et pour le total de la facture.
+     */
+    private static function tauxLigneLibre(): float
+    {
+        $regimeFiscal = Auth::user()->entreprise?->regime_imposition;
+
+        return in_array($regimeFiscal, Produit::REGIMES_EXONERATION_LEGALE, true) ? 0.0 : 18.0;
+    }
+
     /** Le refus opposé à tout geste sur une pièce annulée (26/10/2026). */
     private static function refusSiAnnulee(Vente $vente): ?RedirectResponse
     {
@@ -1767,7 +1824,7 @@ class VenteControleur
         }
 
         $vente->forceFill(['statut' => Vente::STATUT_ANNULEE]
-            + (\Illuminate\Support\Facades\Schema::hasColumn('ventes', 'motif_annulation') ? ['motif_annulation' => $donnees['motif']] : []))
+            + (\App\Support\Structure::aColonne('ventes', 'motif_annulation') ? ['motif_annulation' => $donnees['motif']] : []))
             ->save();
 
         $this->journaliser('annulation_commande_vente', 'Vente', $vente->id);
@@ -1831,7 +1888,7 @@ class VenteControleur
      * a été payée en espèces, le remboursement. Partagé par l'avoir et par
      * l'annulation d'une facture non normalisée (16/10/2026).
      */
-    private static function etablirUnAvoirTotal(Vente $vente, string $raison): int
+    public static function etablirUnAvoirTotal(Vente $vente, string $raison): int
     {
         $avoirId = null;
 
@@ -2087,6 +2144,224 @@ class VenteControleur
     /**
      * Passer un devis/commande au statut Envoyé.
      */
+    /**
+     * Le prestataire externe et les patients saisis (24/11/2026). Un nom
+     * nouveau devient un tiers : prestataire (hôpital, clinique) ou patient.
+     *
+     * @return array{0: ?int, 1: array<string, int>} [prestataire, clé saisie => patient]
+     */
+    private function resoudrePrestataireEtPatients(Request $request, $entreprise, int $siteId): array
+    {
+        $prestataireId = null;
+        if ($request->filled('prestataire_id')) {
+            $choisi = Client::where('entreprise_id', $entreprise->id)->whereKey((int) $request->input('prestataire_id'))->first();
+            if ($choisi) {
+                // Un client existant choisi comme prestataire le devient.
+                if (! $choisi->est_apporteur) {
+                    $choisi->forceFill(['est_apporteur' => true])->save();
+                }
+                $prestataireId = $choisi->id;
+            }
+        }
+        if (! $prestataireId && trim((string) $request->input('prestataire_nom')) !== '') {
+            $prestataireId = $this->tiersParNom($entreprise, trim((string) $request->input('prestataire_nom')), true);
+        }
+
+        $patients = [];
+        foreach ((array) $request->input('patients', []) as $cle) {
+            $cle = trim((string) $cle);
+            if (str_starts_with($cle, 'id:')) {
+                $id = Client::where('entreprise_id', $entreprise->id)->whereKey((int) substr($cle, 3))->value('id');
+            } elseif (str_starts_with($cle, 'nom:') && trim(substr($cle, 4)) !== '') {
+                $id = $this->tiersParNom($entreprise, mb_substr(trim(substr($cle, 4)), 0, 150), false);
+            } else {
+                $id = null;
+            }
+            if ($id) {
+                $patients[$cle] = (int) $id;
+            }
+        }
+
+        return [$prestataireId ? (int) $prestataireId : null, $patients];
+    }
+
+    /** Le tiers de ce nom, ou un nouveau, numéroté comme tout client. */
+    private function tiersParNom($entreprise, string $nom, bool $prestataire): int
+    {
+        $existant = Client::where('entreprise_id', $entreprise->id)->where('nom', $nom)
+            ->where('est_apporteur', $prestataire)->value('id');
+        if ($existant) {
+            return (int) $existant;
+        }
+        $compte = \App\Modules\Admin\Services\ImputationService::compteDeTiers($entreprise, 'client', null);
+
+        return (int) Client::create([
+            'entreprise_id' => $entreprise->id,
+            'nom' => $nom,
+            'type_facturation' => $prestataire ? 'B2B' : 'B2C',
+            'compte_comptable' => $compte,
+            'numero_tiers' => \App\Modules\Admin\Services\NumerotationTiersService::pourClient($entreprise, (string) $compte, $nom),
+            'est_apporteur' => $prestataire,
+        ])->id;
+    }
+
+    /**
+     * Plusieurs patients sans prestataire : une facture par patient, avec les
+     * lignes affectées à chacun (24/11/2026, choix du propriétaire).
+     */
+    private function uneFactureParPatient(Request $request, array $patients): RedirectResponse
+    {
+        $articles = array_values((array) $request->input('articles', []));
+        $sansPatient = array_filter($articles, fn ($a) => ! isset($patients[(string) ($a['patient'] ?? '')]));
+        if ($sansPatient !== []) {
+            return back()->withInput()->with('error', 'Sans prestataire externe, chaque patient reçoit sa propre facture : affectez chaque analyse à un patient (« Pour : … »).');
+        }
+
+        $faites = 0;
+        $derniere = null;
+        foreach ($patients as $cle => $id) {
+            $lignes = array_values(array_filter($articles, fn ($a) => (string) ($a['patient'] ?? '') === (string) $cle));
+            if ($lignes === []) {
+                continue;
+            }
+            $sous = $request->duplicate();
+            $sous->setLaravelSession($request->session());
+            $sous->setUserResolver($request->getUserResolver());
+            $sous->setRouteResolver($request->getRouteResolver());
+            $sous->merge(['patients' => ['id:' . $id], 'prestataire_id' => null, 'prestataire_nom' => null,
+                'articles' => array_map(fn ($a) => array_merge($a, ['patient' => 'id:' . $id]), $lignes), '_par_patient' => 1, 'montant_paye' => null,
+                // Un jeton anti-double-envoi par facture de patient : le même
+                // jeton aurait fait refuser la deuxième.
+                'jeton_envoi' => $request->filled('jeton_envoi') ? substr((string) $request->input('jeton_envoi'), 0, 50) . '-p' . $id : null]);
+            $avant = Vente::withoutGlobalScopes()->max('id');
+            $derniere = $this->enregistrer($sous);
+            if ((int) Vente::withoutGlobalScopes()->max('id') > (int) $avant) {
+                $faites++;
+            } else {
+                return $derniere;
+            }
+        }
+
+        return ($derniere ?? back())->with('succes', $faites . ' facture(s) établie(s) : une par patient.');
+    }
+
+    /** Les patients d'une facture (table `vente_patients`). */
+    private static function rattacherLesPatients(int $venteId, Request $request): void
+    {
+        $patients = (array) $request->attributes->get('patients_vente', []);
+        if ($patients === [] || ! \App\Support\Structure::aTable('vente_patients')) {
+            return;
+        }
+        foreach (array_unique(array_values($patients)) as $clientId) {
+            \App\Modules\Admin\Modeles\VentePatient::firstOrCreate(['vente_id' => $venteId, 'client_id' => (int) $clientId]);
+        }
+    }
+
+    /** Le patient de la ligne (« Pour : … »), s'il est l'un des patients de la facture. */
+    private static function patientDeLaLigne(array $article, Request $request): array
+    {
+        $patients = (array) $request->attributes->get('patients_vente', []);
+        $cle = (string) ($article['patient'] ?? '');
+        if ($patients === [] || ! \App\Support\Structure::aColonne('vente_details', 'patient_id')) {
+            return [];
+        }
+        if (isset($patients[$cle])) {
+            return ['patient_id' => $patients[$cle]];
+        }
+
+        // Un seul patient : toutes ses lignes sont les siennes.
+        return count($patients) === 1 ? ['patient_id' => reset($patients)] : [];
+    }
+
+    /**
+     * Qui a réalisé la prestation de cette ligne (module « prestataires » de
+     * l'espace sur mesure, 23/11/2026). Seulement un prestataire de
+     * l'entreprise ; sinon rien n'est écrit.
+     */
+    private static function intervenantDeLaLigne(array $article): array
+    {
+        $entreprise = Auth::user()?->entreprise;
+        if (empty($article['intervenant_id']) || ! \App\Modules\Admin\Modeles\Intervenant::moduleActif($entreprise)) {
+            return [];
+        }
+        $id = \App\Modules\Admin\Modeles\Intervenant::where('entreprise_id', $entreprise->id)->whereKey((int) $article['intervenant_id'])->value('id');
+
+        return $id ? ['intervenant_id' => (int) $id] : [];
+    }
+
+    /**
+     * Le site où se fait la vente (23/11/2026, O'Super prix).
+     *
+     * La fiche article disait 13 sacs, la vente « disponible 0 » : le site de
+     * la vente n'était pas un vrai site. Un caissier sans affectation n'en
+     * avait aucun ; un administrateur en affichage « Tous les sites » vendait
+     * sur le site « tout ». Le stock se cherchait donc là où il n'y en a pas.
+     *
+     * Ordre : le site du membre affecté ; sinon le site actif s'il est un vrai
+     * site de l'entreprise ; sinon le site d'ouverture ; sinon, s'il n'y en a
+     * qu'un, le seul site de l'entreprise ; sinon le premier par nom (jamais un
+     * site inventé : son nom part à la DGI).
+     */
+    private static function siteDeVente($entreprise): ?int
+    {
+        $utilisateur = Auth::user();
+        $sites = PointDeVente::where('entreprise_id', $entreprise->id);
+        $estDeLEntreprise = fn ($id) => $id && is_numeric($id) && (clone $sites)->whereKey((int) $id)->exists();
+
+        if ($utilisateur->estCaissier() || $utilisateur->estAffecteAUnSite()) {
+            if ($estDeLEntreprise($utilisateur->point_de_vente_id)) {
+                return (int) $utilisateur->point_de_vente_id;
+            }
+        } else {
+            foreach ([session('point_de_vente_actif_id'), $utilisateur->pointDeVenteDOuverture()] as $candidat) {
+                if ($estDeLEntreprise($candidat)) {
+                    return (int) $candidat;
+                }
+            }
+        }
+
+        $id = (clone $sites)->orderBy('nom')->value('id');
+
+        return $id ? (int) $id : null;
+    }
+
+    /**
+     * Où se trouve le stock qui manque ici (23/11/2026, O'Super prix) : la
+     * fiche article montrait 13, la vente disait 0. Le stock est tenu par
+     * site ; l'entrée avait été faite sur un autre site que celui de la vente.
+     * Le message le dit, avec le site, pour qu'on sache quoi faire.
+     */
+    private static function ouEstLeStock(Produit $produit, int $pointDeVenteId): string
+    {
+        $site = PointDeVente::whereKey($pointDeVenteId)->value('nom');
+        $ailleurs = \App\Modules\Admin\Modeles\Stock::where('produit_id', $produit->id)
+            ->where('point_de_vente_id', '!=', $pointDeVenteId)
+            ->where('quantite_disponible', '>', 0)
+            ->with('pointDeVente:id,nom')
+            ->get()
+            ->map(fn ($s) => rtrim(rtrim(number_format((float) $s->quantite_disponible, 3, ',', ' '), '0'), ',') . ' sur « ' . ($s->pointDeVente?->nom ?? 'un autre site') . ' »');
+
+        $texte = $site ? " Vente sur le site « {$site} »." : '';
+        if ($ailleurs->isNotEmpty()) {
+            $texte .= ' Le stock est ailleurs : ' . $ailleurs->implode(', ') . '. Faites un transfert vers ce site, ou vendez depuis le site qui a le stock.';
+        }
+
+        return $texte;
+    }
+
+    /** La facture envoyée au client par e-mail, en PDF (23/11/2026). */
+    public function envoyerParEmail(Vente $vente): RedirectResponse
+    {
+        abort_unless($vente->pointDeVente->entreprise_id === Auth::user()->entreprise_id, 404);
+
+        [$ok, $message] = app(\App\Modules\Admin\Services\EnvoiFactureClientService::class)->envoyer($vente);
+        if ($ok) {
+            $this->journaliser('facture_envoyee_client', 'Vente', $vente->id);
+        }
+
+        return back()->with($ok ? 'succes' : 'erreur', $message);
+    }
+
     public function envoyer(Vente $vente): RedirectResponse
     {
         abort_unless($vente->pointDeVente->entreprise_id === Auth::user()->entreprise_id, 404);
@@ -2841,5 +3116,25 @@ class VenteControleur
         }
 
         return response()->json($grouped);
+    }
+
+    /**
+     * Supprimer une facture saisie par erreur (30/11/2026) : l'administrateur
+     * de l'entreprise seulement ; stock et écritures contre-passés,
+     * règlements retirés, action tracée. Une pièce certifiée est refusée.
+     */
+    public function supprimerFacture(Vente $vente): RedirectResponse
+    {
+        abort_unless($vente->pointDeVente?->entreprise_id === Auth::user()->entreprise_id, 404);
+        abort_unless(Auth::user()->role === 'admin', 403, 'Seul l\'administrateur de l\'entreprise peut supprimer une facture.');
+
+        if ($refus = \App\Modules\Admin\Services\SuppressionPieceService::refusVente($vente)) {
+            return back()->with('erreur', $refus);
+        }
+
+        $numero = $vente->numero_facture;
+        \App\Modules\Admin\Services\SuppressionPieceService::supprimerVente($vente);
+
+        return back()->with('succes', "Facture {$numero} supprimée : stock et écritures contre-passés, règlements retirés.");
     }
 }

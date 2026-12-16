@@ -46,7 +46,7 @@ class ChangementMotDePasseControleur extends Controller
             match ($utilisateur->role) {
                 'superadmin' => route('superadmin.tableau_de_bord'),
                 'admin'      => route('admin.tableau_de_bord'),
-                'caissier'   => route('caissier.tableau_de_bord'),
+                'caissier'   => \App\Modules\Authentification\Regles\Habilitations::accueil(Auth::user()),
                 default      => route('connexion'),
             }
         )->with('succes', 'Votre mot de passe a été mis à jour avec succès !');

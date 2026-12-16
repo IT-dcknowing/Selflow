@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Gestion FNE')
-@section('topbar_titre', 'SuperAdmin — Gestion des clés FNE (DGI)')
+@section('topbar_titre', 'SuperAdmin · Gestion des clés FNE (DGI)')
 
 @section('styles')
 <style>
@@ -106,10 +106,12 @@
                 <th style="text-align:left; padding:12px 14px; font-size:12px; text-transform:uppercase; color:var(--text-3);">Déclaration du compte</th>
                 <th style="text-align:left; padding:12px 14px; font-size:12px; text-transform:uppercase; color:var(--text-3);">Timbre</th>
                 <th style="text-align:left; padding:12px 14px; font-size:12px; text-transform:uppercase; color:var(--text-3);">Téléchargement FNE</th>
+                {{-- La route de normalisation (01/12/2026) : API ou robot, l'une coupe l'autre. --}}
+                <th style="text-align:left; padding:12px 14px; font-size:12px; text-transform:uppercase; color:var(--text-3);">Normalisation</th>
                 {{-- La dernière colonne ouvre les accès du compte FNE et les clés API. --}}
                 <th style="text-align:right; padding:12px 14px; font-size:12px; text-transform:uppercase; color:var(--text-3); position:sticky; right:0; background:#f8fafc; box-shadow:-6px 0 8px -6px rgba(0,0,0,.15);">COMPTE FNE</th>
             </tr>
-            <tr><th colspan="8" style="padding:10px 12px;background:#fff;">
+            <tr><th colspan="9" style="padding:10px 12px;background:#fff;">
                 <div style="display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:8px;">
                     <div style="position:relative;">
     <button type="button" class="form-control" id="boutonListeEntreprisesFne" onclick="basculerListeEntreprisesFne()" style="text-align:left;display:flex;justify-content:space-between;align-items:center;">
@@ -195,7 +197,7 @@
                         @csrf
                         <input type="hidden" name="timbre_quittance" value="{{ $row['timbre_quittance'] ? '0' : '1' }}">
                         <button type="submit" class="btn btn-outline"
-                                style="font-size:11.5px; padding:5px 9px; white-space:nowrap; color:{{ $row['timbre_quittance'] ? 'var(--success)' : 'var(--text-3)' }};"
+                                style="font-size:11.5px; padding:5px 9px; white-space:nowrap; {{ $row['timbre_quittance'] ? 'color:#047857; border-color:#6ee7b7; background:#ecfdf5; font-weight:700;' : 'color:var(--text-3);' }}"
                                 title="Reporter l'option cochée sur l'espace FNE de l'entreprise">
                             <i class="fas {{ $row['timbre_quittance'] ? 'fa-toggle-on' : 'fa-toggle-off' }}"></i>
                             {{ $row['timbre_quittance'] ? 'Appliqué' : 'Non appliqué' }}
@@ -206,7 +208,8 @@
                     <form method="POST" action="{{ route('superadmin.fne.telechargement', $row['entreprise']) }}" style="margin:0;">
                         @csrf
                         <input type="hidden" name="telechargement_actif" value="{{ $row['telechargement_actif'] ? '0' : '1' }}">
-                        <button type="submit" class="btn btn-outline" style="font-size:11.5px;padding:5px 9px;white-space:nowrap;">
+                        {{-- Ce qui est activé se lit en vert (24/11/2026). --}}
+                        <button type="submit" class="btn btn-outline" style="font-size:11.5px;padding:5px 9px;white-space:nowrap; {{ $row['telechargement_actif'] ? 'color:#047857; border-color:#6ee7b7; background:#ecfdf5; font-weight:700;' : 'color:var(--text-3);' }}">
                             <i class="fas {{ $row['telechargement_actif'] ? 'fa-toggle-on' : 'fa-toggle-off' }}"></i>
                             {{ $row['telechargement_actif'] ? 'Activé' : 'Désactivé' }}
                         </button>
@@ -215,19 +218,53 @@
                         <div style="font-size:10px;color:#b45309;margin-top:4px;">NCC / mot de passe manquant</div>
                     @endif
                 </td>
+                <td style="white-space:nowrap;">
+                    @php $__robot = $row['route_normalisation'] === 'robot'; @endphp
+                    <form method="POST" action="{{ route('superadmin.fne.route_normalisation', $row['entreprise']) }}" style="margin:0; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                        @csrf
+                        <button type="submit" name="route_normalisation" value="api" class="btn btn-outline" style="font-size:11.5px;padding:5px 9px; {{ !$__robot ? 'color:#047857; border-color:#6ee7b7; background:#ecfdf5; font-weight:700;' : 'color:var(--text-3);' }}" title="Normalisation par l'API (clés) — le robot est coupé">
+                            <i class="fas fa-plug"></i> API
+                        </button>
+                        <button type="submit" name="route_normalisation" value="robot" class="btn btn-outline" style="font-size:11.5px;padding:5px 9px; {{ $__robot ? 'color:#1d4ed8; border-color:#93c5fd; background:#eff6ff; font-weight:700;' : 'color:var(--text-3);' }}"
+                                @if(!$row['telechargement_actif']) disabled title="Activez d'abord le téléchargement FNE" @else title="Normalisation par le robot du portail — l'API est coupée" @endif>
+                            <i class="fas fa-robot"></i> Robot
+                        </button>
+                        @if($__robot)
+                            {{-- La fiche du robot (01/12/2026) : le portail (test par défaut ;
+                                 la production purge les données de test, mot de passe dans la
+                                 page) et le geste (enregistrer sur la FNE, ou normaliser). --}}
+                            <div style="flex-basis:100%; display:flex; flex-direction:column; gap:4px; margin-top:4px; padding:6px 8px; border:1px solid #bfdbfe; border-radius:8px; background:#f8fbff; font-size:11.5px;">
+                                <label style="display:flex; gap:6px; align-items:center;">Portail
+                                    <select name="portail_normalisation_robot" onchange="var p=this.closest('form').querySelector('.mdp-prod'); if(p) p.style.display = (this.value === 'production' && this.dataset.actuel !== 'production') ? 'flex' : 'none';" data-actuel="{{ $row['portail_normalisation_robot'] }}"
+                                            style="font-size:11.5px;padding:3px 6px;border:1px solid #93c5fd;border-radius:6px; {{ $row['portail_normalisation_robot'] === 'production' ? 'color:#b91c1c; font-weight:700;' : 'color:#7c3aed; font-weight:700;' }}">
+                                        <option value="test" @selected($row['portail_normalisation_robot'] !== 'production')>Test</option>
+                                        <option value="production" @selected($row['portail_normalisation_robot'] === 'production')>Production</option>
+                                    </select>
+                                </label>
+                                <label style="display:flex; gap:6px; align-items:center;"><input type="radio" name="mode_normalisation_robot" value="sauvegarder" @checked(($row['mode_normalisation_robot'] ?? 'sauvegarder') !== 'generer')> Enregistrer sur la FNE (sans certifier)</label>
+                                <label style="display:flex; gap:6px; align-items:center;"><input type="radio" name="mode_normalisation_robot" value="generer" @checked(($row['mode_normalisation_robot'] ?? 'sauvegarder') === 'generer')> Normaliser directement</label>
+                                <div class="mdp-prod" style="display:none; flex-direction:column; gap:3px; color:#b91c1c;">
+                                    <span>Passer en production supprime les factures, écritures et mouvements de test.</span>
+                                    <input type="password" name="mot_de_passe" placeholder="Votre mot de passe" autocomplete="current-password" style="font-size:11.5px;padding:3px 6px;border:1px solid #fca5a5;border-radius:6px;">
+                                </div>
+                                <button type="submit" name="route_normalisation" value="robot" class="btn btn-primary" style="font-size:11px;padding:4px 8px;">Enregistrer la fiche du robot</button>
+                            </div>
+                        @endif
+                    </form>
+                </td>
                 <td style="text-align:right; position:sticky; right:0; background:#fff; box-shadow:-6px 0 8px -6px rgba(0,0,0,.15);">
                     {{-- L'identifiant public, et non le numéro de ligne : les routes de
                          l'entreprise se lient par `uuid` (IdentifiantOpaque). Avec le
                          numéro, chaque appel du modal répondait 404, et l'écran le
                          prenait pour une coupure réseau. --}}
                     <button class="btn btn-outline" style="font-size:12px; padding:6px 10px;"
-                            onclick="ouvrirModalGestion(@js($row['entreprise']->getRouteKey()), @js($row['entreprise']->nom))">
+                            onclick="ouvrirModalGestion(@js($row['entreprise']->getRouteKey()), @js($row['entreprise']->nom), @js($row['credential']?->portail_releve ?? ''), @js(\App\Modules\Admin\Services\AdressePortailFne::enProduction($row['credential']) ? 'production' : 'test'))">
                         <i class="fas fa-gear"></i> Gérer le compte
                     </button>
                 </td>
             </tr>
             @empty
-            <tr><td colspan="8" style="padding:30px; text-align:center; color:var(--text-3);">Aucune entreprise.</td></tr>
+            <tr><td colspan="9" style="padding:30px; text-align:center; color:var(--text-3);">Aucune entreprise.</td></tr>
             @endforelse
         </tbody>
     </table>
@@ -280,6 +317,19 @@
 </form>
                     <div id="accesFneFourniLe" style="font-size:11px; color:var(--text-3); margin-top:8px;"></div>
                     <div id="accesFneMessage" style="font-size:12px; color:var(--text-3); margin-top:8px;">Chargement des accès…</div>
+                </div>
+
+                {{-- Où chercher les factures (24/11/2026) : même sans aucune clé. --}}
+                <div style="margin-bottom:18px; padding:14px; border:1px solid var(--border); border-radius:10px; background:#fffbeb;">
+                    <h4 style="font-size:14px; margin:0 0 4px;"><i class="fas fa-satellite-dish" style="color:#d97706;"></i> Portail où chercher les factures</h4>
+                    <p style="font-size:12px; color:var(--text-2); margin:0 0 10px;">Le robot se connecte au portail FNE avec le NCC et le mot de passe : il n'a pas besoin de clé. Cochez le portail où se trouve le compte de l'entreprise.
+                        Actuellement : <strong id="portailActuel"></strong>.</p>
+                    <form method="POST" id="formPortail" style="display:flex; gap:8px; flex-wrap:wrap; margin:0;">
+                        @csrf
+                        <button type="submit" name="portail_releve" value="test" class="btn btn-outline btn-portail" data-valeur="test" style="font-size:12px;"><i class="fas fa-flask"></i> Test</button>
+                        <button type="submit" name="portail_releve" value="production" class="btn btn-outline btn-portail" data-valeur="production" style="font-size:12px;"><i class="fas fa-industry"></i> Production</button>
+                        <button type="submit" name="portail_releve" value="auto" class="btn btn-outline btn-portail" data-valeur="" style="font-size:12px;"><i class="fas fa-rotate-left"></i> Par défaut (production)</button>
+                    </form>
                 </div>
 
                 <div style="margin-bottom:18px; padding-bottom:18px; border-bottom:1px solid var(--border);">
@@ -345,8 +395,16 @@ function afficherErreurMdp(message) {
     document.getElementById('erreurMdp').style.display = 'block';
 }
 
-function ouvrirModalGestion(entrepriseId, nom) {
+function ouvrirModalGestion(entrepriseId, nom, portailChoisi, portailEffectif) {
     entrepriseCourante = entrepriseId;
+    // Le portail des relevés (24/11/2026).
+    document.getElementById('formPortail').action = "{{ route('superadmin.fne.portail', ':id') }}".replace(':id', encodeURIComponent(entrepriseId));
+    document.getElementById('portailActuel').textContent = (portailEffectif === 'production' ? 'PRODUCTION' : 'TEST') + (portailChoisi ? ' (choisi)' : ' (déduit des clés)');
+    document.querySelectorAll('.btn-portail').forEach(function (b) {
+        const choisi = b.dataset.valeur === (portailChoisi || '');
+        b.classList.toggle('btn-primary', choisi);
+        b.classList.toggle('btn-outline', !choisi);
+    });
     motDePasseValide = null;
     document.getElementById('modalEntNom').textContent = nom;
     document.getElementById('etapeMotDePasse').style.display = 'block';
@@ -491,7 +549,6 @@ function soumettreCle(type) {
         const confirmMsg = "⚠️ ATTENTION : Vous êtes sur le point d'activer la clé API de PRODUCTION.\n\n" +
                            "Cette action va basculer l'entreprise en mode réel (DGI officiel) et SUPPRIMER DÉFINITIVEMENT toutes les factures, avoirs et achats de test (sandbox) enregistrés pour repartir sur une base saine et propre.\n\n" +
                            "Confirmez-vous cette opération de passage en production ?";
-        if (!confirm(confirmMsg)) return;
     }
 
     const form = document.createElement('form');
@@ -508,7 +565,6 @@ function soumettreCle(type) {
 
 function supprimerCle(type) {
     if (!motDePasseValide) return;
-    if (!confirm(`Confirmez-vous la suppression de la clé ${type} ? Cette action est irréversible.`)) return;
 
     const form = document.createElement('form');
     form.method = 'POST';

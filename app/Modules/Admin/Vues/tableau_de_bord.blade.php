@@ -9,7 +9,7 @@
 <div class="page-header" style="margin-bottom:12px;">
     <div>
         <h1 style="font-size:22px; font-weight:800; display:flex; align-items:center; gap:10px;">
-            <span style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#002B5C,#1e40af);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:18px;">
+            <span style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--primary, #002B5C),var(--marque-800, #1e40af));display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:18px;">
                 <i class="fas fa-chart-pie"></i>
             </span>
             Bonjour, {{ auth()->user()->prenom ?? auth()->user()->nom }}
@@ -37,7 +37,7 @@
 
     {{-- Mois --}}
     <select id="filtre-mois" style="padding:7px 12px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;font-family:inherit;color:#374151;background:#fff;cursor:pointer;outline:none;" onchange="appliquerFiltresTdb()">
-        <option value="tous">— Tous les mois —</option>
+        <option value="tous">Tous les mois</option>
         @foreach(['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'] as $i => $m)
             <option value="{{ $i + 1 }}">{{ $m }}</option>
         @endforeach
@@ -45,7 +45,7 @@
 
     {{-- Semaine --}}
     <select id="filtre-semaine" style="padding:7px 12px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;font-family:inherit;color:#374151;background:#fff;cursor:pointer;outline:none;" onchange="appliquerFiltresTdb()">
-        <option value="tous">— Toutes les semaines —</option>
+        <option value="tous">Toutes les semaines</option>
         @for($s = 1; $s <= 53; $s++)
             <option value="{{ $s }}">Semaine {{ $s }}</option>
         @endfor
@@ -53,7 +53,7 @@
 
     {{-- Jour --}}
     <select id="filtre-jour" style="padding:7px 12px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:13px;font-family:inherit;color:#374151;background:#fff;cursor:pointer;outline:none;" onchange="appliquerFiltresTdb()">
-        <option value="tous">— Tous les jours —</option>
+        <option value="tous">Tous les jours</option>
         @for($j = 1; $j <= 31; $j++)
             <option value="{{ $j }}">Jour {{ $j }}</option>
         @endfor
@@ -63,7 +63,7 @@
         <i class="fas fa-rotate-left"></i> Reset
     </button>
 
-    <span id="tdb-filtre-badge" style="display:none;background:#EFF6FF;color:#1D4ED8;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;border:1px solid #BFDBFE;">
+    <span id="tdb-filtre-badge" style="display:none;background:#EFF6FF;color:var(--marque-700, #1d4ed8);font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;border:1px solid #BFDBFE;">
         <i class="fas fa-circle-dot" style="font-size:8px;margin-right:4px;"></i>
         <span id="tdb-filtre-label"></span>
     </span>
@@ -383,7 +383,7 @@ function updateWeeksSelect() {
     const moisVal = moisSelect.value;
     const selectedWeek = semaineSelect.value;
 
-    semaineSelect.innerHTML = '<option value="tous">— Toutes les semaines —</option>';
+    semaineSelect.innerHTML = '<option value="tous">Toutes les semaines</option>';
 
     if (moisVal === 'tous') {
         for (let s = 1; s <= 53; s++) {

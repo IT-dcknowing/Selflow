@@ -58,9 +58,13 @@ class SuperadminSwitchControleur
             ])
             ->when($request->filled('q'), function ($q) use ($request) {
                 $mot = '%' . $request->string('q') . '%';
+                $anciens = Entreprise::idsParAncienNom((string) $request->string('q'));
                 $q->where(fn ($w) => $w->where('nom', 'like', $mot)
+                    ->orWhereIn('id', $anciens)
                     ->orWhereHas('utilisateurs', fn ($u) => $u->where('email', 'like', $mot)->orWhere('nom', 'like', $mot)));
             })
+            // Par point de vente (08/12/2026).
+            ->when($request->filled('pdv'), fn ($q) => $q->whereHas('pointsDeVente', fn ($p) => $p->where('nom', 'like', '%' . $request->string('pdv') . '%')))
             ->when($request->input('statut') === 'actif', fn ($q) => $q->where(fn ($w) => $w->whereNull('statut')->orWhere('statut', '!=', 'bloque')))
             ->when($request->input('statut') === 'bloque', fn ($q) => $q->where('statut', 'bloque'))
             ->orderBy('nom');
@@ -75,7 +79,7 @@ class SuperadminSwitchControleur
         return view('admin::superadmin.switch.index', [
             'entreprises' => $requete->paginate(20)->withQueryString(),
             'kpi'         => $kpi,
-            'filtres'     => $request->only(['q', 'statut']),
+            'filtres'     => $request->only(['q', 'statut', 'pdv']),
         ]);
     }
 
@@ -197,7 +201,9 @@ class SuperadminSwitchControleur
         // renvoyer proprement vers l'espace correspondant à la session courante.
         if (!is_array($incarnation) || empty($incarnation['superadmin_id'])) {
             if (Auth::user()?->estSuperAdmin()) {
-                return redirect()->route('superadmin.tableau_de_bord');
+                return ($retour = self::retour($request))
+                    ? redirect()->to($retour)
+                    : redirect()->route('superadmin.tableau_de_bord');
             }
 
             return redirect()->route('accueil')
@@ -227,6 +233,29 @@ class SuperadminSwitchControleur
         $request->session()->regenerate();
         $request->session()->forget([self::SESSION, 'point_de_vente_actif_id', 'point_de_vente_actif_nom', 'apercu_pdv_id', 'apercu_pdv_nom']);
 
+        if ($retour = self::retour($request)) {
+            // Venu d'une page superadmin ouverte dans un autre onglet
+            // (`VerifierRole`) : on y retourne, et on dit pourquoi.
+            return redirect()->to($retour)->with('avertissement',
+                "L'assistance dans l'espace de « " . ($incarnation['entreprise'] ?? 'l\'entreprise') . ' » est terminée : '
+                . 'vous êtes revenu à votre espace superadministrateur. Les onglets restés sur cette entreprise vous rendront à votre espace.');
+        }
+
         return redirect()->route('superadmin.switch.index')->with('succes', 'Vous êtes revenu à votre espace superadministrateur.');
+    }
+
+    /**
+     * La page superadmin où revenir après l'assistance, si elle est sûre :
+     * une adresse de ce site, sous `/superadmin`, jamais une autre origine.
+     */
+    private static function retour(Request $request): ?string
+    {
+        $retour = (string) $request->query('retour', '');
+
+        if ($retour === '' || ! str_starts_with($retour, '/superadmin') || str_contains($retour, '//') || str_contains($retour, '\\')) {
+            return null;
+        }
+
+        return $retour;
     }
 }

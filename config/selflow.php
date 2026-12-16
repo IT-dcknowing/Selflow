@@ -7,6 +7,43 @@
 return [
 
     /*
+    | Le numéro du service assistance, donné à l'utilisateur quand une tâche
+    | de fond (relevé du portail FNE…) échoue. Le détail technique va au
+    | journal ; l'écran ne montre que ce message et ce numéro.
+    */
+    // Les conditions d'utilisation à accepter avant d'accéder (30/11/2026).
+    // Coupées dans les épreuves (phpunit.xml) : un test dédié les rallume.
+    'conditions_obligatoires' => (bool) env('SELFLOW_CONDITIONS_OBLIGATOIRES', true),
+
+    'assistance_telephone' => env('SELFLOW_ASSISTANCE_TELEPHONE', '07 67 13 19 93'),
+
+    /*
+    | Selflow sur mesure (23/11/2026) : les sous-domaines se créent sous
+    | `domaine_racine` ; `ip_serveur` et `cible_cname` sont ce qu'on inscrit
+    | dans les DNS d'un domaine propre, et ce que vérifie le superadmin.
+    */
+    /*
+    | L'API de cPanel, pour créer l'adresse d'un espace sur mesure depuis le
+    | superadmin (23/11/2026). `dossier_selflow` : la racine du document de
+    | selflow.dc-knowing.com, relative au dossier personnel (ex.
+    | public_html/Selflow/public). Sans jeton, la procédure reste manuelle.
+    */
+    'cpanel' => [
+        'hote'            => env('CPANEL_HOTE'),
+        'utilisateur'     => env('CPANEL_UTILISATEUR'),
+        'jeton'           => env('CPANEL_JETON'),
+        'dossier_selflow' => env('CPANEL_DOSSIER_SELFLOW'),
+    ],
+
+    'sur_mesure' => [
+        // Selflow est servi à selflow.dc-knowing.com : les espaces prennent la
+        // forme formen.dc-knowing.com.
+        'domaine_racine' => env('SELFLOW_DOMAINE_RACINE', 'dc-knowing.com'),
+        'ip_serveur'     => env('SELFLOW_IP_SERVEUR'),
+        'cible_cname'    => env('SELFLOW_CIBLE_CNAME', 'selflow.dc-knowing.com'),
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | URL de l'API COMPTAFLOW
     |--------------------------------------------------------------------------
@@ -98,6 +135,7 @@ return [
         'client_collectif'      => '411000', // Clients
         'fournisseur_collectif' => '401000', // Fournisseurs
         'vente_defaut'          => '701000', // Ventes (compte générique si le produit n'a pas de compte dédié)
+        'service_defaut'        => '706000', // Services vendus : ligne hors catalogue d'une entreprise de services
         'achat_defaut'          => '601000', // Achats (compte générique si le produit n'a pas de compte dédié)
         // La TVA collectée se range selon ce qui a été vendu : la marchandise
         // et le produit fini en 4431, la prestation de services en 4432, les
@@ -232,6 +270,21 @@ return [
         | rempli, chaque passage échouerait et remplirait le journal d'erreurs
         | qui ne veulent rien dire. On l'allume quand le scraper est prêt.
         */
+        // La normalisation par le robot (30/11/2026) : éteinte par défaut.
+        // « portail » : « test » (défaut, 01/12/2026, propriétaire : « d'abord
+        // l'environnement de développement ») — une pièce certifiée sur le test
+        // ne normalise pas la vente ; « production » une fois validé.
+        // « mode » : « generer » fait certifier, « sauvegarder » saisit et
+        // sauvegarde sans certifier.
+        'normalisation_robot' => [
+            // Interrupteur général (coupe le robot partout). La route se choisit
+            // par entreprise dans Superadmin › Gestion FNE (01/12/2026).
+            'actif'   => filter_var(env('PORTAIL_FNE_NORMALISATION_ROBOT', true), FILTER_VALIDATE_BOOL),
+            'portail' => env('PORTAIL_FNE_NORMALISATION_PORTAIL', 'test'),
+            'mode'    => env('PORTAIL_FNE_NORMALISATION_MODE', 'generer'),
+            'script' => env('PORTAIL_FNE_NORMALISATION_SCRIPT', base_path('SCRAPER-PORTAIL-FNE/normaliser.js')),
+        ],
+
         'scraper' => [
             'actif' => filter_var(env('PORTAIL_FNE_SCRAPER_ACTIF', false), FILTER_VALIDATE_BOOL),
 
@@ -296,6 +349,13 @@ return [
             */
             'ventes_actif' => filter_var(env('PORTAIL_FNE_SCRAPER_VENTES_ACTIF', true), FILTER_VALIDATE_BOOL),
             'ventes_minutes' => (int) env('PORTAIL_FNE_SCRAPER_VENTES_MINUTES', 5),
+
+            // Les heures des passages automatiques des scrapers (23/11/2026).
+            'passages' => env('PORTAIL_FNE_PASSAGES', '01:00,13:00,20:00'),
+
+            // L'hôte du portail de production, si la DGI en donne un distinct de
+            // celui de l'API. Vide : on prend la racine de FNE_API_URL_PRODUCTION.
+            'url_production' => env('FNE_PORTAIL_URL_PRODUCTION', ''),
             'script_ventes' => env('PORTAIL_FNE_SCRAPER_SCRIPT_VENTES', base_path('SCRAPER-PORTAIL-FNE/ventes.js')),
 
             /*
@@ -309,7 +369,7 @@ return [
             | arrière-plan — une fois, verrou de cache à l'appui, quel que soit
             | le nombre d'employés qui se connectent.
             */
-            'releve_a_la_connexion' => filter_var(env('PORTAIL_FNE_RELEVE_A_LA_CONNEXION', true), FILTER_VALIDATE_BOOL),
+            'releve_a_la_connexion' => filter_var(env('PORTAIL_FNE_RELEVE_A_LA_CONNEXION', false), FILTER_VALIDATE_BOOL),
 
             'fraicheur_heures' => (int) env('PORTAIL_FNE_FRAICHEUR_HEURES', 12),
 

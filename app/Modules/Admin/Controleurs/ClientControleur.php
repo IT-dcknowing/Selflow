@@ -13,6 +13,16 @@ use Illuminate\View\View;
 class ClientControleur
 {
 
+    /** Les noms facturés sous « Client divers » (15/12/2026). */
+    public function nomsDivers(Request $request): View
+    {
+        $entreprise = Auth::user()->entreprise;
+        $recherche = trim((string) $request->input('q', ''));
+        $noms = Client::nomsDivers((int) $entreprise->id, $recherche);
+
+        return view('admin::clients.noms_divers', compact('noms', 'recherche'));
+    }
+
     public function index(Request $request): View
     {
         $entreprise = Auth::user()->entreprise;
@@ -38,6 +48,14 @@ class ClientControleur
             });
         }
 
+        // Patients / Prestataires externes (24/11/2026, option « Prestataires »).
+        $typeTiers = $entreprise->aAttribution('apporteurs') ? (string) $request->input('type_tiers', '') : '';
+        if ($typeTiers === 'patients') {
+            $query->where(fn ($q) => $q->where('est_apporteur', false)->orWhereNull('est_apporteur'));
+        } elseif ($typeTiers === 'prestataires') {
+            $query->where('est_apporteur', true);
+        }
+
         $clients = $query->paginate(15, ['*'], 'page_local')->withQueryString();
 
         $clientsComptaflow = Client::where('entreprise_id', $entreprise->id)
@@ -50,7 +68,7 @@ class ClientControleur
 
         $filtreSite = \App\Modules\Admin\Services\SiteConsulte::pourLaVue($site);
 
-        return view('admin::clients.index', compact('clients', 'clientsComptaflow', 'comptes', 'entreprise', 'search', 'filtreSite'));
+        return view('admin::clients.index', compact('clients', 'clientsComptaflow', 'comptes', 'entreprise', 'search', 'filtreSite', 'typeTiers'));
     }
 
     public function creer(Request $request): RedirectResponse
@@ -101,7 +119,7 @@ class ClientControleur
             (string) $request->input('nom')
         );
 
-        Client::create(array_merge(
+        $client = Client::create(array_merge(
             $request->only(['nom', 'type_facturation', 'telephone', 'email', 'adresse', 'ncc', 'rccm', 'regime_imposition', 'compte_comptable']),
             [
                 'entreprise_id' => $entreprise->id,
@@ -111,6 +129,8 @@ class ClientControleur
                 'est_apporteur' => $entreprise->aAttribution('apporteurs') && $request->boolean('est_apporteur'),
             ]
         ));
+
+        $this->enregistrerPreferences($client, $request, $entreprise);
 
         return back()->with('succes', 'Client ajouté avec succès.');
     }
@@ -173,13 +193,40 @@ class ClientControleur
                 'regime_imposition.in' => Entreprise::REGIME_TIERS_INCONNU,
             ]);
 
-            $client->update(array_merge(
-                $request->only(array_merge(['nom', 'type_facturation', 'telephone', 'email', 'adresse', 'rccm', 'regime_imposition'], $entreprise->comptabiliteOuverte() ? ['compte_comptable'] : [])),
-                ['ncc' => Client::nccRetenu($request->input('type_facturation'), $request->input('ncc')), 'est_apporteur' => $entreprise->aAttribution('apporteurs') && $request->boolean('est_apporteur')]
-            ));
+            // Le numéro et le compte corrigés valent aussi pour les écritures
+            // déjà passées (15/12/2026) : voir ReportCompteDeTiersService.
+            $nouveauNumero = \App\Modules\Admin\Services\ReportCompteDeTiersService::numeroSaisi($client, $request->input('numero_tiers'));
+            $ancienNumero = $client->numero_tiers;
+            $ancienCompte = $client->compte_comptable ?: config('selflow.plan_comptable_defaut.client_collectif');
+            $report = \Illuminate\Support\Facades\DB::transaction(function () use ($request, $entreprise, $client, $nouveauNumero, $ancienNumero, $ancienCompte) {
+                $client->update(array_merge(
+                    $request->only(array_merge(['nom', 'type_facturation', 'telephone', 'email', 'adresse', 'rccm', 'regime_imposition'], $entreprise->comptabiliteOuverte() ? ['compte_comptable'] : [])),
+                    ['ncc' => Client::nccRetenu($request->input('type_facturation'), $request->input('ncc')), 'est_apporteur' => $entreprise->aAttribution('apporteurs') && $request->boolean('est_apporteur')]
+                ));
+                if ($nouveauNumero) {
+                    $client->forceFill(['numero_tiers' => $nouveauNumero])->save();
+                }
+
+                return \App\Modules\Admin\Services\ReportCompteDeTiersService::reporter(
+                    $entreprise->id, $ancienNumero, $client->numero_tiers,
+                    $ancienCompte, $client->compte_comptable ?: config('selflow.plan_comptable_defaut.client_collectif')
+                );
+            });
         }
 
-        return back()->with('succes', 'Client modifié avec succès.');
+        $this->enregistrerPreferences($client, $request, $entreprise);
+
+        return back()->with('succes', 'Client modifié avec succès.' . \App\Modules\Admin\Services\ReportCompteDeTiersService::phrase($report ?? []));
+    }
+
+    /** La fiche enrichie d'un espace sur mesure (style, cheveux…), si le module est actif. */
+    private function enregistrerPreferences(Client $client, Request $request, Entreprise $entreprise): void
+    {
+        if (! $request->has('preferences') || ! Client::fichePreferencesActive($entreprise)) {
+            return;
+        }
+
+        $client->forceFill(['preferences' => Client::preferencesDepuis($request->input('preferences')) ?: null])->save();
     }
 
     public function supprimer(Request $request, Client $client): RedirectResponse

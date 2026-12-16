@@ -127,8 +127,7 @@
                         {{ $section->publiee ? 'Retirer' : 'Publier' }}
                     </button>
                 </form>
-                <form method="POST" action="{{ route('superadmin.vitrine.sections.supprimer', $section) }}"
-                      onsubmit="return confirm('Supprimer la section « {{ $section->titre }} » et toutes ses cartes ?');">
+                <form method="POST" action="{{ route('superadmin.vitrine.sections.supprimer', $section) }}">
                     @csrf @method('DELETE')
                     <button type="submit" class="btn btn-sm btn-outline" style="color:#b91c1c;">
                         <i class="fas fa-trash"></i>
@@ -167,8 +166,7 @@
                                         <i class="fas {{ $carte->publiee ? 'fa-eye-slash' : 'fa-eye' }}"></i>
                                     </button>
                                 </form>
-                                <form method="POST" action="{{ route('superadmin.vitrine.cartes.supprimer', $carte) }}"
-                                      onsubmit="return confirm('Supprimer cette carte ?');">
+                                <form method="POST" action="{{ route('superadmin.vitrine.cartes.supprimer', $carte) }}">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-outline" style="color:#b91c1c;">
                                         <i class="fas fa-trash"></i>

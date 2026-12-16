@@ -126,8 +126,9 @@ class ConfigurationFneTest extends TestCase
             ->get(route('admin.entreprise.parametres'))
             ->assertOk()
             ->assertSee('Timbre de quittance', false)
-            ->assertSee('Repris de votre espace FNE', false)
-            ->assertSee('Le timbre de quittance est coché sur votre espace FNE.', false)
+            // 30/11/2026, propriétaire : plus de case ; l'état seulement
+            // (« toujours appliqué » quand la normalisation est activée).
+            ->assertSee('>appliqué</span>', false)
             ->assertDontSee('name="timbre_quittance"', false);
     }
 

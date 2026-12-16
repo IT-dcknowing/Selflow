@@ -214,6 +214,253 @@ function dossierDepot() {
   return resolu;
 }
 
+/* ------------------------ Un seul navigateur à la fois -------------------- */
+
+/*
+ * Constaté le 23/11/2026 sur l'hébergement mutualisé de production : à 02:00
+ * le relevé des ventes passe, à 02:05 Chromium avorte au démarrage
+ * (« Received signal 6 », SIGABRT). Les relevés des achats et des ventes
+ * partent tous deux toutes les cinq minutes, à la même minute : deux
+ * Chromium s'ouvraient ensemble sur un compte plafonné en nombre de
+ * processus (voir le 15/09/2026 plus bas). Un verrou de fichier fait passer
+ * les scrapers l'un après l'autre, et un lancement qui avorte est retenté.
+ */
+
+const ATTENTE_NAVIGATEUR_MS = Number(process.env.FNE_ATTENTE_NAVIGATEUR_MS || 12 * 60 * 1000);
+const ESSAIS_LANCEMENT      = Number(process.env.FNE_ESSAIS_LANCEMENT || 3);
+const PAUSE_ENTRE_ESSAIS_MS = Number(process.env.FNE_PAUSE_ENTRE_ESSAIS_MS || 15 * 1000);
+
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/*
+ * Relevé de la fiche seule (24/11/2026, propriétaire : « le lancer
+ * séparément, destiné uniquement à cette tâche »). `--fiche-seule` : connexion,
+ * Paramétrage, fiche et points de facturation, sans les factures reçues (que
+ * achats.js relève de son côté). Il passe en priorité : les autres scrapers en
+ * attente du navigateur lui laissent la place, et il attend jusqu'à 30 min
+ * au lieu de 12 sans abandonner.
+ */
+const FICHE_SEULE = process.argv.includes('--fiche-seule');
+const ATTENTE_FICHE_MS = Number(process.env.FNE_ATTENTE_FICHE_MS || 30 * 60 * 1000);
+
+function fichierDePriorite() {
+  return path.join(dossierDepot(), 'navigateur.priorite');
+}
+
+/** Un relevé prioritaire attend-il le navigateur (et ce n'est pas nous) ? */
+function prioriteAutrui() {
+  try {
+    const p = JSON.parse(fs.readFileSync(fichierDePriorite(), 'utf-8'));
+    if (Number(p.pid) === process.pid) return false;
+    if (processusVivant(Number(p.pid))) return true;
+    fs.unlinkSync(fichierDePriorite());
+  } catch (_) { /* pas de priorité */ }
+  return false;
+}
+
+function processusVivant(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (erreur) {
+    // EPERM : il vit, sous un autre utilisateur.
+    return erreur.code === 'EPERM';
+  }
+}
+
+/** Prend le verrou du navigateur ; rend la fonction qui le relâche. */
+async function prendreLeNavigateur(script) {
+  const fichier = path.join(dossierDepot(), 'navigateur.lock');
+  const prioritaire = FICHE_SEULE && script === 'fne';
+  const limite  = Date.now() + (prioritaire ? ATTENTE_FICHE_MS : ATTENTE_NAVIGATEUR_MS);
+  let annonce   = false;
+
+  if (prioritaire) {
+    try { fs.writeFileSync(fichierDePriorite(), JSON.stringify({ pid: process.pid, depuis: instant() })); } catch (_) { /* sans priorité */ }
+    const lever = () => {
+      try {
+        const p = JSON.parse(fs.readFileSync(fichierDePriorite(), 'utf-8'));
+        if (Number(p.pid) === process.pid) fs.unlinkSync(fichierDePriorite());
+      } catch (_) { /* déjà levée */ }
+    };
+    process.once('exit', lever);
+  }
+
+  for (;;) {
+    // La fiche passe devant : tant qu'elle attend, les autres ne prennent pas
+    // le navigateur qui se libère.
+    if (!prioritaire && prioriteAutrui()) {
+      if (Date.now() > limite) {
+        throw new Error('Navigateur réservé au relevé de la fiche depuis trop longtemps : relevé reporté.');
+      }
+      if (!annonce) {
+        journaliser(script, 'INFO', '   Relevé de la fiche prioritaire en attente : on lui laisse la place...');
+        annonce = true;
+      }
+      await pause(3000);
+      continue;
+    }
+    try {
+      const fd = fs.openSync(fichier, 'wx');
+      fs.writeSync(fd, JSON.stringify({ pid: process.pid, script, depuis: instant() }));
+      fs.closeSync(fd);
+      break;
+    } catch (erreur) {
+      if (erreur.code !== 'EEXIST') throw erreur;
+    }
+
+    // Un verrou laissé par un scraper mort — tué par l'hébergeur — ne doit
+    // pas bloquer les suivants.
+    let tenant = null;
+    try { tenant = JSON.parse(fs.readFileSync(fichier, 'utf-8')); } catch (_) { tenant = null; }
+    if (!tenant || !processusVivant(Number(tenant.pid))) {
+      try { fs.unlinkSync(fichier); } catch (_) { /* un autre l'a déjà repris */ }
+      continue;
+    }
+
+    if (Date.now() > limite) {
+      throw new Error(
+        `Navigateur occupé depuis plus de ${Math.round(ATTENTE_NAVIGATEUR_MS / 60000)} min ` +
+        `par ${tenant.script || '?'} (pid ${tenant.pid}) : relevé reporté.`
+      );
+    }
+    if (!annonce) {
+      journaliser(script, 'INFO', `   Navigateur occupé par ${tenant.script || '?'} (pid ${tenant.pid}) : attente de son tour...`);
+      annonce = true;
+    }
+    await pause(3000);
+  }
+
+  // Le navigateur précédent vient de rendre la main : ses fils d'exécution
+  // ne sont pas encore tous libérés. Le 23/11/2026 à 07:18, les achats
+  // démarraient sur la fermeture des avoirs et Chromium tombait aussitôt
+  // (« Target crashed »).
+  if (annonce) await pause(Number(process.env.FNE_PAUSE_APRES_ATTENTE_MS || 8000));
+
+  let relache = false;
+  const relacher = () => {
+    if (relache) return;
+    relache = true;
+    try {
+      const tenant = JSON.parse(fs.readFileSync(fichier, 'utf-8'));
+      if (Number(tenant.pid) === process.pid) fs.unlinkSync(fichier);
+    } catch (_) { /* déjà parti */ }
+  };
+  process.once('exit', relacher);
+
+  return relacher;
+}
+
+/**
+ * Lance Chromium, chacun son tour, et retente un lancement qui avorte.
+ *
+ * Le verrou est rendu à la fermeture du navigateur, ou à la sortie du
+ * processus si le scraper meurt avant de le fermer.
+ */
+const DUREE_MAX_RELEVE_MS = Number(process.env.FNE_DUREE_MAX_RELEVE_MS || 8 * 60 * 1000);
+
+/*
+ * Un relevé figé ne doit pas tenir le navigateur indéfiniment. Constaté le
+ * 23/11/2026 : Chromium démarre, puis plus rien — pas même « Connexion... » —,
+ * et le scraper suivant attend son tour sans fin. Passé ce délai, le
+ * processus sort en erreur : Playwright ferme Chromium à la sortie, le verrou
+ * est rendu, et Selflow lit un relevé interrompu.
+ */
+function armerLaMinuterie(script) {
+  const minuterie = setTimeout(() => {
+    journaliser(script, 'ERREUR', `Releve fige depuis ${Math.round(DUREE_MAX_RELEVE_MS / 60000)} min : arret force (FNE_DUREE_MAX_RELEVE_MS).`);
+    process.exit(1);
+  }, DUREE_MAX_RELEVE_MS);
+  // Un relevé fini ne doit pas attendre la minuterie pour rendre la main.
+  minuterie.unref();
+}
+
+/*
+ * Les profils que Chromium laisse dans /tmp quand il est tué avant d'avoir
+ * fermé proprement : 154 sur le serveur le 23/11/2026. On ne retire que les
+ * siens, vieux de plus d'une heure — un profil récent peut appartenir au
+ * scraper qui vient de rendre la main.
+ */
+function nettoyerLesProfilsAbandonnes() {
+  const racine = require('os').tmpdir();
+  const avant = Date.now() - 60 * 60 * 1000;
+  let entrees = [];
+  try { entrees = fs.readdirSync(racine); } catch (_) { return; }
+
+  for (const nom of entrees) {
+    if (!nom.startsWith('playwright_chromiumdev_profile-')) continue;
+    const chemin = path.join(racine, nom);
+    try {
+      const info = fs.statSync(chemin);
+      if (typeof process.getuid === 'function' && info.uid !== process.getuid()) continue;
+      if (info.mtimeMs > avant) continue;
+      fs.rmSync(chemin, { recursive: true, force: true });
+    } catch (_) { /* déjà parti, ou pas à nous */ }
+  }
+}
+
+/*
+ * Les options de Chromium se règlent sans toucher au code :
+ * FNE_CHROMIUM_ARGS="--no-sandbox --no-zygote" remplace celles du script.
+ * `--single-process` (15/09/2026) n'est pas pris en charge par Playwright et
+ * peut faire avorter ou figer Chromium ; depuis que les scrapers passent un
+ * par un, il se peut qu'il ne soit plus nécessaire. À éprouver sur le
+ * serveur avant de le retirer du code.
+ */
+/*
+ * Le 23/11/2026, sans `--single-process`, Chromium échouait sur
+ * « pthread_create: Resource temporarily unavailable » : l'hébergement compte
+ * les fils d'exécution comme des processus. Ces options en retirent le plus
+ * possible : un seul processus, V8 sur un seul fil, une seule tâche de
+ * rastérisation, ni GPU ni service audio séparé.
+ */
+const OPTIONS_SOBRES = [
+  '--no-sandbox', '--single-process', '--no-zygote',
+  '--disable-gpu', '--disable-software-rasterizer', '--num-raster-threads=1',
+  '--renderer-process-limit=1', '--js-flags=--single-threaded',
+  '--disable-features=AudioServiceOutOfProcess,NetworkServiceInProcess2',
+  '--disable-background-networking', '--disable-sync', '--disable-extensions',
+];
+
+function optionsDuNavigateur(options) {
+  const choisies = String(process.env.FNE_CHROMIUM_ARGS || '').trim();
+  if (choisies) return { ...options, args: choisies.split(/\s+/) };
+
+  // Les options sobres, plus ce que le script demande en propre.
+  const args = Array.from(new Set([...OPTIONS_SOBRES, ...((options && options.args) || [])]));
+  return { ...options, args };
+}
+
+async function lancerNavigateur(script, options) {
+  const relacher = await prendreLeNavigateur(script);
+  armerLaMinuterie(script);
+  nettoyerLesProfilsAbandonnes();
+  options = optionsDuNavigateur(options);
+  let derniere = null;
+
+  for (let essai = 1; essai <= ESSAIS_LANCEMENT; essai++) {
+    try {
+      // Pas de page d'essai ici : en `--single-process`, Chromium n'accepte
+      // qu'un seul contexte de navigation sur toute sa vie (éprouvé le
+      // 23/11/2026). Un contexte d'essai consommait celui du relevé.
+      const navigateur = await chromium.launch(options);
+      navigateur.once('disconnected', relacher);
+      return navigateur;
+    } catch (erreur) {
+      derniere = erreur;
+      const motif = String(erreur.message || erreur).split('\n')[0];
+      if (essai < ESSAIS_LANCEMENT) {
+        journaliser(script, 'ALERTE', `   Chromium n'a pas demarre (essai ${essai}/${ESSAIS_LANCEMENT}) : ${motif}. Nouvel essai dans ${PAUSE_ENTRE_ESSAIS_MS / 1000} s.`);
+        await pause(PAUSE_ENTRE_ESSAIS_MS);
+      }
+    }
+  }
+
+  relacher();
+  throw derniere;
+}
+
 /* --------------------------- La file et le magasin ------------------------ */
 
 /**
@@ -335,8 +582,23 @@ function resoudreTaches() {
 
 /* --------------------------------- Le portail ----------------------------- */
 
-/** Connexion à la plateforme. */
-async function seConnecter(page, login, motDePasse) {
+/**
+ * L'état de la dernière connexion d'un login, lu par Selflow (23/11/2026) :
+ * `etat-connexion/<login>.json` = { quand, statut, message, portail }.
+ * statut : 'ok' | 'identifiants' (accès FNE incorrects) | 'portail' (erreur
+ * du serveur de la DGI) | 'mot_de_passe' (changement exigé) | 'autre'.
+ */
+function noterConnexion(login, statut, message) {
+  try {
+    const dossier = path.join(__dirname, 'etat-connexion');
+    fs.mkdirSync(dossier, { recursive: true });
+    fs.writeFileSync(path.join(dossier, `${String(login).replace(/[^A-Za-z0-9]/g, '')}.json`),
+      JSON.stringify({ quand: new Date().toISOString(), statut, message, portail: process.env.FNE_URL || '' }));
+  } catch (e) { /* l'état est un plus : il ne doit jamais faire échouer le relevé */ }
+}
+
+/** Un essai de connexion ; rend null si le tableau de bord est atteint, sinon la cause. */
+async function essayerDeSeConnecter(page, login, motDePasse) {
   await page.goto(process.env.FNE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
   // L'application (Next.js) doit terminer son hydratation avant que le clic sur
   // « Connexion » soit intercepté en JS ; sans cette attente, le navigateur
@@ -346,10 +608,43 @@ async function seConnecter(page, login, motDePasse) {
   await page.waitForTimeout(800);
   await page.fill('#username', login);
   await page.fill('#password', motDePasse);
-  await Promise.all([
-    page.waitForURL('**/dashboard', { timeout: 30000 }),
-    page.click('button:has-text("Connexion")'),
-  ]);
+  await page.click('button:has-text("Connexion")');
+  try {
+    await page.waitForURL('**/dashboard', { timeout: 30000 });
+    return null;
+  } catch (e) {
+    const adresse = page.url();
+    const message = await page
+      .locator('[role="alert"], .alert, .error, .text-red-500, .text-danger, .ant-message, .toast, [class*="error"], [class*="Error"]')
+      .allInnerTexts()
+      .then(textes => textes.map(t => t.trim()).filter(t => t && t !== '*').join(' | ').slice(0, 300))
+      .catch(() => '');
+    if (/password|mot-de-passe|reset|change/i.test(adresse)) return { statut: 'mot_de_passe', message: 'le portail demande de changer le mot de passe (première connexion ?)' };
+    if (/notre côté|notre cote|travaillons|erreur serveur|server error|500|indisponible|réessayer/i.test(message)) return { statut: 'portail', message: `le portail de la DGI a répondu par une erreur de son côté (« ${message} »)` };
+    if (/incorrect|invalide|erron|mauvais|inexistant|wrong|invalid/i.test(message)) return { statut: 'identifiants', message: `accès refusé (« ${message} ») : vérifiez le NCC et le mot de passe, ou que l'entreprise a bien un compte FNE` };
+    if (message) return { statut: 'autre', message: `le portail a affiché : « ${message} »` };
+    if (/login|connexion|signin|auth/i.test(adresse) || adresse === process.env.FNE_URL) return { statut: 'identifiants', message: 'accès refusé : le portail est resté sur la page de connexion. Vérifiez le NCC et le mot de passe, ou que l\'entreprise a bien un compte FNE' };
+    return { statut: 'autre', message: `le portail a ouvert une autre page que le tableau de bord (${adresse})` };
+  }
+}
+
+/**
+ * Connexion à la plateforme. Une erreur du serveur de la DGI se retente une
+ * fois, 20 secondes plus tard ; des identifiants refusés, jamais (le compte
+ * risquerait d'être bloqué).
+ */
+async function seConnecter(page, login, motDePasse) {
+  let cause = await essayerDeSeConnecter(page, login, motDePasse);
+  if (cause && cause.statut === 'portail') {
+    await page.waitForTimeout(20000);
+    cause = await essayerDeSeConnecter(page, login, motDePasse);
+  }
+  if (!cause) {
+    noterConnexion(login, 'ok', '');
+    return;
+  }
+  noterConnexion(login, cause.statut, cause.message);
+  throw new Error(`Connexion impossible pour ${login} sur ${process.env.FNE_URL} : ${cause.message}.`);
 }
 
 /** Navigation vers « Paramétrage » depuis le tableau de bord. */
@@ -496,6 +791,64 @@ async function releverLaFiche(page) {
 }
 
 /**
+ * Le timbre de quittance doit être actif (30/11/2026, propriétaire) : une
+ * facture FNE porte toujours le timbre, et l'utilisateur l'a autorisé en
+ * acceptant les conditions de Selflow. S'il est décoché sur la page
+ * Paramétrage, le robot le coche et enregistre, puis relit la case.
+ *
+ * Au mieux : un échec ne perd pas le relevé (la fiche est déjà lue) ; il est
+ * dit dans le journal, et Selflow garde le timbre actif de son côté.
+ */
+async function activerLeTimbre(page, fiche) {
+  if (fiche['Timbre de quittance'] !== false) return false;
+
+  const trouve = await page.$$eval(
+    'input[type="checkbox"], [role="switch"], [role="checkbox"]',
+    elements => {
+      const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+      for (const el of elements) {
+        let noeud = el, texte = '';
+        for (let i = 0; i < 5 && noeud && !texte.includes('timbre de quittance'); i++) {
+          texte = norm(noeud.innerText || noeud.getAttribute('aria-label') || '');
+          if (el.id) {
+            const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+            if (lbl) texte += ' ' + norm(lbl.innerText);
+          }
+          noeud = noeud.parentElement;
+        }
+        if (texte.includes('timbre de quittance')) {
+          el.setAttribute('data-selflow-timbre', '1');
+          return true;
+        }
+      }
+      return false;
+    }
+  );
+  if (!trouve) throw new Error('interrupteur « Timbre de quittance » introuvable');
+
+  await page.click('[data-selflow-timbre="1"]');
+  await page.waitForTimeout(500);
+
+  const bouton = page.locator(
+    'button:has-text("Enregistrer"), button:has-text("Sauvegarder"), button:has-text("Mettre à jour"), button:has-text("Valider")'
+  ).first();
+  if (await bouton.count()) {
+    await bouton.click();
+    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+  }
+
+  const coche = await page.$eval('[data-selflow-timbre="1"]', el => {
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    return role === 'switch' || role === 'checkbox' ? el.getAttribute('aria-checked') === 'true' : !!el.checked;
+  }).catch(() => false);
+  if (!coche) throw new Error('le timbre ne reste pas coché après enregistrement');
+
+  fiche['Timbre de quittance'] = true;
+  return true;
+}
+
+/**
  * Export Excel du « Tableau des points de vente » : bouton icône en bas de la
  * section, puis « Excel » dans le menu déroulant.
  */
@@ -577,6 +930,15 @@ async function releverUnLogin(navigateur, login, motDePasse, dossier) {
     await allerAuParametrage(page);
 
     const { fiche, nombreReconnus, inconnus } = await releverLaFiche(page);
+    // Seulement pour une entreprise dont Selflow normalise les factures
+    // (`timbre: true` dans identifiants.json, posé par Selflow).
+    let entree = null;
+    try { entree = lireMagasin()[login]; } catch (_) { entree = null; }
+    if (entree && typeof entree === 'object' && entree.timbre === true) try {
+      if (await activerLeTimbre(page, fiche)) dire('INFO', '   Timbre de quittance activé et enregistré sur le portail.');
+    } catch (erreur) {
+      dire('ALERTE', `   /!\ Timbre de quittance non activé sur le portail : ${erreur.message}`);
+    }
     const cheminJson = path.join(dossier, `${nomDeBase(login)}.json`);
     fs.writeFileSync(cheminJson, JSON.stringify(fiche, null, 2), 'utf-8');
     dire('INFO', 
@@ -598,7 +960,9 @@ async function releverUnLogin(navigateur, login, motDePasse, dossier) {
     // Leur échec ne perd pas le relevé : la fiche et les points sont déjà
     // déposés, et c'est eux que la certification attend. On le dit, et on rend
     // la main.
-    try {
+    if (FICHE_SEULE) {
+      dire('INFO', '   Fiche seule : les factures reçues sont relevées par achats.js.');
+    } else try {
       await releverDansLaSession(page, autorisation, login, path.join(dossier, 'achats'));
     } catch (erreur) {
       dire('ALERTE', `   /!\ Factures reçues non relevées : ${erreur.message}`);
@@ -695,7 +1059,7 @@ async function passage() {
     // invisible depuis `ulimit`, qui répond « illimité » alors que le fork échoue
     // en `pthread_create: Resource temporarily unavailable`. Ces deux options
     // font tenir Chromium dans un seul processus.
-    const navigateur = await chromium.launch({
+    const navigateur = await lancerNavigateur('fne', {
       headless,
       args: ['--no-sandbox', '--single-process', '--no-zygote'],
     });
@@ -755,6 +1119,7 @@ if (require.main === module) {
 // Seule cette liste a été complétée : aucune ligne de logique n'a changé, et
 // `verifier-extraction.js` continue de le vérifier à chaque exécution.
 module.exports = {
+  lancerNavigateur,
   CLES_PORTAIL,
   MINIMUM_CHAMPS_RECONNUS,
   normaliser,

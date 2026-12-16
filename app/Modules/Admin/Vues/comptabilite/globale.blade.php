@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Opération & Écriture Globale')
-@section('topbar_titre', 'Comptabilité — Grand Livre & Opérations')
+@section('topbar_titre', 'Comptabilité · Grand Livre & Opérations')
 
 @section('styles')
 <style>
@@ -122,7 +122,7 @@
     <div class="filter-group" style="min-width:170px;">
         <span class="filter-label">Type d'opération</span>
         <select name="type_operation" class="form-control" style="height:40px;" onchange="this.form.submit()">
-            <option value="">— Tous —</option>
+            <option value="">Tous</option>
             <option value="recette" {{ $typeOp === 'recette' ? 'selected' : '' }}>Entrée (Recette)</option>
             <option value="depense" {{ $typeOp === 'depense' ? 'selected' : '' }}>Sortie (Dépense)</option>
         </select>
@@ -133,7 +133,7 @@
     <div class="filter-group" style="min-width: 240px;">
         <span class="filter-label">Point de vente</span>
         <select name="point_de_vente_id" class="form-control" style="height:40px;" onchange="this.form.submit()">
-            <option value="">— Tous les points de vente —</option>
+            <option value="">Tous les points de vente</option>
             @foreach($pointsDeVente as $pdv)
             <option value="{{ $pdv->id }}" {{ $pdvFilter == $pdv->id ? 'selected' : '' }}>
                 {{ $pdv->nom }} ({{ $pdv->ville }})
@@ -255,7 +255,7 @@
                             <th>Référence pièce</th>
                             <th>N° Compte Général</th>
                             <th>Titre / Libellé</th>
-                            <th style="text-align: right; color:#1e3a8a;">Montant Débit</th>
+                            <th style="text-align: right; color:var(--marque-900, #1e3a8a);">Montant Débit</th>
                             <th style="text-align: right; color:#7f1d1d;">Montant Crédit</th>
                             <th>N° Compte Tiers</th>
                             <th>Point de Vente</th>
@@ -297,7 +297,7 @@
                                     {{ $ecr->libelle }}
                                 @endif
                             </td>
-                            <td style="text-align: right; font-weight: 700; color: #1e3a8a;">
+                            <td style="text-align: right; font-weight: 700; color: var(--marque-900, #1e3a8a);">
                                 {{ $ecr->debit > 0 ? number_format($ecr->debit, 0, ',', ' ') . ' F' : '—' }}
                             </td>
                             <td style="text-align: right; font-weight: 700; color: #7f1d1d;">

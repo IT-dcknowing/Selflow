@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
-@section('titre', 'Factures — Achats')
-@section('topbar_titre', 'Achats — Factures & Commandes')
+@section('titre', 'Factures · Achats')
+@section('topbar_titre', 'Achats · Factures & Commandes')
 
 @section('contenu')
 <div class="page-header">
@@ -25,6 +25,30 @@
 
 {{-- Les onglets du cycle d'achat --}}
 <div style="display:flex; gap:10px; margin-bottom:20px; border-bottom:1.5px solid var(--border); padding-bottom:12px; flex-wrap:wrap;">
+    {{-- Les brouillons d'achat (30/11/2026), comme ceux des ventes. --}}
+    @php
+        $__nbBrouillonsAchat = \App\Support\Structure::aTable('brouillons_achat')
+            ? \App\Modules\Admin\Modeles\BrouillonAchat::where('entreprise_id', auth()->user()->entreprise_id)->count() : 0;
+    @endphp
+    @if(Route::has('admin.achats.brouillons'))
+    <a href="{{ route('admin.achats.brouillons') }}"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-file-pen" style="font-size:14px; color:#b45309;"></i> Brouillons
+        <span style="background:#fef3c7; color:#92400e; border-radius:10px; padding:1px 8px; font-size:11.5px;">{{ $__nbBrouillonsAchat }}</span>
+    </a>
+    @endif
+    @if(Route::has('admin.achats.recurrences'))
+    <a href="{{ route('admin.achats.recurrences') }}"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-rotate" style="font-size:14px; color:var(--primary);"></i> Récurrences
+    </a>
+    @endif
+    @if(Route::has('admin.achats.duplication_lot'))
+    <a href="{{ route('admin.achats.recurrences') }}#lot"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-copy" style="font-size:14px; color:var(--primary);"></i> Dupliquer en lot
+    </a>
+    @endif
     <a href="{{ route('admin.achats.factures', ['etape' => 'Demande de prix']) }}" 
        style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; transition:all 0.2s; 
               {{ $etapeActive === 'Demande de prix' ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:0.5px solid var(--border);' }}">
@@ -105,10 +129,16 @@
         le déclarez à la DGI. Vérifiez que l'option BAPA est cochée sur votre
         espace FNE, sans quoi la plateforme le refusera.
     @elseif($section === 'dgi')
-        <i class="fas fa-circle-info" style="color:#1d4ed8;"></i>
+        <i class="fas fa-circle-info" style="color:var(--marque-700, #1d4ed8);"></i>
         <strong>Ces factures viennent du portail de la DGI.</strong>
         Vos fournisseurs les ont établies et certifiées ; le relevé les rapporte.
-        Il n'y a rien à leur faire — seulement à les rapprocher de vos achats.
+        Elles s'intègrent comme les ventes, par « Factures FNE à intégrer » : une fois
+        intégrées, ce sont des achats comme les autres (stock, comptabilité, totaux des achats).
+        @if(Route::has('admin.ventes.portail_fne.index'))
+        <div style="margin-top:8px;">
+            <a href="{{ route('admin.ventes.portail_fne.index', ['nature' => 'achat']) }}" class="btn btn-primary btn-sm"><i class="fas fa-file-import"></i> Intégrer les factures d'achat FNE</a>
+        </div>
+        @endif
         {{-- Écarter n'est pas supprimer : la pièce reste, et le portail la
              redéposera. Ce qu'on a mis de côté doit pouvoir revenir, sinon
              l'écartement serait une suppression déguisée. --}}
@@ -126,7 +156,7 @@
             </div>
         @endif
     @elseif($section === 'avoirs_fournisseur')
-        <i class="fas fa-circle-info" style="color:#1d4ed8;"></i>
+        <i class="fas fa-circle-info" style="color:var(--marque-700, #1d4ed8);"></i>
         <strong>Ces avoirs ont été émis et certifiés par vos fournisseurs sur la FNE.</strong>
         Ils sont déjà normalisés par la DGI : Selflow les récupère, les affiche et permet de les rapprocher de la facture d'achat d'origine. Aucun avoir n'est normalisé ni aucune écriture créée par ce relevé.
         <div style="margin-top:10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -167,7 +197,7 @@
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut</label>
         <select name="statut_filtre" class="form-control" onchange="document.getElementById('formFiltreAchats').submit();">
-            <option value="">— Tous —</option>
+            <option value="">Tous</option>
             @foreach(['Payé', 'Avance', 'Crédit'] as $s)
                 <option value="{{ $s }}" {{ request('statut_filtre') === $s ? 'selected' : '' }}>{{ $s }}</option>
             @endforeach
@@ -179,7 +209,7 @@
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut DGI</label>
         <select name="dgi_filtre" class="form-control" onchange="document.getElementById('formFiltreAchats').submit();">
-            <option value="">— Tous —</option>
+            <option value="">Tous</option>
             <option value="oui" {{ request('dgi_filtre') === 'oui' ? 'selected' : '' }}>Normalisé (DGI)</option>
             <option value="non" {{ request('dgi_filtre') === 'non' ? 'selected' : '' }}>Non normalisé</option>
         </select>
@@ -346,18 +376,21 @@
                 @php
                     $propose = $recue->rapprochementPropose();
                 @endphp
-                <tr style="background:#eff6ff; border-left:4px solid #3b82f6;">
+                {{-- Le style des ventes (30/11/2026) : une pièce certifiée est
+                     verte, avec la pastille « Oui ». Les colonnes restent
+                     celles des achats. --}}
+                <tr style="background:#ecfdf5; border-left:4px solid #10b981;">
                     @if($activerSelectionGroup)
                     <td style="text-align: center; white-space: nowrap;">
-                        <i class="fas fa-cloud-arrow-down" style="color:#3b82f6;" title="Relevée au portail de la DGI — la normalisation groupée ne la concerne pas"></i>
+                        <i class="fas fa-check-circle" style="color: #10b981;" title="Facture déjà certifiée par le fournisseur"></i>
                     </td>
                     @endif
-                    <td style="font-weight:700; color:#1d4ed8;">
+                    <td style="font-weight:700; color:var(--primary); white-space: nowrap;">
                         {{ $recue->reference }}
-                        <span style="display:block; font-size:10px; font-weight:700; color:#3b82f6; text-transform:uppercase; letter-spacing:.03em;">Portail DGI</span>
+                        <span style="display:block; font-size:10px; font-weight:700; color:var(--text-3); text-transform:uppercase; letter-spacing:.03em;">Portail DGI</span>
                     </td>
-                    <td>{{ $recue->date_facture?->format('d/m/Y') ?? '—' }}</td>
-                    <td style="font-weight:600;">
+                    <td style="white-space: nowrap;">{{ $recue->date_facture?->format('d/m/Y') ?? '—' }}</td>
+                    <td style="white-space: nowrap;">
                         {{ $recue->emetteur_nom ?: '—' }}
                         @if($recue->emetteur_ncc)
                             <span style="display:block; font-size:11px; color:var(--text-3);">NCC {{ $recue->emetteur_ncc }}</span>
@@ -374,7 +407,7 @@
                             <form method="POST" action="{{ route('admin.achats.factures_recues.affecter', $recue) }}" style="margin:0;">
                                 @csrf
                                 <select name="point_de_vente_id" onchange="this.form.submit()"
-                                        style="font-size:11px; padding:3px 6px; border:1px solid #bfdbfe; border-radius:6px; background:#fff; color:#1d4ed8; font-weight:600; max-width:160px;"
+                                        style="font-size:11px; padding:3px 6px; border:1px solid #bfdbfe; border-radius:6px; background:#fff; color:var(--marque-700, #1d4ed8); font-weight:600; max-width:160px;"
                                         title="Ranger cette facture sous un site : le portail ne le dit pas.">
                                     <option value="">à affecter…</option>
                                     @foreach($sitesDisponibles as $site)
@@ -384,21 +417,28 @@
                             </form>
                         @endif
                     </td>
-                    <td style="color:var(--text-2);">{{ $recue->lignes->count() }}</td>
-                    <td>{{ number_format($recue->montant_ht, 0, ',', ' ') }} F</td>
-                    <td>{{ number_format($recue->montant_tva, 0, ',', ' ') }} F</td>
-                    <td style="font-weight:700; color:var(--danger);">{{ number_format($recue->montant_ttc, 0, ',', ' ') }} F</td>
-                    <td>{{ $recue->moyen_paiement ?: '—' }}</td>
-                    <td>
-                        <span class="badge" style="background:#eff6ff; color:#1d4ed8; padding:4px 10px; border-radius:20px; font-weight:700; border:1px solid #bfdbfe;">
-                            {{ $recue->libelleDuSousType() }}
-                        </span>
+                    <td style="color:var(--text-2); white-space: nowrap;">{{ $recue->lignes->count() }}</td>
+                    @php
+                        $__t = $recue->totaux();
+                        $__modes = ['cash' => 'Espèces', 'mobile-money' => 'Mobile Money', 'mobilemoney' => 'Mobile Money', 'card' => 'Carte', 'transfer' => 'Virement', 'check' => 'Chèque', 'deferred' => 'Crédit'];
+                    @endphp
+                    <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">{{ number_format($__t['ht'], 0, ',', ' ') }} F</td>
+                    <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">{{ number_format($__t['tva'], 0, ',', ' ') }} F</td>
+                    <td style="font-weight:700; color:var(--text); white-space: nowrap;">{{ number_format($__t['ttc'], 0, ',', ' ') }} F</td>
+                    <td style="white-space: nowrap;">{{ $__modes[strtolower(trim((string) $recue->moyen_paiement))] ?? ($recue->moyen_paiement ?: '—') }}</td>
+                    <td style="white-space: nowrap;">
+                        @if($recue->achat_id)
+                            <span style="background:#e6fdf5; color:#0f766e; padding:4px 10px; border-radius:20px; font-weight:700;">Intégrée</span>
+                        @else
+                            <span style="background:#fffbeb; color:#92400e; padding:4px 10px; border-radius:20px; font-weight:700;">À intégrer</span>
+                        @endif
+                        <div style="font-size:11px; color:var(--text-3); margin-top:3px;">{{ $recue->libelleDuSousType() }}</div>
                     </td>
-                    <td style="text-align: center;">
-                        {{-- Certifiée, mais par le fournisseur. L'afficher « en
-                             cours » laisserait croire qu'un envoi nous incombe. --}}
-                        <span style="background:#dbeafe; color:#1e40af; border:1px solid #93c5fd; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Pièce certifiée par le fournisseur et détenue par la DGI">
-                            <i class="fas fa-check-circle"></i> Fournisseur
+                    <td style="text-align: center; white-space: nowrap;">
+                        {{-- Certifiée, par le fournisseur : « Oui », comme une vente
+                             normalisée ; le titre dit qui l'a certifiée. --}}
+                        <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Pièce certifiée par le fournisseur et détenue par la DGI">
+                            <i class="fas fa-check-circle" style="color:#16a34a;"></i> Oui
                         </span>
                     </td>
                     <td>
@@ -451,12 +491,12 @@
 
                             @if($recue->achat_id)
                                 <span style="display:inline-flex; align-items:center; gap:5px; color:#047857; font-size:11px; font-weight:800;">
-                                    <i class="fas fa-link"></i> Rapproché à l'achat {{ $recue->achat?->numero_facture ?? 'associé' }}
+                                    <i class="fas fa-link"></i> Intégrée : achat
+                                    {{ $recue->achat?->numero_facture ?? 'associé' }}
                                 </span>
                                 <form method="POST" action="{{ route('admin.achats.factures_recues.detacher', $recue) }}" style="display:inline; margin:0;">
                                     @csrf
-                                    <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;"
-                                            onclick="return confirm('Détacher cette pièce de son achat ?');">
+                                    <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;">
                                         <i class="fas fa-link-slash"></i> Détacher
                                     </button>
                                 </form>
@@ -480,8 +520,9 @@
                                         </button>
                                     </form>
                                 @else
-                                    <a href="{{ route('admin.achats.nouveau') }}" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;">
-                                        <i class="fas fa-magnifying-glass"></i> Saisir l'achat d'origine
+                                    <a href="{{ route('admin.ventes.portail_fne.index', ['facture' => $recue->id]) }}" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;"
+                                       title="Intégrer cet avoir par « Factures FNE à intégrer », comme les ventes">
+                                        <i class="fas fa-file-import"></i> Intégrer
                                     </a>
                                 @endif
                             @elseif($propose['achat'])
@@ -498,13 +539,16 @@
                                     </span>
                                 @endif
                             @elseif(!$propose['fournisseur'])
-                                <span style="font-size:11px; color:var(--text-3);" title="Créez d'abord la fiche de ce fournisseur, avec son NCC.">
-                                    <i class="fas fa-circle-question"></i> Aucun fournisseur ne porte ce NCC
-                                </span>
+                                <a href="{{ route('admin.ventes.portail_fne.index', ['facture' => $recue->id]) }}" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;"
+                                   title="Le fournisseur sera créé avec son NCC à l'intégration.">
+                                    <i class="fas fa-file-import"></i> Intégrer
+                                </a>
                             @else
-                                <a href="{{ route('admin.achats.nouveau') }}" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;"
-                                   title="Aucun achat de Selflow ne correspond encore. Saisissez-le, puis revenez le rattacher.">
-                                    <i class="fas fa-magnifying-glass"></i> Saisir l'achat
+                                {{-- Le même parcours que les ventes (30/11/2026) : l'achat
+                                     naît de l'intégration, pas d'une saisie à côté. --}}
+                                <a href="{{ route('admin.ventes.portail_fne.index', ['facture' => $recue->id]) }}" class="btn btn-primary btn-sm" style="font-size:11px; padding:4px 8px;"
+                                   title="Intégrer cette facture par « Factures FNE à intégrer » : elle devient un achat (stock, comptabilité, totaux).">
+                                    <i class="fas fa-file-import"></i> Intégrer
                                 </a>
                             @endif
                             @if($recue->statut_rapprochement === \App\Modules\Admin\Modeles\PortailFneFactureRecue::ECARTEE)
@@ -524,8 +568,7 @@
                                  seule facture réelle du dossier a disparu de
                                  tous les écrans d'un clic, et il a fallu la base
                                  pour comprendre pourquoi. --}}
-                            <form method="POST" action="{{ route('admin.achats.factures_recues.ecarter', $recue) }}" style="display:inline; margin:0;"
-                                  onsubmit="return confirm('Écarter {{ $recue->reference }} ?\n\nElle disparaîtra de cet écran et du registre FNE. Vous pourrez la remettre depuis cette même section.');">
+                            <form method="POST" action="{{ route('admin.achats.factures_recues.ecarter', $recue) }}" style="display:inline; margin:0;">
                                 @csrf
                                 <button type="submit" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px; color:var(--text-3);"
                                         title="Écarter cette pièce : elle ne remontera plus ici, sans être supprimée">
@@ -564,7 +607,7 @@
                         @elseif($achat->etape === 'Demande de prix')
                             <span class="badge" style="background:#fffbeb; color:#d97706; padding:4px 10px; border-radius:20px; font-weight:700;">Demande de prix</span>
                         @elseif($achat->etape === 'Bon de commande')
-                            <span class="badge" style="background:#eff6ff; color:#2563eb; padding:4px 10px; border-radius:20px; font-weight:700;">Bon de commande</span>
+                            <span class="badge" style="background:#eff6ff; color:var(--marque-600, #2563eb); padding:4px 10px; border-radius:20px; font-weight:700;">Bon de commande</span>
                         @else
                             <span class="badge" style="background:#e6fdf5; color:#059669; padding:4px 10px; border-radius:20px; font-weight:700;">Facture</span>
                         @endif
@@ -658,8 +701,7 @@
                                     <i class="fas fa-comments-dollar"></i> Suivre en B2B
                                 </a>
                             @elseif($achat->etape === 'Demande de prix' && $achat->statut !== 'En attente B2B')
-                                <form method="POST" action="{{ route('admin.achats.confirmer', $achat) }}" style="display:inline; margin:0;"
-                                      onsubmit="return confirm('Confirmer la commande {{ $achat->numero_facture }} ? La demande de prix devient un bon de commande.');">
+                                <form method="POST" action="{{ route('admin.achats.confirmer', $achat) }}" style="display:inline; margin:0;">
                                     @csrf
                                     <button type="submit" class="btn btn-sm" style="font-weight:700; font-size:11px; padding:4px 8px; background:var(--warning); color:#fff; border:none;" title="La demande de prix est acceptée : elle devient un bon de commande">
                                         <i class="fas fa-check-circle"></i> Confirmer la commande
@@ -688,8 +730,29 @@
                                 </form>
                             @endif
 
+                            {{-- Dupliquer (30/11/2026) : le nouvel achat s'ouvre avec tout repris. --}}
+                            @if($achat->details->isNotEmpty())
+                                <form method="POST" action="{{ route('admin.achats.dupliquer', $achat) }}" style="display:inline; margin:0;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#0D1B3E; border:0.5px solid var(--border); font-size:11px; padding:4px 8px;" title="Ouvrir un nouvel achat avec les mêmes éléments">
+                                        <i class="fas fa-copy"></i> Dupliquer
+                                    </button>
+                                </form>
+                            @endif
+
+                            {{-- Supprimer une facture d'achat saisie par erreur : l'administrateur
+                                 seulement, jamais une pièce certifiée (30/11/2026). --}}
+                            @if(Auth::user()->role === 'admin' && $achat->etape === 'Facture' && !$achat->normalise)
+                                <form method="POST" action="{{ route('admin.achats.supprimer_facture', $achat) }}" style="display:inline; margin:0;">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#991b1b; border:0.5px solid #fca5a5; font-size:11px; padding:4px 8px;" title="Supprimer cette facture (erreur de saisie)">
+                                        <i class="fas fa-trash"></i> Supprimer
+                                    </button>
+                                </form>
+                            @endif
+
                             @if($achat->etape === 'Facture' && $achat->estInformative())
-                                <span style="font-size:11px; color:#1d4ed8; font-weight:700;" title="Facture déclarée par le fournisseur : l'écriture vient de la facture certifiée récupérée de la FNE.">
+                                <span style="font-size:11px; color:var(--marque-700, #1d4ed8); font-weight:700;" title="Facture déclarée par le fournisseur : l'écriture vient de la facture certifiée récupérée de la FNE.">
                                     <i class="fas fa-circle-info"></i> Informative
                                 </span>
                             @endif
@@ -959,7 +1022,6 @@ function pollJobStatus() {
 }
 
 function annulerJobArrierePlan() {
-    if (!confirm("Annuler le traitement en cours ? La normalisation s'arrêtera après la facture en cours de traitement.")) return;
     
     fetch("{{ route('admin.fne.batch_status') }}?cancel=1")
     .then(r => r.json())
@@ -1051,8 +1113,9 @@ async function suivreActualisationFneAchats() {
         statut.textContent = 'Récupération des factures FNE en cours… La tâche continue même si vous quittez cette page.';
         setTimeout(suivreActualisationFneAchats, 3000);
     } catch (erreur) {
-        statut.textContent = erreur.message;
-        statut.style.color = '#b91c1c';
+        // Le détail reste au journal du serveur : l'utilisateur reçoit le pop-up de l'assistance.
+        statut.textContent = '';
+        if (window.selflowErreurTache) window.selflowErreurTache();
         localStorage.removeItem(cleSuiviFneAchats);
         if (bouton) bouton.disabled = false;
     }
@@ -1070,13 +1133,20 @@ async function actualiserFacturesFneAchats() {
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' }
         });
         const resultat = await lancement.json();
+        if (lancement.status === 429) {
+            statut.textContent = '';
+            bouton.disabled = false;
+            if (window.selflowPatienter) window.selflowPatienter(resultat.attendre_secondes);
+            return;
+        }
         if (!lancement.ok || resultat.status !== 'success') throw new Error(resultat.message || 'Le relevé FNE n’a pas pu démarrer.');
         localStorage.setItem(cleSuiviFneAchats, '1');
         statut.textContent = resultat.message || 'Relevé lancé en arrière-plan.';
         setTimeout(suivreActualisationFneAchats, 1000);
     } catch (erreur) {
-        statut.textContent = 'Échec du lancement : ' + erreur.message;
-        statut.style.color = '#b91c1c';
+        // Le détail reste au journal du serveur : l'utilisateur reçoit le pop-up de l'assistance.
+        statut.textContent = '';
+        if (window.selflowErreurTache) window.selflowErreurTache();
         bouton.disabled = false;
     }
 }
@@ -1112,8 +1182,9 @@ async function suivreActualisationAvoirsFournisseursFne() {
         statut.textContent = 'Récupération des avoirs fournisseurs en cours… La tâche continue même si vous quittez cette page.';
         setTimeout(suivreActualisationAvoirsFournisseursFne, 3000);
     } catch (erreur) {
-        statut.textContent = erreur.message;
-        statut.style.color = '#b91c1c';
+        // Le détail reste au journal du serveur : l'utilisateur reçoit le pop-up de l'assistance.
+        statut.textContent = '';
+        if (window.selflowErreurTache) window.selflowErreurTache();
         localStorage.removeItem(cleSuiviFneAvoirsFournisseurs);
         if (bouton) bouton.disabled = false;
     }
@@ -1130,13 +1201,20 @@ async function actualiserAvoirsFournisseursFne() {
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' }
         });
         const resultat = await lancement.json();
+        if (lancement.status === 429) {
+            statut.textContent = '';
+            bouton.disabled = false;
+            if (window.selflowPatienter) window.selflowPatienter(resultat.attendre_secondes);
+            return;
+        }
         if (!lancement.ok || resultat.status !== 'success') throw new Error(resultat.message || 'Le relevé des avoirs n’a pas pu démarrer.');
         localStorage.setItem(cleSuiviFneAvoirsFournisseurs, '1');
         statut.textContent = resultat.message || 'Relevé lancé en arrière-plan.';
         setTimeout(suivreActualisationAvoirsFournisseursFne, 1000);
     } catch (erreur) {
-        statut.textContent = 'Échec du lancement : ' + erreur.message;
-        statut.style.color = '#b91c1c';
+        // Le détail reste au journal du serveur : l'utilisateur reçoit le pop-up de l'assistance.
+        statut.textContent = '';
+        if (window.selflowErreurTache) window.selflowErreurTache();
         bouton.disabled = false;
     }
 }

@@ -28,6 +28,14 @@ class FneCredential extends Model
         'acces_mot_de_passe',
         'acces_fourni_at',
         'telechargement_actif',
+        // La route de normalisation (01/12/2026) : « api » ou « robot », et
+        // le portail du robot, « test » par défaut.
+        'route_normalisation',
+        'portail_normalisation_robot',
+        'mode_normalisation_robot',
+        // Le portail des relevés, choisi par le superadmin (24/11/2026) :
+        // 'test', 'production', ou vide (déduit des clés).
+        'portail_releve',
     ];
 
     protected function casts(): array
@@ -56,6 +64,32 @@ class FneCredential extends Model
      * modèle est un jour renvoyé dans une réponse JSON par erreur).
      */
     protected $hidden = ['cle_test', 'cle_reelle', 'acces_mot_de_passe'];
+
+    /**
+     * Le NCC saisi par le superadministrateur dans les accès FNE passe sur la
+     * fiche de l'entreprise quand elle n'en a pas (25/11/2026) : il restait
+     * vide dans Paramètres alors que le superadmin l'avait renseigné.
+     */
+    protected static function booted(): void
+    {
+        // La normalisation activée (une clé posée) : le timbre de quittance
+        // est activé d'office (30/11/2026, propriétaire).
+        static::saved(function (FneCredential $acces) {
+            if ($acces->entreprise_id && $acces->estConfiguree()) {
+                Entreprise::whereKey($acces->entreprise_id)->where(fn ($q) => $q->where('timbre_quittance', false)->orWhereNull('timbre_quittance'))
+                    ->update(['timbre_quittance' => true]);
+            }
+        });
+        static::saved(function (FneCredential $acces) {
+            $ncc = strtoupper(preg_replace('/\s+/', '', (string) $acces->ncc_associe));
+            if ($ncc === '' || !$acces->entreprise_id) {
+                return;
+            }
+            Entreprise::whereKey($acces->entreprise_id)
+                ->where(fn ($q) => $q->whereNull('ncc')->orWhere('ncc', ''))
+                ->update(['ncc' => $ncc]);
+        });
+    }
 
     public function entreprise(): BelongsTo
     {

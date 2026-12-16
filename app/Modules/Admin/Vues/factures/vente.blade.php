@@ -2,7 +2,7 @@
 {{-- Le titre dit la nature de la pièce : un devis et un bon de commande
      s'intitulaient « Facture » dans l'onglet du navigateur. --}}
 @section('titre', isset($bl) ? 'Bon de Livraison ' . $bl->numero_bl : $vente->libelleEtape() . ' ' . $vente->numero_facture)
-@section('topbar_titre', isset($bl) ? 'Ventes — Bons de Livraison' : 'Vente — ' . $vente->libelleEtape())
+@section('topbar_titre', isset($bl) ? 'Ventes · Bons de Livraison' : 'Vente · ' . $vente->libelleEtape())
 
 @section('styles')
 <style>
@@ -213,9 +213,20 @@
                 ? (request()->routeIs('caissier.*') ? route('caissier.ventes.factures', ['etape' => 'Bon de livraison']) : route('admin.ventes.factures', ['etape' => 'Bon de livraison']))
                 : (request()->routeIs('caissier.*') ? route('caissier.ventes.factures') : route('admin.ventes.factures'));
         @endphp
+        {{-- Un caissier sans « Factures vente » revenait sur « Accès refusé »
+             (08/12/2026) : il repart vers sa nouvelle vente. --}}
+        @php
+            $__listeOuverte = \App\Modules\Authentification\Regles\Habilitations::ouvre(auth()->user(), request()->routeIs('caissier.*') ? 'caissier.ventes.factures' : 'admin.ventes.factures');
+        @endphp
+        @if($__listeOuverte)
         <a href="{{ $routeRetour }}" class="print-btn">
             <i class="fas fa-arrow-left"></i> {{ isset($bl) ? 'Retour aux bons de livraison' : 'Retour aux factures' }}
         </a>
+        @else
+        <a href="{{ route(request()->routeIs('caissier.*') ? 'caissier.ventes.nouvelle' : 'admin.ventes.nouvelle') }}" class="print-btn">
+            <i class="fas fa-cash-register"></i> Nouvelle vente
+        </a>
+        @endif
         <div style="font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px;">Options du document</div>
     </div>
     
@@ -310,6 +321,10 @@
                 <i class="fas fa-download"></i> Télécharger le PDF
             </a>
             @endif
+            <button type="button" class="print-btn" onclick="telechargerEnImage('#invoice-wrap', '{{ $vente->numero_facture }}', this)"
+                    title="Enregistrer la pièce affichée en image (PNG), pour l'envoyer par messagerie.">
+                <i class="fas fa-image"></i> Télécharger en image
+            </button>
             <button class="print-btn main" onclick="telechargerPdf()"
                     title="Choisissez la destination « Enregistrer au format PDF » pour obtenir le fichier, ou votre imprimante pour une sortie papier.">
                 <i class="fas fa-file-pdf"></i> Imprimer / PDF
@@ -351,6 +366,7 @@
 <div class="invoice-container">
     <div id="invoice-wrap"></div>
 </div>
+@include('admin::factures.partials.telecharger-image')
 
 {{-- La modale « Générer une facture d'avoir » vivait ici, sur toutes les
      pages imprimées — devis, bon de commande et bon de livraison compris —,
@@ -563,7 +579,7 @@ var DATA = {
         moyen_bancaire: {!! json_encode($vente->moyen_bancaire) !!},
         reference_paiement: {!! json_encode($vente->reference_paiement) !!},
         client: {
-            nom: {!! json_encode($vente->client?->nom ?? 'Client de passage') !!},
+            nom: {!! json_encode($vente->nomDuClient()) !!},
             adresse: {!! json_encode($vente->client?->adresse ?? '') !!},
             tel: {!! json_encode($vente->client?->telephone ?? '') !!},
             email: {!! json_encode($vente->client?->email ?? '') !!},
@@ -574,6 +590,9 @@ var DATA = {
         },
         beneficiaire: {!! json_encode($vente->beneficiaire ? ['nom' => $vente->beneficiaire->nom, 'adresse' => $vente->beneficiaire->adresse, 'tel' => $vente->beneficiaire->telephone] : null) !!},
         aApporteur: {!! json_encode((bool) $vente->apporteur_id) !!},
+        patients: {!! json_encode(\App\Modules\Admin\Modeles\VentePatient::detailPour((int) $vente->id)) !!},
+        // Les patients rangés sous leur acte (14/12/2026, CPPA).
+        actes: {!! json_encode(\App\Modules\Admin\Modeles\VentePatient::parActe((int) $vente->id)) !!},
         items: [
             @foreach($vente->details as $detail)
             @php
@@ -957,7 +976,7 @@ function calcItems(items, remiseGlobal, taxesTtc, timbreFiscal) {
 }
 
 function executerAction(url, sansConfirmation = false) {
-    if (sansConfirmation || confirm("Confirmer cette action ?")) {
+    {
         var form = document.getElementById('action-form');
         form.action = url;
         form.submit();
@@ -1036,6 +1055,32 @@ function fiscalLinesSeller(sep) {
     if (COMPANY.centre_impots) lines.push('Centre : ' + COMPANY.centre_impots);
     if (COMPANY.rccm)          lines.push('RCCM : ' + COMPANY.rccm);
     return lines.join(sep || ' · ');
+}
+
+/**
+ * Le bloc des patients (14/12/2026, CPPA) : chaque acte en titre, de la
+ * couleur du modèle, et sous lui les patients qui l'ont fait. Un patient qui
+ * a fait deux actes figure sous les deux. Sans détail par ligne : la liste
+ * des patients, puis le bénéficiaire des soins.
+ */
+function blocPatients(d, theme) {
+    const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const cadre = contenu => `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)">${contenu}</div>`;
+    if (d.actes && d.actes.length) {
+        return cadre(`<strong style="color:var(--tx)">Patients par acte</strong>` + d.actes.map(a => `
+            <div style="margin-top:6px">
+                <div style="font-weight:800;color:${theme.color};text-transform:uppercase;letter-spacing:.03em;font-size:11px">${esc(a.acte)}
+                    <span style="font-weight:600;color:var(--mu);text-transform:none;letter-spacing:0">· ${a.patients.length} patient${a.patients.length > 1 ? 's' : ''}</span></div>
+                <div style="color:var(--tx);line-height:1.6;padding-left:8px">${a.patients.map(esc).join('<br>')}</div>
+            </div>`).join(''));
+    }
+    if (d.patients && d.patients.length) {
+        return cadre(`<strong style="color:var(--tx)">${d.patients.length > 1 ? 'Patients' : 'Patient'} :</strong> ${d.patients.map(p => esc(p.nom) + (p.lignes ? ' (' + p.lignes + ' analyse(s), ' + Math.round(p.total).toLocaleString('fr-FR') + ' F)' : '')).join(' · ')}`);
+    }
+    if (d.beneficiaire) {
+        return cadre(`<strong style="color:var(--tx)">Bénéficiaire des soins :</strong> ${esc(d.beneficiaire.nom)}${d.beneficiaire.tel ? ' · Tél : ' + esc(d.beneficiaire.tel) : ''}${d.beneficiaire.adresse ? ' · ' + esc(d.beneficiaire.adresse) : ''}`);
+    }
+    return '';
 }
 
 function fiscalLinesClient(c, sep) {
@@ -1233,7 +1278,7 @@ function model1(d) {
                 <div style="font-size:10px;font-weight:700;color:${theme.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">${d.aApporteur ? 'Tiers payant / Apporteur' : 'Client'}</div>
                 <div style="font-size:13px;font-weight:700;color:var(--tx)">${d.client.nom}</div>
                 <div style="font-size:11px;color:var(--mu);margin-top:4px;line-height:1.7">${fiscalLinesClient(d.client, '<br>')}</div>
-                ${d.beneficiaire ? `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)"><strong style="color:var(--tx)">Bénéficiaire des soins :</strong> ${d.beneficiaire.nom}${d.beneficiaire.tel ? ' · Tél : '+d.beneficiaire.tel : ''}${d.beneficiaire.adresse ? ' · '+d.beneficiaire.adresse : ''}</div>` : ''}
+                ${blocPatients(d, theme)}
             </div>
             <div style="background:var(--white);border-radius:8px;padding:12px 14px;border:0.5px solid var(--border)">
                 <div style="font-size:10px;font-weight:700;color:${theme.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Informations</div>
@@ -1376,7 +1421,7 @@ function model2(d) {
                 <div style="font-size:10px;color:${theme.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px;font-weight:700;">${d.aApporteur ? 'Tiers payant / Apporteur' : 'Client'}</div>
                 <div style="font-size:13px;font-weight:700;color:var(--tx)">${d.client.nom}</div>
                 <div style="font-size:11px;color:var(--mu);margin-top:4px;line-height:1.7;">${fiscalLinesClient(d.client, '<br>')}</div>
-                ${d.beneficiaire ? `<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--mu)"><strong style="color:var(--tx)">Bénéficiaire des soins :</strong> ${d.beneficiaire.nom}${d.beneficiaire.tel ? ' · Tél : '+d.beneficiaire.tel : ''}${d.beneficiaire.adresse ? ' · '+d.beneficiaire.adresse : ''}</div>` : ''}
+                ${blocPatients(d, theme)}
                 <div style="display:flex;gap:14px;margin-top:10px;flex-wrap:wrap;">
                     <div style="font-size:11px"><span style="color:var(--mu)">Date : </span><span style="color:var(--tx);font-weight:600;">${d.date}</span></div>
                     ${isDeliveryMode ? '' : `

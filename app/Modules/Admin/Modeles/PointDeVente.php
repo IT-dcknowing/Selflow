@@ -209,26 +209,37 @@ class PointDeVente extends Model
         $aColonneNumero = Stock::colonneNumeroProduitExiste();
         $prochainNumero = $aColonneNumero ? Stock::prochainNumeroProduit($this->id) : null;
 
+        // Un nouveau site n'hérite pas des articles des autres (08/12/2026,
+        // HEIBN : le dépôt de Mbatto, créé le jour même, affichait les 71
+        // articles d'Abengourou). La fiche s'ouvre NON référencée : l'article
+        // y apparaît au premier mouvement (achat, entrée, transfert,
+        // inventaire), comme le veut la règle du 20/10/2026. Seule
+        // l'entreprise à un site garde tout son catalogue.
+        $referencer = ! \App\Support\Structure::aColonne('stocks', 'reference')
+            || PointDeVente::where('entreprise_id', $this->entreprise_id)->where('id', '!=', $this->id)->doesntExist();
+
         Produit::where('entreprise_id', $this->entreprise_id)
             ->selectionnables()
             ->stockables()
             ->pluck('id')
             ->reject(fn ($id) => $existantes->has($id))
             ->chunk(500)
-            ->each(function ($paquet) use ($maintenant, $aColonneNumero, &$prochainNumero) {
-                $lignes = $paquet->map(function ($id) use ($maintenant, $aColonneNumero, &$prochainNumero) {
+            ->each(function ($paquet) use ($maintenant, $aColonneNumero, &$prochainNumero, $referencer) {
+                $lignes = $paquet->map(function ($id) use ($maintenant, $aColonneNumero, &$prochainNumero, $referencer) {
                     $ligne = [
                         'produit_id'          => $id,
                         'point_de_vente_id'   => $this->id,
                         'quantite_disponible' => 0,
                         'stock_minimum'       => 5,
                         'stock_maximum'       => 100,
-                        'reference'           => true,
+                    ] + ($referencer ? [] : ['reference' => false]) + [
                         'created_at'          => $maintenant,
                         'updated_at'          => $maintenant,
                     ];
+                    // Seule une fiche référencée reçoit son numéro du site ;
+                    // les autres le prennent quand l'article y arrive.
                     if ($aColonneNumero) {
-                        $ligne['numero_produit'] = $prochainNumero++;
+                        $ligne['numero_produit'] = $referencer ? $prochainNumero++ : null;
                     }
 
                     return $ligne;

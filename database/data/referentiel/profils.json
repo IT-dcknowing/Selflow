@@ -790,5 +790,115 @@
   "module_chantiers": false,
   "module_cycles": false,
   "note_gestion": "Produits périssables : suivre les lots et les dates (congélation), vendre au kilo ; la glace et les emballages sont des consommables."
+ },
+ {
+  "code": "informatique_bureautique",
+  "nom": "Matériel informatique et bureautique",
+  "categorie": "Commerce",
+  "description": "Vente de matériel informatique, consommables et maintenance.",
+  "module_stock": true,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "electromenager",
+  "nom": "Électroménager et électronique",
+  "categorie": "Commerce",
+  "description": "Vente d'appareils électroménagers et électroniques, installation.",
+  "module_stock": true,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "negoce_general",
+  "nom": "Négoce général / import-export",
+  "categorie": "Commerce",
+  "description": "Achat-revente en gros ou au détail de marchandises diverses.",
+  "module_stock": true,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "conseil_etudes",
+  "nom": "Cabinet de conseil et études",
+  "categorie": "Professions libérales",
+  "description": "Missions de conseil, études, audits et formations facturés en honoraires.",
+  "module_stock": false,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "hse_sst",
+  "nom": "Conseil HSE et santé-sécurité au travail",
+  "categorie": "Professions libérales",
+  "description": "Conseil, audits et formations en santé-sécurité au travail, équipements de protection.",
+  "module_stock": true,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "informatique_services",
+  "nom": "Services informatiques et développement",
+  "categorie": "Services",
+  "description": "Développement, intégration, hébergement et support informatique.",
+  "module_stock": false,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "nettoyage",
+  "nom": "Nettoyage et entretien",
+  "categorie": "Services",
+  "description": "Nettoyage de locaux, entretien d'espaces, désinfection.",
+  "module_stock": false,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "gardiennage",
+  "nom": "Sécurité et gardiennage",
+  "categorie": "Services",
+  "description": "Gardiennage, surveillance et sécurité des sites.",
+  "module_stock": false,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "communication_publicite",
+  "nom": "Communication et publicité",
+  "categorie": "Services",
+  "description": "Agence de communication, publicité, marketing et supports imprimés.",
+  "module_stock": false,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
+ },
+ {
+  "code": "transit_logistique",
+  "nom": "Transit et logistique",
+  "categorie": "Services",
+  "description": "Transit, dédouanement, logistique et entreposage.",
+  "module_stock": false,
+  "module_production": false,
+  "module_chantiers": false,
+  "module_cycles": false,
+  "note_gestion": null
  }
 ]

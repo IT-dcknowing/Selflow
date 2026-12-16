@@ -1,11 +1,15 @@
 ﻿@extends('admin::gabarits.application')
 @section('titre', 'Gestion clients')
-@section('topbar_titre', 'Catalogue — Clients')
+@section('topbar_titre', 'Catalogue · Clients')
 
 @section('contenu')
 {{-- Comptabilité éteinte : aucun compte à l'écran. Le serveur pose
      411000 / 401000 (chantier 3.1, lot 46). --}}
-@php $comptaOuverte = auth()->user()->estSuperAdmin() || (bool) auth()->user()->entreprise?->comptabiliteOuverte(); @endphp
+@php
+    $comptaOuverte = auth()->user()->estSuperAdmin() || (bool) auth()->user()->entreprise?->comptabiliteOuverte();
+    // Fiche client enrichie d'un espace sur mesure (23/11/2026).
+    $ficheEnrichie = \App\Modules\Admin\Modeles\Client::fichePreferencesActive(auth()->user()->entreprise);
+@endphp
 @include('admin::partials.filtre-site', ['filtreSite' => $filtreSite ?? null])
 <div class="page-header">
     <div>
@@ -32,6 +36,19 @@
         </button>
     </div>
 </div>
+
+{{-- Patients / Prestataires externes (24/11/2026). --}}
+@if(auth()->user()->entreprise?->aAttribution('apporteurs'))
+<div style="display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap;">
+    @foreach(['' => ['Tous', 'fa-users'], 'patients' => ['Patients', 'fa-user-injured'], 'prestataires' => ['Prestataires externes', 'fa-hospital']] as $__t => [$__l, $__i])
+        <a href="{{ route('admin.clients.index', array_filter(['type_tiers' => $__t, 'search' => $search ?? null])) }}"
+           class="btn btn-sm {{ ($typeTiers ?? '') === $__t ? 'btn-primary' : 'btn-outline' }}"><i class="fas {{ $__i }}"></i> {{ $__l }}</a>
+    @endforeach
+    @if(\Illuminate\Support\Facades\Route::has('admin.prestataires_externes.index'))
+        <a href="{{ route('admin.prestataires_externes.index') }}" class="btn btn-sm btn-outline"><i class="fas fa-chart-column"></i> Chiffres par prestataire</a>
+    @endif
+</div>
+@endif
 
 {{-- Alertes flash --}}
 @if(session('erreur'))
@@ -86,13 +103,14 @@
                 <tbody>
                     @forelse($clients as $c)
                     <tr style="{{ $c->est_apporteur ? 'background:#f1f5f9;color:#64748b;' : '' }}">
-                        <td style="font-weight:600; color:{{ $c->est_apporteur ? '#64748b' : 'var(--text)' }};">{{ $c->nom }} @if($c->est_apporteur)<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:12px;background:#e2e8f0;color:#475569;font-size:10px;font-weight:800;">APPORTEUR</span>@endif</td>
+                        <td style="font-weight:600; color:{{ $c->est_apporteur ? '#64748b' : 'var(--text)' }};">{{ $c->nom }} @if($c->est_apporteur)<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:12px;background:#e2e8f0;color:#475569;font-size:10px;font-weight:800;">PRESTATAIRE</span>@endif
+                            @if($ficheEnrichie && !empty($c->preferences['style']))<div style="font-size:11.5px; font-weight:500; color:var(--primary);"><i class="fas fa-scissors"></i> {{ $c->preferences['style'] }}@if(!empty($c->preferences['prestataire'])) · avec {{ $c->preferences['prestataire'] }}@endif</div>@endif</td>
                         <td>
                             @if($c->type_facturation)
                                 @php $tf = $c->type_facturation; @endphp
                                 <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;
                                     background:{{ $tf==='B2B' ? '#eff6ff' : ($tf==='B2C' ? '#f0fdf4' : ($tf==='B2G' ? '#fffbeb' : '#faf5ff')) }};
-                                    color:{{ $tf==='B2B' ? '#1d4ed8' : ($tf==='B2C' ? '#15803d' : ($tf==='B2G' ? '#b45309' : '#7c3aed')) }};
+                                    color:{{ $tf==='B2B' ? 'var(--marque-700, #1d4ed8)' : ($tf==='B2C' ? '#15803d' : ($tf==='B2G' ? '#b45309' : '#7c3aed')) }};
                                     border:1px solid {{ $tf==='B2B' ? '#bfdbfe' : ($tf==='B2C' ? '#bbf7d0' : ($tf==='B2G' ? '#fde68a' : '#ddd6fe')) }};">{{ $tf }}</span>
                             @else
                                 <span style="color:var(--text-3);font-size:12px;">—</span>
@@ -148,11 +166,18 @@
                                 data-compte="{{ $c->compte_comptable ?? '411000' }}"
                                 data-numero="{{ $c->numero_tiers }}"
                                 data-source="{{ $c->source }}"
+                                data-preferences="{{ json_encode($c->preferences ?? new \stdClass) }}"
                                 style="padding: 5px 10px;">
                                 <i class="fas fa-edit"></i>
                             </button>
+                            @if($c->numero_tiers === \App\Modules\Admin\Modeles\Client::NUMERO_DIVERS)
+                            {{-- Les noms facturés sous « Client divers » (15/12/2026). --}}
+                            <a href="{{ route('admin.clients.noms_divers') }}" class="btn btn-outline btn-sm" style="padding:5px 10px;" title="Voir les noms facturés sous « Client divers »">
+                                <i class="fas fa-eye"></i> Voir les noms
+                            </a>
+                            @endif
                             @if($c->ventes_count == 0)
-                            <form method="POST" action="{{ route('admin.clients.supprimer', $c) }}" onsubmit="return confirm('Supprimer ce client ?')">
+                            <form method="POST" action="{{ route('admin.clients.supprimer', $c) }}">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="btn btn-sm" style="padding:5px 10px; background:#fff5f5; color:#e53e3e; border:1px solid #fed7d7;"><i class="fas fa-trash"></i></button>
                             </form>
@@ -194,7 +219,7 @@
     @else
         <div style="background: linear-gradient(135deg, #eff6ff, #f0fdf4); border: 1px solid #bfdbfe; border-radius: 12px; padding: 16px; margin-bottom: 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
-                <p style="font-weight:700; color:#1e40af; margin-bottom:4px;"><i class="fas fa-link"></i> Clients synchronisés depuis COMPTAFLOW</p>
+                <p style="font-weight:700; color:var(--marque-800, #1e40af); margin-bottom:4px;"><i class="fas fa-link"></i> Clients synchronisés depuis COMPTAFLOW</p>
                 <p style="font-size: 13px; color: #64748b; margin-bottom:0;">
                     Leurs informations COMPTAFLOW (nom, numéro de tiers, compte collectif) sont protégées en écriture, mais vous pouvez compléter leurs données Selflow manquantes ci-dessous.
                 </p>
@@ -233,7 +258,7 @@
                     <tbody>
                         @foreach($clientsComptaflow as $c)
                         <tr style="{{ $c->est_apporteur ? 'background:#f1f5f9;color:#64748b;' : '' }}">
-                            <td style="font-weight:600; color:{{ $c->est_apporteur ? '#64748b' : 'var(--text)' }};">{{ $c->nom }} @if($c->est_apporteur)<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:12px;background:#e2e8f0;color:#475569;font-size:10px;font-weight:800;">APPORTEUR</span>@endif</td>
+                            <td style="font-weight:600; color:{{ $c->est_apporteur ? '#64748b' : 'var(--text)' }};">{{ $c->nom }} @if($c->est_apporteur)<span style="display:inline-block;margin-left:6px;padding:2px 7px;border-radius:12px;background:#e2e8f0;color:#475569;font-size:10px;font-weight:800;">PRESTATAIRE</span>@endif</td>
                             <td style="font-family: monospace; font-weight: 700; color: var(--primary);">
                                 {{ $c->numero_tiers ?? '—' }}
                                 @if(!empty($c->numero_original))
@@ -283,6 +308,7 @@
                                     data-compte="{{ $c->compte_comptable ?? '411000' }}"
                                     data-numero="{{ $c->numero_tiers }}"
                                     data-source="{{ $c->source }}"
+                                    data-preferences="{{ json_encode($c->preferences ?? new \stdClass) }}"
                                     style="padding: 5px 10px;">
                                     <i class="fas fa-edit"></i> Modifier
                                 </button>
@@ -319,8 +345,8 @@
                 @if(auth()->user()->entreprise?->aAttribution('apporteurs'))
                 <div class="form-group" style="grid-column:1/-1;margin-top:-6px;">
                     <label style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;color:#475569;font-size:13px;font-weight:700;">
-                        <input type="checkbox" name="est_apporteur" value="1"> Identifier ce client comme apporteur
-                        <span style="padding:2px 7px;border-radius:12px;background:#e2e8f0;font-size:10px;">APPORTEUR</span>
+                        <input type="checkbox" name="est_apporteur" value="1"> Prestataire externe (hôpital, clinique…) : il paie pour ses patients
+                        <span style="padding:2px 7px;border-radius:12px;background:#e2e8f0;font-size:10px;">PRESTATAIRE</span>
                     </label>
                 </div>
                 @endif
@@ -328,7 +354,7 @@
                 <div class="form-group" style="grid-column:1/-1;">
                     <label class="form-label">Type de facturation <span style="color:#E53E3E">*</span></label>
                     <select name="type_facturation" id="new_type_facturation" class="form-control" onchange="toggleNccClient('new')">
-                        <option value="">— Sélectionner le type —</option>
+                        <option value="">Sélectionner le type</option>
                         <option value="B2C">B2C — Entreprise à Particulier</option>
                         <option value="B2B">B2B — Entreprise à Entreprise (NCC requis)</option>
                         <option value="B2G">B2G — Entreprise à État / Collectivité</option>
@@ -340,6 +366,7 @@
                 <div class="form-group"><label class="form-label">Téléphone</label><input type="text" name="telephone" class="form-control" placeholder="Ex: +225 07 00 00 00"></div>
                 <div class="form-group"><label class="form-label">Adresse E-mail</label><input type="email" name="email" class="form-control" placeholder="Ex: koffi@mail.com"></div>
                 <div class="form-group" style="grid-column:1/-1;"><label class="form-label">Adresse physique</label><input type="text" name="adresse" class="form-control" placeholder="Ex: Cocody, Abidjan"></div>
+                @if($ficheEnrichie)@include('admin::clients._preferences', ['prefixe' => 'new'])@endif
                 {{-- Informations fiscales & Comptables --}}
                 <div style="grid-column:1/-1; padding:12px 14px; background:var(--bg3); border-radius:8px; border:1px solid var(--border); margin-top:4px;">
                     <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">
@@ -366,7 +393,7 @@
                         <div class="form-group" style="margin-bottom:0;">
                             <label class="form-label">Régime d'imposition</label>
                             <select name="regime_imposition" class="form-control">
-                                <option value="">— Non renseigné —</option>
+                                <option value="">Non renseigné</option>
                                 {{-- La liste de l'entreprise, et non une copie : « TEE
                                      (Taxe sur l'Entreprise Employeuse) », « RS » et
                                      « Exonéré » ne désignaient aucun régime. --}}
@@ -438,8 +465,8 @@
                 @if(auth()->user()->entreprise?->aAttribution('apporteurs'))
                 <div class="form-group" style="grid-column:1/-1;margin-top:-6px;">
                     <label style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;color:#475569;font-size:13px;font-weight:700;">
-                        <input type="checkbox" name="est_apporteur" id="edit_est_apporteur" value="1"> Identifier ce client comme apporteur
-                        <span style="padding:2px 7px;border-radius:12px;background:#e2e8f0;font-size:10px;">APPORTEUR</span>
+                        <input type="checkbox" name="est_apporteur" id="edit_est_apporteur" value="1"> Prestataire externe (hôpital, clinique…) : il paie pour ses patients
+                        <span style="padding:2px 7px;border-radius:12px;background:#e2e8f0;font-size:10px;">PRESTATAIRE</span>
                     </label>
                 </div>
                 @endif
@@ -447,7 +474,7 @@
                 <div class="form-group" style="grid-column:1/-1;">
                     <label class="form-label">Type de facturation <span style="color:#E53E3E">*</span></label>
                     <select name="type_facturation" id="edit_type_facturation" class="form-control" onchange="toggleNccClient('edit')">
-                        <option value="">— Sélectionner le type —</option>
+                        <option value="">Sélectionner le type</option>
                         <option value="B2C">B2C — Entreprise à Particulier</option>
                         <option value="B2B">B2B — Entreprise à Entreprise (NCC requis)</option>
                         <option value="B2G">B2G — Entreprise à État / Collectivité</option>
@@ -458,6 +485,7 @@
                 <div class="form-group"><label class="form-label">Téléphone</label><input type="text" name="telephone" id="edit_telephone" class="form-control" placeholder="Ex: +225 07 00 00 00"></div>
                 <div class="form-group"><label class="form-label">Adresse E-mail</label><input type="email" name="email" id="edit_email" class="form-control" placeholder="Ex: koffi@mail.com"></div>
                 <div class="form-group" style="grid-column:1/-1;"><label class="form-label">Adresse physique</label><input type="text" name="adresse" id="edit_adresse" class="form-control" placeholder="Ex: Cocody, Abidjan"></div>
+                @if($ficheEnrichie)@include('admin::clients._preferences', ['prefixe' => 'edit'])@endif
                 {{-- Informations fiscales & Comptables --}}
                 <div style="grid-column:1/-1; padding:12px 14px; background:var(--bg3); border-radius:8px; border:1px solid var(--border); margin-top:4px;">
                     <div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">
@@ -478,7 +506,7 @@
                         <div class="form-group" style="margin-bottom:0;">
                             <label class="form-label">Régime d'imposition</label>
                             <select name="regime_imposition" id="edit_regime_imposition" class="form-control">
-                                <option value="">— Non renseigné —</option>
+                                <option value="">Non renseigné</option>
                                 {{-- La liste de l'entreprise, et non une copie : « TEE
                                      (Taxe sur l'Entreprise Employeuse) », « RS » et
                                      « Exonéré » ne désignaient aucun régime. --}}
@@ -500,15 +528,16 @@
                             </select>
                         </div>
                         @endif
-                        {{-- En lecture seule : changer le numéro d'un tiers déjà
-                             déversé le rendrait introuvable chez Comptaflow, et
-                             ses écritures futures retomberaient sur le collectif
-                             tandis que les anciennes resteraient sur l'ancien
-                             numéro. --}}
+                        {{-- Modifiable depuis le 15/12/2026 (propriétaire) : « Tout intégrer »
+                             crée des tiers avant le déversement des contacts, et leurs numéros
+                             sont parfois à reprendre. La correction vaut aussi pour les
+                             écritures déjà passées (ReportCompteDeTiersService). Une fiche
+                             venue de Comptaflow reste verrouillée par le script. --}}
                         <div class="form-group" style="margin-bottom:0; grid-column: 1/-1;">
                             <label class="form-label">N° tiers auxiliaire</label>
-                            <input type="text" id="edit_numero_tiers" class="form-control" disabled
-                                   title="Attribué par le système ; il ne se modifie pas.">
+                            <input type="text" name="numero_tiers" id="edit_numero_tiers" class="form-control" maxlength="20"
+                                   style="text-transform:uppercase;" autocomplete="off">
+                            <small style="color:var(--text-3); font-size:11.5px;">Corriger le numéro (ou le compte général) reprend aussi les écritures déjà passées pour ce tiers.</small>
                         </div>
                     </div>
                 </div>
@@ -634,6 +663,12 @@ document.querySelectorAll('.btn-modifier-client').forEach(function(btn) {
 
         const selectType = document.getElementById('edit_type_facturation');
         if (selectType) { selectType.value = data.type || ''; toggleNccClient('edit'); }
+        // Fiche enrichie : style, cheveux, prestataire…
+        let preferences = {};
+        try { preferences = JSON.parse(data.preferences || '{}') || {}; } catch (e) { preferences = {}; }
+        document.querySelectorAll('[data-preference-edit]').forEach(function (champ) {
+            champ.value = preferences[champ.dataset.preferenceEdit] || '';
+        });
         const apporteur = document.getElementById('edit_est_apporteur');
         if (apporteur) apporteur.checked = data.estApporteur === '1';
 
@@ -666,6 +701,11 @@ document.querySelectorAll('.btn-modifier-client').forEach(function(btn) {
             el.style.cursor     = isCompta ? 'not-allowed' : '';
             el.title            = isCompta ? 'Ce champ provient de COMPTAFLOW et ne peut pas être modifié.' : '';
         });
+        // La fiche « divers » garde son numéro : tout le comptoir y est rangé.
+        if ((data.numero || '') === '410000') {
+            const n = document.getElementById('edit_numero_tiers');
+            if (n) { n.readOnly = true; n.style.background = '#e2e8f0'; n.title = 'Numéro réservé à la fiche « divers ».'; }
+        }
         // Le select compte n'a pas readOnly → juste disabled
         if (selectCompte) {
             selectCompte.disabled     = isCompta;

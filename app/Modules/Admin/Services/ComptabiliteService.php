@@ -292,8 +292,9 @@ class ComptabiliteService
         // `array_merge` et non `+` : l'union de tableaux garde la valeur de
         // gauche sur une clé déjà présente, et `reference` y vaut `null`. La
         // référence du règlement n'aurait jamais atteint le libellé.
+        // La nature de la facture réglée : « Rglt/Fact n° … / Vente de marchandises ».
         $jetons = array_merge(
-            self::jetonsVente($vente, $refDoc, $codeJournal, $date),
+            self::jetonsVente($vente, $refDoc, $codeJournal, $date, self::ventilationVente($vente)),
             ['produits' => $libelleProduits, 'reference' => $refPaiement],
         );
         $libellePaiement = LibelleEcritureService::ligne($entrepriseId, 'ReglementVente', '', $jetons);
@@ -468,7 +469,7 @@ class ComptabiliteService
         // gauche sur une clé déjà présente, et `reference` y vaut `null`. La
         // référence du règlement n'aurait jamais atteint le libellé.
         $jetons = array_merge(
-            self::jetonsAchat($achat, $refDoc, $codeJournal, $date),
+            self::jetonsAchat($achat, $refDoc, $codeJournal, $date, self::ventilationAchat($achat)),
             ['produits' => $libelleProduits, 'reference' => $refPaiement],
         );
         $libellePaiement = LibelleEcritureService::ligne($entrepriseId, 'ReglementAchat', '', $jetons);
@@ -809,7 +810,7 @@ class ComptabiliteService
     {
         $ventilation = self::ventilationVente($vente);
         $libelleGeneral = self::libelleGeneralVente($ventilation);
-        return $libelleGeneral . ' — ' . $vente->numero_facture;
+        return self::designation('Vente', self::numeroDeFacture($vente), $vente->loadMissing('details.produit')->details);
     }
 
     /**
@@ -819,7 +820,7 @@ class ComptabiliteService
     {
         $ventilation = self::ventilationAchat($achat);
         $libelleGeneral = self::libelleGeneralAchat($ventilation);
-        return $libelleGeneral . ' — ' . $achat->numero_facture;
+        return self::designation('Achat', self::numeroDeFactureAchat($achat), $achat->loadMissing('details.produit')->details);
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -1048,7 +1049,11 @@ class ComptabiliteService
             // un article cree apres la souscription tombait sur le
             // compte generique 701000. La balance d'un magasin qui a
             // reparti ses rayons n'avait alors qu'une ligne de ventes.
-            $compte = ImputationService::compteVente($detail->produit);
+            // Une ligne hors catalogue peut porter son compte, choisi à son
+            // intégration depuis le portail FNE (23/11/2026) ; sinon la chaîne,
+            // configuration globale de l'entreprise comprise.
+            $compte = trim((string) ($detail->compte_vente ?? ''))
+                ?: ImputationService::compteVente($detail->produit, $vente->pointDeVente?->entreprise_id);
 
             if ($ht > 0) {
                 if (!isset($comptes[$compte])) {
@@ -1141,7 +1146,10 @@ class ComptabiliteService
             $remiseLigne = (float) ($detail->remise_taux ?? 0);
             $ht = $detail->quantite * $detail->prix_unitaire * (1 - $remiseLigne / 100) * $ratio;
             if ($ht > 0) {
-                $compte = ImputationService::compteAchat($detail->produit);
+                // Une ligne hors catalogue reprise du portail porte son compte
+                // (23/11/2026) ; sinon la chaîne, configuration globale comprise.
+                $compte = trim((string) ($detail->compte_achat ?? ''))
+                    ?: ImputationService::compteAchat($detail->produit, $achat->pointDeVente?->entreprise_id);
                 if (!isset($comptes[$compte])) {
                     $comptes[$compte] = ['montant' => 0, 'produits' => []];
                 }
@@ -1220,12 +1228,49 @@ class ComptabiliteService
      * @param  array{comptes: array<string, array{montant: float, produits: array<int, string>}>, tva: array<string, float>}|null  $ventilation
      * @return array<string, string|null>
      */
+    /**
+     * Le numéro de facture des libellés (25/11/2026, propriétaire) : celui de
+     * la FNE quand la pièce est certifiée, sans le NCC qui le précède
+     * (« 2196217J26000000123 » → « 26000000123 ») ; sinon celui de Selflow.
+     * Lecture seule de `numero_fne` : rien de ce que la FNE transmet ne change.
+     */
+    public static function numeroDeFacture(Vente $vente): string
+    {
+        $fne = trim((string) ($vente->numero_fne ?? ''));
+        if ($fne !== '') {
+            return preg_replace('/^\d{7}[A-Z]/', '', $fne) ?: $fne;
+        }
+
+        return (string) $vente->numero_facture;
+    }
+
+    /**
+     * Le numéro d'une facture d'achat dans les libellés (25/11/2026) : celui
+     * de la FNE porté par le fournisseur (sans son NCC) quand la pièce en a
+     * un, sinon le numéro du fournisseur, sinon celui de Selflow.
+     */
+    public static function numeroDeFactureAchat(Achat $achat): string
+    {
+        $fournisseur = trim((string) ($achat->numero_facture_fournisseur ?? ''));
+        if ($fournisseur !== '') {
+            return preg_replace('/^\d{7}[A-Z]/', '', $fournisseur) ?: $fournisseur;
+        }
+
+        return (string) $achat->numero_facture;
+    }
+
     private static function jetonsVente(Vente $vente, ?string $refDoc, string $codeJournal, string $date, ?array $ventilation = null): array
     {
         [$produits] = self::libelleEtDescriptionProduits($vente->loadMissing('details.produit')->details);
 
+        $fact = self::numeroDeFacture($vente);
+
         return [
             'piece'          => $refDoc,
+            'fact'           => $fact,
+            'designation'    => $vente->type_facture === 'avoir'
+                ? self::designation('Avoir sur vente', $fact, $vente->details, 'Avoir')
+                : self::designation('Vente', $fact, $vente->details),
             'tiers'          => $vente->client?->nom,
             'produits'       => $produits,
             'point_de_vente' => $vente->pointDeVente?->nom,
@@ -1244,8 +1289,14 @@ class ComptabiliteService
     {
         [$produits] = self::libelleEtDescriptionProduits($achat->loadMissing('details.produit')->details);
 
+        $fact = self::numeroDeFactureAchat($achat);
+
         return [
             'piece'          => $refDoc,
+            'fact'           => $fact,
+            'designation'    => $achat->type_facture === 'avoir'
+                ? self::designation('Avoir sur achat', $fact, $achat->details, 'Avoir')
+                : self::designation('Achat', $fact, $achat->details),
             'tiers'          => $achat->fournisseur?->nom,
             'produits'       => $produits,
             'point_de_vente' => $achat->pointDeVente?->nom,
@@ -1296,6 +1347,31 @@ class ComptabiliteService
      * Même logique de seuil que libelleEtDescriptionDetailCompte() (3 max).
      * @return array{0: string, 1: ?string}
      */
+    /** Au-delà, le libellé ne cite plus les articles (30/11/2026). */
+    private const LONGUEUR_DESIGNATION = 120;
+
+    /**
+     * « Fact n° X / article1, article2, … » ; trop long : « Vente selon
+     * Fact n° X » (30/11/2026, propriétaire). Le numéro est celui de la FNE
+     * sans le NCC, sinon celui de Selflow.
+     */
+    private static function designation(string $sens, string $fact, $details, string $piece = 'Fact'): string
+    {
+        $noms = [];
+        foreach ($details as $detail) {
+            $nom = trim((string) ($detail->libelle_virtuel ?? $detail->produit?->nom));
+            if ($nom !== '') {
+                $noms[] = $nom;
+            }
+        }
+        $noms = array_values(array_unique($noms));
+        // « Fact n° X / Vente de article 1, article 2 » (30/11/2026,
+        // propriétaire) ; « Avoir n° X / Avoir sur vente de … » pour un avoir.
+        $texte = $piece . ' n° ' . $fact . ' / ' . $sens . ($noms ? ' de ' . implode(', ', $noms) : '');
+
+        return mb_strlen($texte) <= self::LONGUEUR_DESIGNATION ? $texte : $sens . ' selon ' . $piece . ' n° ' . $fact;
+    }
+
     private static function libelleEtDescriptionProduits($details): array
     {
         $produits = [];

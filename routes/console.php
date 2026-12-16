@@ -38,12 +38,22 @@ $sortiesPortail = \App\Modules\Admin\Services\ScraperPortailFneService::sorties(
  * (`NormaliserFactureFne` : trois tentatives, trente secondes) : les écrire
  * ici les écraserait.
  */
+// 23/11/2026 : `withoutOverlapping()` sans durée garde son verrou 24 heures.
+// Un passage tué par l'hébergeur (limites LVE) laissait le verrou : plus rien
+// ne vidait la file pendant une journée (128 opérations Comptaflow « en
+// cours », 0 reçue). Le verrou expire maintenant au bout de 2 minutes, et le
+// passage tourne à part pour ne pas retarder les autres tâches de la minute.
 Schedule::command('queue:work --stop-when-empty --max-time=50')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping(2)
+    ->runInBackground();
 
 // Re-synchronisation des écritures COMPTAFLOW échouées (toutes les 5 minutes)
-Schedule::command('selflow:sync-ecritures')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('selflow:sync-ecritures')->everyFiveMinutes()->withoutOverlapping(10);
+
+// « Tout intégrer » des factures du portail FNE, en arrière-plan (23/11/2026) :
+// l'écran note la demande, ce passage l'exécute par lots de 20.
+Schedule::command('portail-fne:integrer-demandes')->everyMinute()->withoutOverlapping(10)->runInBackground();
 
 /*
  * Comptabilisation du stock à la périodicité choisie par chaque entreprise.
@@ -54,7 +64,7 @@ Schedule::command('selflow:sync-ecritures')->everyFiveMinutes()->withoutOverlapp
  */
 Schedule::command('selflow:comptabiliser-stock-periodique')
     ->dailyAt('00:10')
-    ->withoutOverlapping();
+    ->withoutOverlapping(30);
 
 /*
  * Ramassage des relevés du portail FNE déposés dans le dossier d'import.
@@ -72,9 +82,13 @@ Schedule::command('selflow:comptabiliser-stock-periodique')
  * endroit où l'on verra qu'un fichier est refusé pour cause de nom hors
  * nomenclature, personne n'étant devant l'écran quand la tâche tourne.
  */
+// Toutes les 5 minutes (24/11/2026), et non plus toutes les heures : après
+// « Actualiser » ou « Relever maintenant », la fiche (IDU, commune, mentions…)
+// mettait jusqu'à une heure à paraître, et l'on croyait le robot en panne. Un
+// fichier déjà lu est écarté par son empreinte : le passage ne coûte presque rien.
 Schedule::command('portail-fne:importer')
-    ->hourly()
-    ->withoutOverlapping()
+    ->cron('3-59/5 * * * *')
+    ->withoutOverlapping(30)
     ->appendOutputTo($sortiesPortail);
 
 /*
@@ -104,7 +118,7 @@ $pasAchats = max(1, min(60, (int) config('selflow.portail_fne.scraper.achats_min
  */
 Schedule::command('portail-fne:importer-achats')
     ->cron("2-59/{$pasAchats} * * * *")
-    ->withoutOverlapping()
+    ->withoutOverlapping(30)
     ->appendOutputTo($sortiesPortail);
 
 $pasAvoirs = max(1, min(60, (int) config('selflow.portail_fne.scraper.avoirs_minutes', 5)));
@@ -123,7 +137,7 @@ $importAvoirs = ($decalageAvoirs + 2) % max(1, $pasAvoirs);
 
 Schedule::command('portail-fne:importer-avoirs')
     ->cron("{$importAvoirs}-59/{$pasAvoirs} * * * *")
-    ->withoutOverlapping()
+    ->withoutOverlapping(30)
     ->appendOutputTo($sortiesPortail);
 
 /*
@@ -135,7 +149,7 @@ $pasVentes = max(1, min(60, (int) config('selflow.portail_fne.scraper.ventes_min
 
 Schedule::command('portail-fne:importer-ventes')
     ->cron("*/{$pasVentes} * * * *")
-    ->withoutOverlapping()
+    ->withoutOverlapping(30)
     ->appendOutputTo($sortiesPortail);
 
 /*
@@ -149,7 +163,7 @@ Schedule::command('portail-fne:importer-ventes')
  */
 Schedule::command('fne:diagnostiquer-rejets')
     ->hourlyAt(10)
-    ->withoutOverlapping()
+    ->withoutOverlapping(30)
     ->appendOutputTo($sortiesPortail);
 
 /*
@@ -167,7 +181,7 @@ Schedule::command('fne:diagnostiquer-rejets')
  */
 Schedule::command('portail-fne:changements --silencieux')
     ->hourlyAt(15)
-    ->withoutOverlapping()
+    ->withoutOverlapping(30)
     ->appendOutputTo($sortiesPortail);
 
 /*
@@ -188,38 +202,54 @@ Schedule::command('portail-fne:changements --silencieux')
 if (config('selflow.portail_fne.scraper.actif')) {
     $scraperFne = \App\Modules\Admin\Services\ScraperPortailFneService::class;
 
-    // Les callbacks ne lancent plus directement Node avec --tous.
-    // Chaque méthode du service filtre maintenant les NCC sur l'autorisation
-    // individuelle donnée par le superadministrateur.
-    Schedule::call(fn () => $scraperFne::lancerPourTousLesLoginsAutorises())
-        ->hourlyAt(config('selflow.portail_fne.scraper.minute_horaire'))
-        ->name('selflow-portail-fne-global-horaire')
+    /*
+     * Trois passages automatiques par jour, et pas un de plus (23/11/2026,
+     * propriétaire du projet) : 01:00, 13:00 et 20:00 par défaut
+     * (`PORTAIL_FNE_PASSAGES`). Chaque relevé ouvre un Chromium, et le compte
+     * de l'hébergement mutualisé est plafonné en processus : à raison d'un
+     * relevé toutes les cinq minutes par type, plus la fiche chaque heure, le
+     * compte saturait (« fork: Resource temporarily unavailable ») et les
+     * navigateurs avortaient ou se figeaient.
+     *
+     * À chaque passage, les quatre relevés partent à cinq minutes d'écart :
+     * la fiche, les ventes, les achats, les avoirs. Le verrou du navigateur
+     * (`navigateur.lock`) les fait de toute façon passer un par un. Le bouton
+     * « Actualiser » reste là pour un relevé immédiat.
+     */
+    $passages = array_filter(array_map('trim', explode(',', (string) config('selflow.portail_fne.scraper.passages', '01:00,13:00,20:00'))));
+    $decaler = function (string $heure, int $minutes): ?string {
+        if (!preg_match('/^(\d{1,2}):(\d{2})$/', $heure, $m)) {
+            return null;
+        }
+        $total = ((int) $m[1] * 60 + (int) $m[2] + $minutes) % 1440;
+
+        return sprintf('%02d:%02d', intdiv($total, 60), $total % 60);
+    };
+
+    // Les échecs passagers sont relancés sans attendre le passage suivant
+    // (25/11/2026) ; un mot de passe refusé ne l'est pas (voir la méthode).
+    Schedule::call(fn () => $scraperFne::relancerLesEchecs())
+        ->everyThirtyMinutes()
+        ->name('selflow-portail-fne-relances')
         ->withoutOverlapping(30);
 
-    Schedule::call(fn () => $scraperFne::lancerPourTousLesLoginsAutorises())
-        ->dailyAt(config('selflow.portail_fne.scraper.heure_nocturne'))
-        ->name('selflow-portail-fne-global-nocturne')
-        ->withoutOverlapping(120);
+    // La file avance d'un relevé dès que le navigateur est libre.
+    Schedule::call(fn () => \App\Modules\Admin\Services\FileDuRobotService::avancer())
+        ->everyMinute()
+        ->name('selflow-portail-fne-file')
+        ->withoutOverlapping(5);
 
-    if (config('selflow.portail_fne.scraper.achats_actif')) {
-        Schedule::call(fn () => $scraperFne::lancerAchats())
-            ->cron("*/{$pasAchats} * * * *")
-            ->name('selflow-portail-fne-achats')
-            ->withoutOverlapping($pasAchats * 2);
-    }
+    foreach (array_values($passages) as $rang => $heure) {
+        if ($decaler($heure, 0) === null) {
+            continue;
+        }
 
-    if (config('selflow.portail_fne.scraper.avoirs_actif')) {
-        Schedule::call(fn () => $scraperFne::lancerAvoirs())
-            ->cron("{$decalageAvoirs}-59/{$pasAvoirs} * * * *")
-            ->name('selflow-portail-fne-avoirs')
-            ->withoutOverlapping($pasAvoirs * 2);
-    }
-
-    if (config('selflow.portail_fne.scraper.ventes_actif', true)) {
-        Schedule::call(fn () => $scraperFne::lancerVentes())
-            ->cron("*/{$pasVentes} * * * *")
-            ->name('selflow-portail-fne-ventes')
-            ->withoutOverlapping($pasVentes * 2);
+        // Le passage met tous les relevés en FILE (08/12/2026) : lancés d'un
+        // coup, ils se disputaient le navigateur et les factures renonçaient.
+        Schedule::call(fn () => \App\Modules\Admin\Services\FileDuRobotService::planifierLePassage($scraperFne::loginsPourLaFile()))
+            ->dailyAt($decaler($heure, 0))
+            ->name("selflow-portail-fne-passage-{$rang}")
+            ->withoutOverlapping(30);
     }
 }
 
@@ -235,9 +265,16 @@ if (config('selflow.portail_fne.scraper.actif')) {
 // Comptaflow lent pourrait la faire durer.
 Schedule::command('selflow:renouveler-cles-comptaflow')
     ->monthlyOn(1, '03:00')
-    ->withoutOverlapping();
+    ->withoutOverlapping(30);
 
 // La corbeille des entreprises : effacement définitif après 30 jours (16/10/2026).
+// La normalisation par le robot du portail FNE (30/11/2026) : sans effet tant
+// que PORTAIL_FNE_NORMALISATION_ROBOT n'est pas allumé.
+Schedule::command('portail-fne:normaliser-robot')->everyFiveMinutes()->withoutOverlapping(15);
+
+// Les factures récurrentes, dupliquées en brouillon à leur date (30/11/2026).
+Schedule::command('selflow:recurrences')->hourlyAt(7)->withoutOverlapping();
+
 Schedule::command('selflow:purger-corbeille')->dailyAt('03:30')->withoutOverlapping();
 
 // Traçabilité : les visites de plus de 30 jours sont purgées (16/10/2026).

@@ -381,13 +381,21 @@
                     </button>
                 </form>
 
+                {{-- 15/12/2026 : le lien était un <a href="#"> DANS le bouton du
+                     formulaire — le clic suivait le lien et ne déconnectait pas ;
+                     revenir à /connexion, encore connecté, ramenait ici. --}}
+                <form method="POST" action="{{ route('deconnexion') }}" style="margin-top:14px;">
+                    @csrf
+                    <button type="submit" id="btn-retour-connexion"
+                            style="width:100%; padding:11px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#0f172a; font-weight:600; font-size:14px; cursor:pointer;">
+                        <i class="fa-solid fa-arrow-left"></i> Revenir à la page de connexion
+                    </button>
+                </form>
                 <div class="separateur-deconnexion">
                     Ce n'est pas votre compte ?
                     <form method="POST" action="{{ route('deconnexion') }}" style="display:inline;">
                         @csrf
-                        <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;" class="separateur-deconnexion">
-                            <a href="#">Se déconnecter</a>
-                        </button>
+                        <button type="submit" style="background:none;border:none;cursor:pointer;padding:0;color:inherit;font:inherit;text-decoration:underline;">Se déconnecter</button>
                     </form>
                 </div>
 

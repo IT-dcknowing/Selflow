@@ -21,6 +21,11 @@
     .doc-table td { padding:11px 14px; border-bottom:1px solid var(--border); font-size:13px; white-space:nowrap; }
     .doc-table tr:last-child td { border-bottom:none; }
     .doc-table tr:hover td { background:#fafbfc; }
+    /* Plein écran : le tableau garde ses colonnes, il prend toute la fenêtre. */
+    .registre-defile { overflow-x:auto; }
+    .registre-plein { position:fixed; inset:0; z-index:9000; background:var(--bg, #fff); padding:14px 18px; overflow:auto; }
+    .registre-plein .registre-defile { overflow:visible; }
+    .btn-plein-ecran { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; font-size:12px; font-weight:600; border:1px solid var(--border); border-radius:8px; background:#fff; cursor:pointer; color:var(--text-2); }
 
     .statut-fne { display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700; }
     .statut-oui { background:#ecfdf5; color:#065f46; }
@@ -75,6 +80,13 @@
     depuis l'écran des ventes ou des achats, là où on la travaille.
 </div>
 
+<div id="bloc-registre">
+<div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+    <button type="button" class="btn-plein-ecran" id="btn-plein-ecran" onclick="basculerPleinEcran()">
+        <i class="fas fa-expand"></i> <span>Plein écran</span>
+    </button>
+</div>
+<div class="registre-defile">
 <table class="doc-table">
     <thead>
         <tr>
@@ -85,6 +97,7 @@
             <th id="th-tiers">Client</th>
             <th style="text-align:right;">HT</th>
             <th style="text-align:right;">TVA</th>
+            <th style="text-align:right;">Timbre</th>
             <th style="text-align:right;">TTC</th>
             <th>Statut DGI</th>
             <th>Site</th>
@@ -95,9 +108,10 @@
         </tr>
     </thead>
     <tbody id="corps-table">
-        <tr><td colspan="12" style="text-align:center; padding:30px; color:var(--text-3);">Chargement...</td></tr>
+        <tr><td colspan="15" style="text-align:center; padding:30px; color:var(--text-3);">Chargement...</td></tr>
     </tbody>
 </table>
+</div>
 
 <div class="pagination-bar">
     <div id="pagination-info">—</div>
@@ -106,8 +120,22 @@
         <button id="btn-suivant" onclick="pageSuivante()">Suivant <i class="fas fa-chevron-right"></i></button>
     </div>
 </div>
+</div>
 
 <script>
+function basculerPleinEcran(forcer) {
+    const bloc = document.getElementById('bloc-registre');
+    const plein = forcer !== undefined ? forcer : !bloc.classList.contains('registre-plein');
+    bloc.classList.toggle('registre-plein', plein);
+    const btn = document.getElementById('btn-plein-ecran');
+    btn.querySelector('i').className = plein ? 'fas fa-compress' : 'fas fa-expand';
+    btn.querySelector('span').textContent = plein ? 'Quitter le plein écran' : 'Plein écran';
+    document.body.style.overflow = plein ? 'hidden' : '';
+}
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('bloc-registre')?.classList.contains('registre-plein')) basculerPleinEcran(false);
+});
+
 /**
  * D'où vient la ligne : de la saisie Selflow, du portail de la DGI, ou des deux.
  *
@@ -118,7 +146,7 @@
  */
 function badgeOrigine(origine) {
     if (origine === 'portail') {
-        return '<span title="Relevée au portail de la DGI, pas encore rattachée à un achat de Selflow" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:2px 7px; border-radius:12px; font-size:10px; font-weight:700; margin-left:6px; white-space:nowrap;"><i class="fas fa-cloud-arrow-down"></i> Portail DGI</span>';
+        return '<span title="Relevée au portail de la DGI, pas encore rattachée à un achat de Selflow" style="background:#eff6ff; color:var(--marque-700, #1d4ed8); border:1px solid #bfdbfe; padding:2px 7px; border-radius:12px; font-size:10px; font-weight:700; margin-left:6px; white-space:nowrap;"><i class="fas fa-cloud-arrow-down"></i> Portail DGI</span>';
     }
     if (origine === 'selflow_dgi') {
         return '<span title="Saisie dans Selflow et retrouvée au portail de la DGI" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; padding:2px 7px; border-radius:12px; font-size:10px; font-weight:700; margin-left:6px; white-space:nowrap;"><i class="fas fa-link"></i> Rapprochée</span>';
@@ -201,7 +229,8 @@ function attendreFinActualisationAvoirs() {
         .catch(e => {
             actualisationAvoirsEnCours = false;
             document.getElementById('btn-actualiser-avoirs').disabled = false;
-            document.getElementById('statut-actualiser-avoirs').textContent = e.message;
+            document.getElementById('statut-actualiser-avoirs').textContent = '';
+            if (window.selflowErreurTache) window.selflowErreurTache();
         });
 }
 
@@ -220,8 +249,15 @@ function actualiserAvoirsFne() {
             'Accept': 'application/json'
         }
     })
-    .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
-    .then(({ok, data}) => {
+    .then(r => r.json().then(d => ({ ok: r.ok, code: r.status, data: d })))
+    .then(({ok, code, data}) => {
+        if (code === 429) {
+            actualisationAvoirsEnCours = false;
+            bouton.disabled = false;
+            statut.textContent = '';
+            if (window.selflowPatienter) window.selflowPatienter(data.attendre_secondes);
+            return;
+        }
         if (!ok || data.status !== 'success') throw new Error(data.message || 'Impossible de lancer le relevé.');
         statut.textContent = data.message || 'Relevé lancé…';
         setTimeout(attendreFinActualisationAvoirs, 3000);
@@ -229,7 +265,8 @@ function actualiserAvoirsFne() {
     .catch(e => {
         actualisationAvoirsEnCours = false;
         bouton.disabled = false;
-        statut.textContent = e.message;
+        statut.textContent = '';
+        if (window.selflowErreurTache) window.selflowErreurTache();
     });
 }
 
@@ -240,7 +277,7 @@ function rafraichirFactures() {
     params.set('recherche', document.getElementById('f-recherche').value);
     params.set('page', page);
 
-    document.getElementById('corps-table').innerHTML = '<tr><td colspan="14" style="text-align:center; padding:30px; color:var(--text-3);"><i class="fas fa-spinner fa-spin"></i> Chargement...</td></tr>';
+    document.getElementById('corps-table').innerHTML = '<tr><td colspan="15" style="text-align:center; padding:30px; color:var(--text-3);"><i class="fas fa-spinner fa-spin"></i> Chargement...</td></tr>';
 
     fetch("{{ route('admin.fne.factures.donnees') }}?" + params.toString())
         .then(r => r.json())
@@ -249,17 +286,18 @@ function rafraichirFactures() {
             const corps = document.getElementById('corps-table');
 
             if (d.documents.length === 0) {
-                corps.innerHTML = '<tr><td colspan="14" style="text-align:center; padding:30px; color:var(--text-3);">Aucun document pour cette période/catégorie.</td></tr>';
+                corps.innerHTML = '<tr><td colspan="15" style="text-align:center; padding:30px; color:var(--text-3);">Aucun document pour cette période/catégorie.</td></tr>';
             } else {
                 corps.innerHTML = d.documents.map(doc => `
                     <tr>
                         <td>${doc.date ? new Date(doc.date).toLocaleDateString('fr-FR') : '—'}</td>
                         <td style="white-space:nowrap;">${doc.type_doc}${badgeOrigine(doc.origine)}</td>
-                        <td style="font-weight:700; color:var(--primary);">${doc.num_piece}</td>
+                        <td style="font-weight:700; color:var(--primary);">${doc.num_piece}${doc.num_fne_court && doc.num_piece !== '—' ? `<div style="font-size:10.5px; font-weight:600; color:var(--text-3);" title="Numéro FNE sans le NCC">${doc.num_fne_court}</div>` : ''}</td>
                         <td>${doc.num_fne ?? '<span style="color:var(--text-3);">—</span>'}</td>
                         <td>${doc.tiers}</td>
                         <td style="text-align:right;">${formatF(doc.ht)}</td>
-                        <td style="text-align:right;">${formatF(doc.tva)}</td>
+                        <td style="text-align:right;">${formatF(doc.tva || 0)}</td>
+                        <td style="text-align:right;">${formatF(doc.timbre || 0)}</td>
                         <td style="text-align:right; font-weight:700;">${formatF(doc.ttc)}</td>
                         <td>
                             <span class="statut-fne ${doc.normalise ? 'statut-oui' : 'statut-non'}">
@@ -308,7 +346,7 @@ function rafraichirFactures() {
             document.getElementById('btn-suivant').disabled = d.pagination.page_courante >= d.pagination.derniere_page;
         })
         .catch(() => {
-            document.getElementById('corps-table').innerHTML = '<tr><td colspan="14" style="text-align:center; padding:30px; color:#991b1b;">Erreur de chargement. Réessayez.</td></tr>';
+            document.getElementById('corps-table').innerHTML = '<tr><td colspan="15" style="text-align:center; padding:30px; color:#991b1b;">Erreur de chargement. Réessayez.</td></tr>';
         });
 }
 

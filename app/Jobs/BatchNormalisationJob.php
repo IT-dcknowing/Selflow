@@ -111,6 +111,10 @@ class BatchNormalisationJob implements ShouldQueue
 
             try {
                 if ($this->flux === 'ventes') {
+                    // Route « robot » : la vente part au robot, pas à l'API (01/12/2026).
+                    if (\App\Modules\Admin\Services\NormalisationParRobotService::aLaPlaceDeLApi($invoice)) {
+                        continue;
+                    }
                     $fneResult = FneService::normaliserFacture($invoice);
 
                     if ($fneResult['success']) {
@@ -153,7 +157,11 @@ class BatchNormalisationJob implements ShouldQueue
                         return;
                     }
                 } else {
-                    // Achats (BAPA)
+                    // Achats (BAPA). Route « robot » : le bordereau part au robot,
+                    // pas à l'API (01/12/2026).
+                    if (\App\Modules\Admin\Services\NormalisationParRobotService::aLaPlaceDeLApiAchat($invoice)) {
+                        continue;
+                    }
                     $fneResult = FneService::normaliserAchatBapa($invoice);
 
                     if ($fneResult['success']) {

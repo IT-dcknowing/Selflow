@@ -18,7 +18,7 @@
     $q = fn ($v) => rtrim(rtrim(number_format((float) $v, 3, ',', ' '), '0'), ',');
 @endphp
 @section('titre', 'B2B ' . $reference)
-@section('topbar_titre', 'B2B — ' . ($estClient ? 'Négociation avec mon fournisseur' : 'Demande de mon client'))
+@section('topbar_titre', 'B2B · ' . ($estClient ? 'Négociation avec mon fournisseur' : 'Demande de mon client'))
 
 @section('styles')
 <style>
@@ -54,7 +54,7 @@
     </div>
     <span style="padding:8px 14px; border-radius:20px; font-weight:800; font-size:13px;
         background:{{ ['a_faire' => '#fef3c7', 'attente' => '#eff6ff', 'fait' => '#ecfdf5', 'clos' => '#f1f5f9'][$negociation->tonStatut($role)] }};
-        color:{{ ['a_faire' => '#92400e', 'attente' => '#1d4ed8', 'fait' => '#047857', 'clos' => '#64748b'][$negociation->tonStatut($role)] }};">
+        color:{{ ['a_faire' => '#92400e', 'attente' => 'var(--marque-700, #1d4ed8)', 'fait' => '#047857', 'clos' => '#64748b'][$negociation->tonStatut($role)] }};">
         {{ $negociation->libelleStatut($role) }}
     </span>
 </div>
@@ -153,7 +153,7 @@
                             <td>{{ $l['nom'] }} <span style="color:var(--text-3);">× {{ $q($l['quantite']) }}</span></td>
                             <td>
                                 <select name="produits[{{ $i }}]" class="form-control" style="font-size:12.5px;">
-                                    <option value="">— Choisir —</option>
+                                    <option value="">Choisir</option>
                                     @foreach($catalogue as $p)
                                         <option value="{{ $p->id }}" @selected(($correspondances[$i] ?? null) === $p->id)>{{ $p->nom }}{{ $p->reference ? ' (' . $p->reference . ')' : '' }}</option>
                                     @endforeach
@@ -212,18 +212,18 @@
             <h3 style="font-size:14px; font-weight:800; margin-bottom:12px;">Ce que vous pouvez faire</h3>
 
             @if($estClient && $enDiscussion)
-                <form method="POST" action="{{ route('admin.b2b.client.commander', $negociation) }}" onsubmit="return confirm('Commander aux prix affichés ({{ $f($negociation->totalHt()) }} HT) ?');">
+                <form method="POST" action="{{ route('admin.b2b.client.commander', $negociation) }}">
                     @csrf
                     <button class="btn btn-success"><i class="fas fa-cart-shopping"></i> Commander aux prix affichés</button>
                 </form>
                 <p style="font-size:11.5px; color:var(--text-3); margin:-2px 0 10px;">Pas d'accord sur un prix ? Modifiez-le dans le tableau et envoyez votre contre-proposition.</p>
             @elseif($estClient && $statut === 'Livre')
-                <form method="POST" action="{{ route('admin.b2b.client.receptionner', $negociation) }}" onsubmit="return confirm('Confirmer la réception ? La marchandise entre en stock et la facture d\'achat est établie.');">
+                <form method="POST" action="{{ route('admin.b2b.client.receptionner', $negociation) }}">
                     @csrf
                     <button class="btn btn-success"><i class="fas fa-box-open"></i> J'ai reçu la livraison</button>
                 </form>
             @elseif(!$estClient && $statut === 'Confirme')
-                <form method="POST" action="{{ route('admin.b2b.fournisseur.livrer', $negociation) }}" onsubmit="return confirm('Livrer et facturer ? Le stock sort, la facture est établie (et certifiée si la normalisation est automatique).');">
+                <form method="POST" action="{{ route('admin.b2b.fournisseur.livrer', $negociation) }}">
                     @csrf
                     <button class="btn btn-success"><i class="fas fa-truck"></i> Livrer et facturer</button>
                 </form>

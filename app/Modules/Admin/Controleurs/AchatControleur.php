@@ -55,7 +55,10 @@ class AchatControleur
             ->orderBy('intitule')
             ->get();
 
-        return view('admin::achats.nouveau', compact('fournisseurs', 'produits', 'pointDeVenteId', 'banques'));
+        // Un brouillon rouvert, ou le duplicata d'une facture (30/11/2026).
+        $brouillon = \App\Modules\Admin\Controleurs\BrouillonAchatControleur::pourLAchat(request()->integer('brouillon') ?: null);
+
+        return view('admin::achats.nouveau', compact('fournisseurs', 'produits', 'pointDeVenteId', 'banques', 'brouillon'));
     }
 
     public function enregistrer(Request $request): RedirectResponse
@@ -444,6 +447,11 @@ class AchatControleur
         // Journaliser la création de l'achat
         $this->journaliser('creation_achat', 'Achat', $achat->id);
 
+        // Le brouillon devenu achat disparaît de la liste des brouillons.
+        if ($request->filled('brouillon_id') && \App\Support\Structure::aTable('brouillons_achat')) {
+            \App\Modules\Admin\Modeles\BrouillonAchat::where('entreprise_id', Auth::user()->entreprise_id)->whereKey((int) $request->input('brouillon_id'))->delete();
+        }
+
         $routeRedirect = request()->routeIs('caissier.*') ? 'caissier.achats.factures' : 'admin.achats.factures';
         $successLabel = $achat->etape === 'Facture' ? 'Achat enregistré et facture générée avec succès.' : $achat->etape . ' enregistré(e) avec succès.';
         // On revient sur la section qui porte la pièce qu'on vient d'établir.
@@ -748,8 +756,7 @@ class AchatControleur
         );
 
         $achat->load(['details.produit', 'fournisseur', 'pointDeVente.entreprise']);
-        $dejaPaye = \App\Modules\Admin\Modeles\TresorerieJournal::where('reference_document', $achat->numero_facture)
-            ->sum('montant_sortie');
+        $dejaPaye = \App\Modules\Admin\Modeles\TresorerieJournal::decaissePour($achat);
 
         $modele = (int) request()->query('modele', 1);
 
@@ -764,7 +771,7 @@ class AchatControleur
     {
         $this->autoriserAcces($achat);
         $achat->load(['fournisseur', 'pointDeVente.entreprise', 'details.produit']);
-        $dejaPaye = \App\Modules\Admin\Modeles\TresorerieJournal::where('reference_document', $achat->numero_facture)->sum('montant_sortie');
+        $dejaPaye = \App\Modules\Admin\Modeles\TresorerieJournal::decaissePour($achat);
         // Les banques, pour le règlement saisi à « Valider & Facturer ».
         $banques = CodeJournal::banques()->where('entreprise_id', Auth::user()->entreprise_id)->orderBy('intitule')->get();
         return view('admin::factures.achat', compact('achat', 'dejaPaye', 'banques'));
@@ -782,7 +789,7 @@ class AchatControleur
         $this->autoriserAcces($achat);
         abort_unless($achat->type_facture === 'bapa' && $achat->etape === 'Facture', 404);
         $achat->load(['fournisseur', 'pointDeVente.entreprise', 'details.produit']);
-        $dejaPaye = \App\Modules\Admin\Modeles\TresorerieJournal::where('reference_document', $achat->numero_facture)->sum('montant_sortie');
+        $dejaPaye = \App\Modules\Admin\Modeles\TresorerieJournal::decaissePour($achat);
         return view('admin::factures.bapa', compact('achat', 'dejaPaye'));
     }
 
@@ -906,7 +913,7 @@ class AchatControleur
         }
 
         $achat->forceFill(['statut' => Achat::STATUT_ANNULEE]
-            + (\Illuminate\Support\Facades\Schema::hasColumn('achats', 'motif_annulation') ? ['motif_annulation' => $donnees['motif']] : []))
+            + (\App\Support\Structure::aColonne('achats', 'motif_annulation') ? ['motif_annulation' => $donnees['motif']] : []))
             ->save();
 
         return back()->with('succes', $achat->etape . ' ' . $achat->numero_facture . ' annulé(e).');
@@ -1278,4 +1285,24 @@ class AchatControleur
      */
 
 
+
+    /**
+     * Supprimer une facture saisie par erreur (30/11/2026) : l'administrateur
+     * de l'entreprise seulement ; stock et écritures contre-passés,
+     * règlements retirés, action tracée. Une pièce certifiée est refusée.
+     */
+    public function supprimerFacture(Achat $achat): RedirectResponse
+    {
+        abort_unless($achat->pointDeVente?->entreprise_id === Auth::user()->entreprise_id, 404);
+        abort_unless(Auth::user()->role === 'admin', 403, 'Seul l\'administrateur de l\'entreprise peut supprimer une facture.');
+
+        if ($refus = \App\Modules\Admin\Services\SuppressionPieceService::refusAchat($achat)) {
+            return back()->with('erreur', $refus);
+        }
+
+        $numero = $achat->numero_facture;
+        \App\Modules\Admin\Services\SuppressionPieceService::supprimerAchat($achat);
+
+        return back()->with('succes', "Facture {$numero} supprimée : stock et écritures contre-passés, règlements retirés.");
+    }
 }

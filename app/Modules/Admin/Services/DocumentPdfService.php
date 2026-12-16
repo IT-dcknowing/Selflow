@@ -144,6 +144,42 @@ class DocumentPdfService
         ], 'A4', $entreprise->nom . ' — Inventaire ' . $donnees['site']->nom);
     }
 
+    /**
+     * La facture reçue du portail, en copie PDF (24/11/2026) : le justificatif
+     * envoyé à Comptaflow quand le PDF du portail n'a pas été relevé.
+     */
+    public function factureRecue(\App\Modules\Admin\Modeles\PortailFneFactureRecue $facture, \App\Modules\Admin\Modeles\Entreprise $entreprise): string
+    {
+        $facture->loadMissing('lignes');
+        $qr = null;
+        try {
+            $qr = \App\Modules\Admin\Services\QrCodeFneService::imageDeVerification($facture->urlDeVerification(), 110);
+        } catch (\Throwable) {
+        }
+
+        return $this->rendre('admin::fne.facture-recue-pdf', ['facture' => $facture, 'entreprise' => $entreprise, 'qr' => $qr]);
+    }
+
+    /** La liste des entreprises du superadministrateur, en A4 paysage (23/11/2026). */
+    public function listeEntreprises(array $donnees): string
+    {
+        return $this->rendre('admin::superadmin.entreprises.export_pdf', $donnees, [297, 210], 'Selflow · Entreprises · ' . now()->format('d/m/Y'));
+    }
+
+    /**
+     * Le rapport d'activité de l'entreprise, en A4 (23/11/2026), avec les
+     * données mêmes de l'écran « Analyse d'activité ».
+     */
+    public function rapportActivite(array $donnees): string
+    {
+        $entreprise = $donnees['entreprise'];
+
+        return $this->rendre('admin::rapports.activite_pdf', $donnees + [
+            'logo'      => $this->logo($entreprise),
+            'filigrane' => FiligraneService::dataUri(),
+        ], 'A4', $entreprise->nom . ' · Rapport d\'activité');
+    }
+
     public static function nomDuFichier(Vente|Achat $piece, string $suffixe = ''): string
     {
         $base = $piece->numero_fne ?: $piece->numero_facture;
@@ -260,12 +296,15 @@ class DocumentPdfService
             'entreprise' => $this->entreprise($entreprise, $vente->pointDeVente->nom),
             'tiers'      => [
                 'intitule' => $vente->apporteur_id ? 'Tiers payant / Apporteur' : 'Client',
-                'nom'      => $vente->client?->nom ?? 'Client de passage',
+                'nom'      => $vente->nomDuClient(),
                 'adresse'  => $vente->client?->adresse,
                 'tel'      => $vente->client?->telephone,
                 'ncc'      => $vente->client?->ncc,
                 'rccm'     => $vente->client?->rccm,
             ],
+            // Les patients de la facture et leur sous-total (24/11/2026).
+            'patients' => \App\Modules\Admin\Modeles\VentePatient::detailPour((int) $vente->id),
+            'actes' => \App\Modules\Admin\Modeles\VentePatient::parActe((int) $vente->id),
             'beneficiaire' => $vente->beneficiaire_id ? [
                 'nom' => $vente->beneficiaire?->nom,
                 'adresse' => $vente->beneficiaire?->adresse,

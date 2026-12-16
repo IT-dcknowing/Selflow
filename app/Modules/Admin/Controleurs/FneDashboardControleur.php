@@ -23,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Carbon\Carbon;
 
@@ -65,6 +66,9 @@ class FneDashboardControleur
             'pointsDeVente' => $pointsDeVente,
             'taxConfig'     => $taxConfig,
             'kpis'          => $this->calculerKpisGestionFne($request, $entreprise->id),
+            'connexionPortail' => \App\Modules\Admin\Services\ScraperPortailFneService::etatConnexion(
+                \App\Modules\Admin\Modeles\FneCredential::where('entreprise_id', $entreprise->id)->value('ncc_associe') ?: $entreprise->ncc
+            ),
         ]);
     }
 
@@ -496,7 +500,11 @@ class FneDashboardControleur
         $login = trim((string) ($entreprise?->ncc ?? ''));
 
         if ($login === '') {
-            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
+        }
+
+        if ($attente = $this->attenteAvantActualisation($login)) {
+            return $attente;
         }
 
         if (Cache::has(ScraperPortailFneService::verrouAchats($login))) {
@@ -504,8 +512,10 @@ class FneDashboardControleur
         }
 
         if (!ScraperPortailFneService::lancerAchats($login)) {
-            return response()->json(['status' => 'error', 'message' => 'Le relevé des factures d’achat n’a pas pu être lancé. Vérifiez la configuration du scraper FNE.'], 503);
+            return $this->erreurReleve('Le relevé des factures d’achat n’a pas pu être lancé. Vérifiez la configuration du scraper FNE.', 503);
         }
+
+        $this->marquerActualisation($login);
 
         return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Récupération des factures d’achat FNE lancée.']);
     }
@@ -517,7 +527,7 @@ class FneDashboardControleur
         $login = trim((string) ($entreprise?->ncc ?? ''));
 
         if ($login === '') {
-            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
         }
 
         $processus = ScraperPortailFneService::etatProcessus(ScraperPortailFneService::verrouAchats($login));
@@ -526,10 +536,10 @@ class FneDashboardControleur
         }
         if ($processus && (int) $processus['exit_code'] !== 0) {
             Cache::forget(ScraperPortailFneService::verrouAchats($login));
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Le scraper des factures d’achat s’est terminé en erreur (code ' . (int) $processus['exit_code'] . '). Consultez storage/logs/portail-fne-sorties.log.',
-            ], 502);
+            return $this->erreurReleve((!empty($processus['interrompu'])
+                    ? 'Le scraper des factures d’achat s’est arrêté sans terminer (plantage au démarrage ou navigateur interrompu par le serveur).'
+                    : 'Le scraper des factures d’achat s’est terminé en erreur (code ' . (int) $processus['exit_code'] . ').')
+                    . ' Consultez storage/logs/achat/ (journal du jour).', 502);
         }
         $verrou = ScraperPortailFneService::verrouAchats($login);
         if ($processus) {
@@ -545,10 +555,7 @@ class FneDashboardControleur
         }
 
         if (empty($rapport['details'])) {
-            return response()->json([
-                'status' => 'error',
-                'message' => "Le scraper n'a déposé aucun relevé de factures d'achat pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.",
-            ], 502);
+            return $this->erreurReleve("Le scraper n'a déposé aucun relevé de factures d'achat pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.", 502);
         }
 
         return response()->json([
@@ -570,7 +577,11 @@ class FneDashboardControleur
         $login = trim((string) ($entreprise?->ncc ?? ''));
 
         if ($login === '') {
-            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
+        }
+
+        if ($attente = $this->attenteAvantActualisation($login)) {
+            return $attente;
         }
 
         if (Cache::has(ScraperPortailFneService::verrouVentes($login))) {
@@ -578,8 +589,10 @@ class FneDashboardControleur
         }
 
         if (!ScraperPortailFneService::lancerVentes($login)) {
-            return response()->json(['status' => 'error', 'message' => 'Le relevé des factures de vente FNE n’a pas pu être lancé. Vérifiez la configuration du scraper.'], 503);
+            return $this->erreurReleve('Le relevé des factures de vente FNE n’a pas pu être lancé. Vérifiez la configuration du scraper.', 503);
         }
+
+        $this->marquerActualisation($login);
 
         return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Récupération des factures de vente FNE lancée.']);
     }
@@ -591,7 +604,7 @@ class FneDashboardControleur
         $login = trim((string) ($entreprise?->ncc ?? ''));
 
         if ($login === '') {
-            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
         }
 
         $processus = ScraperPortailFneService::etatProcessus(ScraperPortailFneService::verrouVentes($login));
@@ -600,10 +613,10 @@ class FneDashboardControleur
         }
         if ($processus && (int) $processus['exit_code'] !== 0) {
             Cache::forget(ScraperPortailFneService::verrouVentes($login));
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Le scraper des factures de vente s’est terminé en erreur (code ' . (int) $processus['exit_code'] . '). Consultez storage/logs/portail-fne-sorties.log.',
-            ], 502);
+            return $this->erreurReleve((!empty($processus['interrompu'])
+                    ? 'Le scraper des factures de vente s’est arrêté sans terminer (plantage au démarrage ou navigateur interrompu par le serveur).'
+                    : 'Le scraper des factures de vente s’est terminé en erreur (code ' . (int) $processus['exit_code'] . ').')
+                    . ' Consultez storage/logs/vente/ (journal du jour).', 502);
         }
         $verrou = ScraperPortailFneService::verrouVentes($login);
         if ($processus) {
@@ -619,10 +632,7 @@ class FneDashboardControleur
         }
 
         if (empty($rapport['details'])) {
-            return response()->json([
-                'status' => 'error',
-                'message' => "Le scraper n'a déposé aucun relevé de ventes FNE pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.",
-            ], 502);
+            return $this->erreurReleve("Le scraper n'a déposé aucun relevé de ventes FNE pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.", 502);
         }
 
         return response()->json([
@@ -644,7 +654,11 @@ class FneDashboardControleur
         $login = trim((string) ($entreprise?->ncc ?? ''));
 
         if ($login === '') {
-            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
+        }
+
+        if ($attente = $this->attenteAvantActualisation($login)) {
+            return $attente;
         }
 
         if (Cache::has(ScraperPortailFneService::verrouAvoirs($login))) {
@@ -652,8 +666,10 @@ class FneDashboardControleur
         }
 
         if (!ScraperPortailFneService::lancerAvoirs($login, 'received')) {
-            return response()->json(['status' => 'error', 'message' => 'Le relevé des avoirs fournisseurs n’a pas pu être lancé. Vérifiez la configuration du scraper FNE.'], 503);
+            return $this->erreurReleve('Le relevé des avoirs fournisseurs n’a pas pu être lancé. Vérifiez la configuration du scraper FNE.', 503);
         }
+
+        $this->marquerActualisation($login);
 
         return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Récupération des avoirs fournisseurs FNE lancée.']);
     }
@@ -667,7 +683,11 @@ class FneDashboardControleur
         $login = trim((string) ($entreprise?->ncc ?? ''));
 
         if ($login === '') {
-            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
+        }
+
+        if ($attente = $this->attenteAvantActualisation($login)) {
+            return $attente;
         }
 
         if (Cache::has(ScraperPortailFneService::verrouAvoirs($login))) {
@@ -675,11 +695,10 @@ class FneDashboardControleur
         }
 
         if (!ScraperPortailFneService::lancerAvoirs($login)) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Le relevé n’a pas pu être lancé. Vérifiez que le scraper FNE est activé et configuré.',
-            ], 503);
+            return $this->erreurReleve('Le relevé n’a pas pu être lancé. Vérifiez que le scraper FNE est activé et configuré.', 503);
         }
+
+        $this->marquerActualisation($login);
 
         return response()->json(['status' => 'success', 'en_cours' => true, 'message' => 'Relevé des avoirs lancé.']);
     }
@@ -693,7 +712,7 @@ class FneDashboardControleur
         $login = trim((string) ($entreprise?->ncc ?? ''));
 
         if ($login === '') {
-            return response()->json(['status' => 'error', 'message' => 'NCC de l’entreprise introuvable.'], 422);
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
         }
 
         $processus = ScraperPortailFneService::etatProcessus(ScraperPortailFneService::verrouAvoirs($login));
@@ -702,10 +721,10 @@ class FneDashboardControleur
         }
         if ($processus && (int) $processus['exit_code'] !== 0) {
             Cache::forget(ScraperPortailFneService::verrouAvoirs($login));
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Le scraper des avoirs s’est terminé en erreur (code ' . (int) $processus['exit_code'] . '). Consultez storage/logs/portail-fne-sorties.log.',
-            ], 502);
+            return $this->erreurReleve((!empty($processus['interrompu'])
+                    ? 'Le scraper des avoirs s’est arrêté sans terminer (plantage au démarrage ou navigateur interrompu par le serveur).'
+                    : 'Le scraper des avoirs s’est terminé en erreur (code ' . (int) $processus['exit_code'] . ').')
+                    . ' Consultez storage/logs/avoir/ (journal du jour).', 502);
         }
         $verrou = ScraperPortailFneService::verrouAvoirs($login);
         if ($processus) {
@@ -721,10 +740,7 @@ class FneDashboardControleur
         }
 
         if (empty($rapport['details'])) {
-            return response()->json([
-                'status' => 'error',
-                'message' => "Le scraper n'a déposé aucun relevé d'avoirs FNE pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.",
-            ], 502);
+            return $this->erreurReleve("Le scraper n'a déposé aucun relevé d'avoirs FNE pour le NCC {$login}. Vérifiez les identifiants FNE et le journal du scraper.", 502);
         }
 
         $dernier = PortailFneImport::query()
@@ -745,6 +761,203 @@ class FneDashboardControleur
                 'message' => $dernier?->message,
             ],
         ]);
+    }
+
+    /** Cinq minutes entre deux actualisations du portail, par entreprise (23/11/2026). */
+    private const DELAI_ACTUALISATION_SECONDES = 300;
+
+    private static function cleActualisation(string $login): string
+    {
+        return 'fne_actualisation_' . strtoupper(trim($login));
+    }
+
+    /**
+     * Refuse une actualisation lancée moins de cinq minutes après la
+     * précédente. Chaque clic ouvre un Chromium sur un hébergement plafonné
+     * en processus : un second clic impatient suffisait à le saturer.
+     */
+    private function attenteAvantActualisation(string $login): ?JsonResponse
+    {
+        $depuis = Cache::get(self::cleActualisation($login));
+
+        if (!$depuis) {
+            return null;
+        }
+
+        $reste = self::DELAI_ACTUALISATION_SECONDES - (now()->getTimestamp() - (int) $depuis);
+
+        if ($reste <= 0) {
+            return null;
+        }
+
+        return response()->json([
+            'status'            => 'attente',
+            'attendre_secondes' => $reste,
+            'message'           => "Veuillez patienter {$reste} s avant une nouvelle actualisation.",
+        ], 429);
+    }
+
+    private function marquerActualisation(string $login): void
+    {
+        Cache::put(self::cleActualisation($login), now()->getTimestamp(), now()->addSeconds(self::DELAI_ACTUALISATION_SECONDES));
+    }
+
+    /**
+     * « Actualiser » des écrans Gestion FNE, Situation générale et Factures &
+     * Reçus : tout le portail d'un coup — ventes, achats, avoirs (23/11/2026).
+     * Le bouton ne faisait que relire la base. Les trois relevés passent l'un
+     * après l'autre, par le verrou du navigateur.
+     */
+    /**
+     * Le login du portail : le NCC de l'entreprise, sinon celui de son compte
+     * FNE (24/11/2026 : une entreprise sans NCC sur sa fiche ne se relevait pas).
+     */
+    private static function loginDuPortail(): string
+    {
+        $entreprise = Auth::user()?->entreprise;
+        $ncc = trim((string) ($entreprise?->ncc ?? ''));
+
+        return $ncc !== '' ? $ncc : trim((string) \App\Modules\Admin\Modeles\FneCredential::where('entreprise_id', (int) $entreprise?->id)->value('ncc_associe'));
+    }
+
+    public function actualiserTout(): JsonResponse
+    {
+        $login = self::loginDuPortail();
+
+        if ($login === '') {
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
+        }
+
+        if ($attente = $this->attenteAvantActualisation($login)) {
+            return $attente;
+        }
+
+        $lances = array_filter([
+            // 24/11/2026 : la fiche « Paramétrage » aussi (IDU, commune,
+            // quartier, local, mentions, pied de page, points de facturation).
+            // Sans elle, ces champs restaient vides dans Selflow.
+            'fiche' => ScraperPortailFneService::lancerPourLogin($login, true),
+            'ventes' => ScraperPortailFneService::lancerVentes($login),
+            'achats' => ScraperPortailFneService::lancerAchats($login),
+            'avoirs' => ScraperPortailFneService::lancerAvoirs($login),
+        ]);
+
+        $enCours = collect([
+            ScraperPortailFneService::verrouVentes($login),
+            ScraperPortailFneService::verrouAchats($login),
+            ScraperPortailFneService::verrouAvoirs($login),
+        ])->contains(fn ($verrou) => Cache::has($verrou));
+
+        if ($lances === [] && !$enCours) {
+            return $this->erreurReleve('Aucun relevé du portail n’a pu être lancé (ventes, achats, avoirs).', 503);
+        }
+
+        $this->marquerActualisation($login);
+
+        return response()->json([
+            'status'   => 'success',
+            'en_cours' => true,
+            'lances'   => array_keys($lances),
+            'message'  => 'Actualisation du portail FNE lancée : ventes, achats et avoirs.',
+        ]);
+    }
+
+    /** Suit les trois relevés, puis range ce qu'ils ont déposé. */
+    public function statutActualisationTout(): JsonResponse
+    {
+        $login = self::loginDuPortail();
+
+        if ($login === '') {
+            return $this->erreurReleve('NCC de l’entreprise introuvable.', 422);
+        }
+
+        $verrous = [
+            'ventes' => ScraperPortailFneService::verrouVentes($login),
+            'achats' => ScraperPortailFneService::verrouAchats($login),
+            'avoirs' => ScraperPortailFneService::verrouAvoirs($login),
+        ];
+
+        $echecs = [];
+        foreach ($verrous as $type => $verrou) {
+            $etat = ScraperPortailFneService::etatProcessus($verrou);
+
+            if ($etat && !array_key_exists('exit_code', $etat) && empty($etat['import_en_cours'])) {
+                return response()->json(['status' => 'success', 'termine' => false, 'message' => 'Relevé du portail FNE en cours…']);
+            }
+
+            if ($etat && (int) ($etat['exit_code'] ?? 0) !== 0) {
+                $echecs[] = $type;
+            }
+        }
+
+        $rapports = [
+            'ventes' => app(ImportFacturesEmisesService::class)->importerDossier(null, $login),
+            'achats' => app(ImportFacturesRecuesService::class)->importerDossier(null, $login),
+            'avoirs' => app(ImportAvoirsService::class)->importerDossier(null, $login),
+        ];
+
+        // Les verrous des relevés réussis sont rendus ; ceux des relevés en
+        // échec gardent leur pause (voir ScraperPortailFneService).
+        foreach ($verrous as $type => $verrou) {
+            if (!in_array($type, $echecs, true)) {
+                Cache::forget($verrou);
+            }
+        }
+
+        if (count($echecs) === count($verrous)) {
+            return $this->erreurReleve('Les trois relevés du portail ont échoué : ' . implode(', ', $echecs) . '.', 502);
+        }
+
+        if ($echecs !== []) {
+            Log::warning('[relevé FNE] actualisation partielle, en échec : ' . implode(', ', $echecs), ['login' => $login]);
+        }
+
+        // Ce qui attend dans « Factures FNE à intégrer » (24/11/2026) : les
+        // factures relevées ne comptent dans Selflow qu'une fois intégrées.
+        $aIntegrer = 0;
+        try {
+            $aIntegrer = app(\App\Modules\Admin\Services\IntegrationFacturePortailService::class)->enAttente(Auth::user()->entreprise)->count();
+        } catch (\Throwable) {
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'termine' => true,
+            'a_integrer' => $aIntegrer,
+            'lien_integration' => \Illuminate\Support\Facades\Route::has('admin.ventes.portail_fne.index') ? route('admin.ventes.portail_fne.index') : null,
+            'import'  => collect($rapports)->map(fn ($r) => [
+                'importes' => $r['importes'] ?? 0,
+                'erreurs'  => $r['erreurs'] ?? 0,
+            ])->all(),
+        ]);
+    }
+
+    /**
+     * L'échec d'un relevé du portail, dit à l'utilisateur sans son détail.
+     *
+     * Le 23/11/2026, l'écran affichait « le scraper s'est arrêté sans terminer…
+     * consultez storage/logs/vente/ (journal du jour) » : rien que l'utilisateur
+     * puisse faire, et un chemin du serveur qu'il n'a pas à voir. Le détail
+     * part au journal, avec l'entreprise et l'utilisateur ; l'écran ne reçoit
+     * que le message de l'assistance.
+     */
+    private function erreurReleve(string $detail, int $code): JsonResponse
+    {
+        try {
+            Log::warning('[relevé FNE] ' . $detail, [
+                'utilisateur_id' => Auth::id(),
+                'entreprise_id'  => Auth::user()?->entreprise_id,
+                'http'           => $code,
+            ]);
+        } catch (\Throwable) {
+            // Une panne de journal ne doit pas changer la réponse.
+        }
+
+        return response()->json([
+            'status'  => 'error',
+            'message' => 'Une erreur s’est produite. Veuillez réessayer plus tard ou contacter le service assistance au '
+                . config('selflow.assistance_telephone') . '.',
+        ], $code);
     }
 
     public function factures(Request $request): View
@@ -775,7 +988,7 @@ class FneDashboardControleur
         $parPage = 20;
 
         if ($flux === 'ventes') {
-            $query = Vente::with(['client', 'pointDeVente', 'parent', 'pieceLiee'])
+            $query = Vente::with(['client', 'pointDeVente', 'parent', 'pieceLiee', 'details'])
                 ->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id))
                 ->where('etape', 'Facture');
             $this->filtrerPeriode($query, 'date_vente', $request);
@@ -833,8 +1046,10 @@ class FneDashboardControleur
                     'num_piece' => $v->numero_facture,
                     'num_fne' => $v->numero_fne,
                     'tiers' => $v->client?->nom ?? 'Client de passage',
+                    'num_fne_court' => self::numeroFneCourt($v->numero_fne),
                     'ht' => (float) $v->montant_ht,
-                    'tva' => (float) $v->montant_tva,
+                    'tva' => self::tvaDeLaVente($v),
+                    'timbre' => (float) $v->timbre_quittance,
                     'ttc' => (float) $v->montant_ttc,
                     'normalise' => (bool) $v->normalise,
                     'date' => $v->date_vente?->toDateString(),
@@ -933,7 +1148,9 @@ class FneDashboardControleur
                     'num_fne' => $a->numero_fne ?: ($certifiees[$a->id] ?? null),
                     'tiers' => $a->fournisseur?->nom ?? '—',
                     'ht' => (float) $a->montant_ht,
+                    'num_fne_court' => self::numeroFneCourt($a->numero_fne ?: ($certifiees[$a->id] ?? null)),
                     'tva' => (float) $a->montant_tva,
+                    'timbre' => \App\Modules\Admin\Services\TimbreQuittanceService::pourAchat($a),
                     'ttc' => (float) $a->montant_ttc,
                     'normalise' => (bool) $a->normalise || isset($certifiees[$a->id]),
                     'date' => $a->date_achat?->toDateString(),
@@ -1077,7 +1294,7 @@ class FneDashboardControleur
             });
         }
 
-        return $query->orderByDesc('date_facture')->get()->map(fn (PortailFneFactureRecue $f) => [
+        return $query->with('lignes')->orderByDesc('date_facture')->get()->map(fn (PortailFneFactureRecue $f) => [
             'id' => $f->id,
             'type_doc' => $f->subtype === 'refund' ? 'Avoir fournisseur' : $f->libelleDuSousType(),
             'is_recu' => (bool) $f->est_rne,
@@ -1087,8 +1304,10 @@ class FneDashboardControleur
             'num_piece' => '—',
             'num_fne' => $f->reference,
             'tiers' => $f->emetteur_nom ?: ($f->emetteur_ncc ?: '—'),
+            'num_fne_court' => self::numeroFneCourt($f->reference),
             'ht' => (float) $f->montant_ht,
-            'tva' => (float) $f->montant_tva,
+            'tva' => self::tvaDuPortail($f),
+            'timbre' => (float) ($f->timbre_fiscal ?? 0),
             'ttc' => (float) $f->montant_ttc,
             // Certifiée, mais par le fournisseur : c'est bien une pièce que la
             // DGI détient, et l'afficher « non normalisée » serait faux.
@@ -1218,6 +1437,11 @@ class FneDashboardControleur
                         continue;
                     }
 
+                    // Route « robot » : la vente part au robot, pas à l'API (01/12/2026).
+                    if (\App\Modules\Admin\Services\NormalisationParRobotService::aLaPlaceDeLApi($vente)) {
+                        $errors[] = "{$vente->numero_facture} : confiée au robot du portail (route robot de l'entreprise).";
+                        continue;
+                    }
                     $fneResult = \App\Modules\Admin\Services\FneService::normaliserFacture($vente);
 
                     if ($fneResult['success']) {
@@ -1275,6 +1499,10 @@ class FneDashboardControleur
                         continue;
                     }
 
+                    if (\App\Modules\Admin\Services\NormalisationParRobotService::aLaPlaceDeLApiAchat($achat)) {
+                        $errors[] = "{$achat->numero_facture} : confié au robot du portail (route robot de l'entreprise).";
+                        continue;
+                    }
                     $fneResult = \App\Modules\Admin\Services\FneService::normaliserAchatBapa($achat);
 
                     if ($fneResult['success']) {
@@ -1435,5 +1663,47 @@ class FneDashboardControleur
         }
 
         return response()->json($data);
+    }
+
+    /**
+     * La TVA d'une vente, lue sur ses lignes.
+     *
+     * L'en-tête d'une pièce intégrée depuis le portail porte le total des
+     * taxes de la plateforme, timbre compris : la colonne TVA affichait alors
+     * le timbre sur des ventes sans TVA, voire une TVA plus forte que le HT.
+     * Les lignes, elles, portent la TVA de leur taux. La remise globale en
+     * pourcentage s'applique comme sur la facture ; une pièce sans ligne garde
+     * l'en-tête.
+     */
+    public static function tvaDeLaVente(Vente $v): float
+    {
+        if ($v->relationLoaded('details') ? $v->details->isEmpty() : !$v->details()->exists()) {
+            return (float) $v->montant_tva;
+        }
+
+        $tva = (float) $v->details->sum('montant_tva') * (1 - (float) ($v->remise_taux ?? 0) / 100);
+
+        return round(max(0, $tva), 2);
+    }
+
+    /** La TVA d'une pièce du portail : ses lignes d'abord, l'en-tête sans le timbre sinon. */
+    public static function tvaDuPortail(PortailFneFactureRecue $f): float
+    {
+        $lignes = $f->relationLoaded('lignes') ? $f->lignes : $f->lignes()->get();
+        if ($lignes->isNotEmpty() && $lignes->contains(fn ($l) => $l->montant_tva !== null)) {
+            return round((float) $lignes->sum('montant_tva'), 2);
+        }
+
+        return round(max(0, (float) $f->montant_tva - (float) ($f->timbre_fiscal ?? 0)), 2);
+    }
+
+    /** Le numéro FNE sans le NCC qui le préfixe (« 2504485H26000000012 » → « 26000000012 »). */
+    public static function numeroFneCourt(?string $numero): ?string
+    {
+        if ($numero === null || $numero === '') {
+            return null;
+        }
+
+        return preg_replace('/^\d{7}[A-Z]/', '', $numero) ?: $numero;
     }
 }

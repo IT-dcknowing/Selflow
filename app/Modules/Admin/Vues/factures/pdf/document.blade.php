@@ -154,7 +154,36 @@
         </td>
     </tr>
 </table>
-@if(!empty($beneficiaire))
+{{-- Les patients de la facture, avec le sous-total de chacun (24/11/2026,
+     prestataires externes). Hors du bloc de certification. --}}
+@if(!empty($actes))
+{{-- Les patients rangés sous leur acte (14/12/2026, CPPA). --}}
+<table style="margin-top:5pt;">
+    <tr><td class="cadre" style="padding:5pt 8pt;">
+        <div class="intitule">Patients par acte</div>
+        @foreach($actes as $a)
+            <div style="margin-top:4pt;">
+                <div style="font-weight:bold; color:{{ $teinte }}; text-transform:uppercase;">{{ $a['acte'] }}
+                    <span class="discret" style="text-transform:none; font-weight:normal;">· {{ count($a['patients']) }} patient{{ count($a['patients']) > 1 ? 's' : '' }}</span></div>
+                @foreach($a['patients'] as $nom)
+                    <div style="padding-left:6pt;">{{ $nom }}</div>
+                @endforeach
+            </div>
+        @endforeach
+    </td></tr>
+</table>
+@elseif(!empty($patients))
+<table style="margin-top:5pt;">
+    <tr><td class="cadre" style="padding:5pt 8pt;">
+        <div class="intitule">{{ count($patients) > 1 ? 'Patients' : 'Patient' }}</div>
+        @foreach($patients as $p)
+            <div><strong>{{ $p['nom'] }}</strong>
+                <span class="discret">@if($p['tel']) · Tél : {{ $p['tel'] }}@endif
+                @if($p['lignes']) · {{ $p['lignes'] }} analyse(s) · {{ number_format($p['total'], 0, ',', ' ') }} F @endif</span></div>
+        @endforeach
+    </td></tr>
+</table>
+@elseif(!empty($beneficiaire))
 <table style="margin-top:5pt;">
     <tr><td class="cadre" style="padding:5pt 8pt;">
         <div class="intitule">Bénéficiaire des soins</div>

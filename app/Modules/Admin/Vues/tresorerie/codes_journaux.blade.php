@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Codes Journaux')
-@section('topbar_titre', 'Trésorerie — Codes Journaux')
+@section('topbar_titre', 'Trésorerie · Codes Journaux')
 
 @section('contenu')
 <div class="page-header">
@@ -82,7 +82,7 @@
                         <td style="font-weight:500;">
                             {{ $code->intitule }}
                             @if(isset($code->source) && $code->source === 'comptaflow')
-                                <span style="display:inline-flex; align-items:center; gap:4px; background:#dbeafe; color:#1d4ed8; padding:2px 7px; border-radius:20px; font-size:10px; font-weight:700; margin-left:6px; vertical-align:middle;">
+                                <span style="display:inline-flex; align-items:center; gap:4px; background:#dbeafe; color:var(--marque-700, #1d4ed8); padding:2px 7px; border-radius:20px; font-size:10px; font-weight:700; margin-left:6px; vertical-align:middle;">
                                     <i class="fas fa-sync" style="font-size:8px;"></i> COMPTAFLOW
                                 </span>
                             @endif
@@ -104,7 +104,7 @@
                                         onclick="ouvrirModificationJournal({{ $code->id }})">
                                     <i class="fas fa-edit"></i> Modifier
                                 </button>
-                                <form method="POST" action="{{ route('admin.tresorerie.supprimer_code_journal', $code) }}" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce code journal ?')" style="display:inline;">
+                                <form method="POST" action="{{ route('admin.tresorerie.supprimer_code_journal', $code) }}" style="display:inline;">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-danger btn-sm" style="padding: 5px 10px;">

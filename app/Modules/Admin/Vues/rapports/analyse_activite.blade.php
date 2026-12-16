@@ -22,6 +22,18 @@
             </div>
         </div>
         <div class="rapport-header-right">
+            {{-- Le rapport de toute l'entreprise, ou d'un seul site (23/11/2026). --}}
+            <form method="GET" action="{{ route('admin.rapports.analyse_activite.pdf') }}" style="display:flex; gap:6px; align-items:center;" data-envoi-libre>
+                @if(!auth()->user()->estAffecteAUnSite() && $pointsDeVente->count() > 1)
+                    <select name="site" class="form-control" style="width:auto;">
+                        <option value="">Toute l'entreprise</option>
+                        @foreach(\App\Modules\Admin\Modeles\PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('nom')->get(['id', 'nom']) as $siteRapport)
+                            <option value="{{ $siteRapport->id }}" @selected((string) request('site') === (string) $siteRapport->id)>{{ $siteRapport->nom }}</option>
+                        @endforeach
+                    </select>
+                @endif
+                <button type="submit" class="btn btn-outline"><i class="fas fa-file-pdf"></i> Exporter en PDF</button>
+            </form>
             <a href="{{ route('admin.rapports.analyse_prix') }}" class="btn btn-primary">
                 <i class="fas fa-tags"></i> Analyse des prix par produit et vendeur
             </a>
@@ -570,7 +582,7 @@
 .rapport-header-left { display: flex; align-items: center; gap: 16px; }
 .rapport-icon-wrap {
     width: 52px; height: 52px; border-radius: 14px;
-    background: linear-gradient(135deg, #002B5C, #1e40af);
+    background: linear-gradient(135deg, var(--primary, #002B5C), var(--marque-800, #1e40af));
     display: flex; align-items: center; justify-content: center;
     color: #fff; font-size: 22px;
     box-shadow: 0 4px 16px rgba(0,43,92,0.3);
@@ -580,7 +592,7 @@
 .rapport-subtitle { font-size: 13px; color: var(--text-2); margin-top:4px; }
 
 .kpi-badge { display:flex; align-items:center; gap:7px; padding:8px 14px; border-radius:30px; font-size:12.5px; font-weight:600; }
-.kpi-badge-blue { background:#EBF5FF; color:#1d4ed8; border:1px solid #bfdbfe; }
+.kpi-badge-blue { background:#EBF5FF; color:var(--marque-700, #1d4ed8); border:1px solid #bfdbfe; }
 
 /* ── Onglets ── */
 .rapport-tabs {

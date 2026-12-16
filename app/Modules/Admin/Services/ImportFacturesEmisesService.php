@@ -137,6 +137,9 @@ class ImportFacturesEmisesService
 
         foreach ($fichiers as $chemin) {
             $resultat = $this->importerFichier($chemin);
+            // Quand le fichier a été déposé : chaque dépôt notifie, même identique (23/11/2026).
+            $resultat['chemin'] = $chemin;
+            $resultat['depose_le'] = @filemtime($chemin) ?: null;
             $rapport['details'][] = $resultat;
             $cle = match ($resultat['statut']) {
                 'importe'  => 'importes',
@@ -535,11 +538,7 @@ class ImportFacturesEmisesService
 
     private function resoudreEntreprise(string $login): ?Entreprise
     {
-        $nccPropre = preg_replace('/[^0-9A-Z]/i', '', strtoupper($login));
-
-        return Entreprise::all()->first(function (Entreprise $e) use ($nccPropre) {
-            return preg_replace('/[^0-9A-Z]/i', '', strtoupper((string) $e->ncc)) === $nccPropre;
-        });
+        return EntreprisePortailFne::pour($login);
     }
 
     private function empreinteDuContenu(array $factures): string

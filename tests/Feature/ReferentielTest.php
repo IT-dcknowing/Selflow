@@ -32,9 +32,9 @@ class ReferentielTest extends TestCase
     public function test_le_classeur_est_charge_en_entier(): void
     {
         $this->assertSame(12,  Categorie::count());
-        $this->assertSame(72,  Profil::count()); // 71 du classeur + la poissonnerie (15/10/2026)
-        $this->assertSame(203, Famille::count());
-        $this->assertSame(638, Article::count());
+        $this->assertSame(82,  Profil::count()); // 71 du classeur + la poissonnerie (15/10/2026) + 10 secteurs (30/11/2026)
+        $this->assertSame(227, Famille::count());
+        $this->assertSame(686, Article::count());
         $this->assertSame(10,  TypeArticle::count());
         // 1 256 comptes OHADA, dont les 41 communs qui les recouvrent.
         $this->assertSame(1256, Compte::count());
@@ -176,9 +176,9 @@ class ReferentielTest extends TestCase
         $this->seed(ReferentielSeeder::class);
         $this->seed(ReferentielSeeder::class);
 
-        $this->assertSame(72,  Profil::count()); // 71 du classeur + la poissonnerie (15/10/2026)
-        $this->assertSame(203, Famille::count());
-        $this->assertSame(638, Article::count());
+        $this->assertSame(82,  Profil::count()); // 71 du classeur + la poissonnerie (15/10/2026) + 10 secteurs (30/11/2026)
+        $this->assertSame(227, Famille::count());
+        $this->assertSame(686, Article::count());
     }
 
     public function test_tout_compte_du_referentiel_recoit_un_intitule(): void

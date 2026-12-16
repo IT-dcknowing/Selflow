@@ -315,6 +315,20 @@ class ImportPortailFneService
                 SynchronisationPortailFneService::reprendre($entreprise->fresh());
             }
 
+            // 23/11/2026 (propriétaire) : le paramétrage du portail passe
+            // directement dans Selflow. Les points de facturation déclarés au
+            // portail et absents de Selflow y sont créés (dans la limite de
+            // l'offre), sans attendre qu'on ouvre l'écran des points de vente.
+            // Pour toutes les entreprises (24/11/2026, propriétaire : « le
+            // système doit mettre à jour »).
+            if ($entreprise && $type !== PortailFneImport::TYPE_FICHE) {
+                try {
+                    app(PointsDeVentePortailService::class)->importer($entreprise->fresh());
+                } catch (Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[portail FNE] points de vente non repris', ['entreprise' => $entreprise->id, 'erreur' => $e->getMessage()]);
+                }
+            }
+
             return $resultat;
         } catch (Throwable $e) {
             // La trace du fichier fautif survit à l'échec, hors transaction :
@@ -411,6 +425,10 @@ class ImportPortailFneService
 
         if ($recherche === '') {
             return null;
+        }
+
+        if ($parAcces = EntreprisePortailFne::parAccesFne($login)) {
+            return $parAcces;
         }
 
         foreach (['ncc', 'compte_contribuable'] as $colonne) {

@@ -1,7 +1,7 @@
 @extends('admin::gabarits.application')
 @use('App\Modules\Admin\Modeles\DemandeSticker', 'Demande')
 @section('titre', 'Commander des stickers')
-@section('topbar_titre', 'Fiscalité — Commander des stickers')
+@section('topbar_titre', 'Fiscalité · Commander des stickers')
 
 @section('contenu')
 <div class="page-header">
@@ -61,7 +61,7 @@
                 @endif
                 <label class="form-label">Opérateur utilisé <span style="color:var(--danger)">*</span></label>
                 <select name="operateur_paiement" class="form-control" required style="margin-bottom:10px;">
-                    <option value="">— Choisir l'opérateur —</option>
+                    <option value="">Choisir l'opérateur</option>
                     @foreach(\App\Modules\Admin\Regles\PaiementParReference::OPERATEURS as $code => $libelle)
                         <option value="{{ $code }}" @selected(old('operateur_paiement') === $code)>{{ $libelle }}</option>
                     @endforeach
@@ -138,7 +138,7 @@
                         </td>
                         <td>
                             @if($d->statut === 'recue')
-                                <form method="POST" action="{{ route('admin.stickers.annuler', $d) }}" onsubmit="return confirm('Annuler cette demande ?');" style="margin:0;">
+                                <form method="POST" action="{{ route('admin.stickers.annuler', $d) }}" style="margin:0;">
                                     @csrf
                                     <button class="btn btn-outline btn-sm" style="font-size:11px;">Annuler</button>
                                 </form>

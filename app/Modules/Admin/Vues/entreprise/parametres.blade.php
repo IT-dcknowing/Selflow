@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Paramètres de l\'entreprise')
-@section('topbar_titre', 'Mon entreprise — Paramètres')
+@section('topbar_titre', 'Mon entreprise · Paramètres')
 
 {{-- La grille vivait en style écrit dans la balise, ce qui interdisait toute
      règle de largeur : un style de balise l'emporte sur la feuille, même sous
@@ -85,7 +85,7 @@
         $comptabiliteOuverte = (bool) $entreprise?->comptabiliteOuverte();
 
         $familles = [
-            'Fiscalité & DGI' => [
+            'FNE DGI' => [
                 'dgi'        => ['DGI & local', 'fa-map-marker-alt'],
                 'compte-fne' => ['Compte FNE', 'fa-id-card-clip'],
                 'statut-fne' => ['Statut FNE', 'fa-key'],
@@ -123,24 +123,23 @@
             ],
         ];
     @endphp
-    <nav aria-label="Sections des paramètres"
-         style="display:flex;flex-wrap:wrap;gap:18px 26px;margin-bottom:24px;padding:14px 16px;
-                background:var(--bg3);border:1px solid var(--border);border-radius:12px;">
+    {{-- 23/11/2026 : une seule barre, collée sous l'en-tête, qui défile de
+         côté sur petit écran. Les quatre blocs empilés prenaient un demi-écran. --}}
+    <style>
+        .param-barre { position:sticky; top:var(--topbar-h, 64px); z-index:20; display:flex; align-items:center; gap:4px; overflow-x:auto; scrollbar-width:thin;
+            margin:0 0 18px; padding:8px 10px; background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:0 6px 16px -14px rgba(15,23,42,.4); }
+        .param-barre .famille { font-size:10px; font-weight:800; color:var(--text-3); text-transform:uppercase; letter-spacing:.5px; white-space:nowrap; padding:0 4px 0 8px; }
+        .param-barre .famille:not(:first-child) { border-left:1px solid var(--border); margin-left:4px; padding-left:12px; }
+        .param-barre a { display:inline-flex; align-items:center; gap:5px; padding:5px 9px; border-radius:8px; color:var(--text-2); font-size:12px; font-weight:600; text-decoration:none; white-space:nowrap; }
+        .param-barre a:hover { background:var(--bg3); color:var(--primary); }
+        .param-barre a i { color:var(--primary); font-size:10.5px; }
+    </style>
+    <nav aria-label="Sections des paramètres" class="param-barre">
         @foreach($familles as $famille => $ancres)
-        <div>
-            <div style="font-size:10.5px;font-weight:700;color:var(--text-3);text-transform:uppercase;
-                        letter-spacing:.6px;margin-bottom:8px;">{{ $famille }}</div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                @foreach($ancres as $ancre => [$libelle, $icone])
-                <a href="#{{ $ancre }}"
-                   style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;
-                          background:var(--surface);border:1px solid var(--border);color:var(--text-2);
-                          font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;">
-                    <i class="fas {{ $icone }}" style="color:var(--primary);font-size:11px;"></i>{{ $libelle }}
-                </a>
-                @endforeach
-            </div>
-        </div>
+            <span class="famille">{{ $famille }}</span>
+            @foreach($ancres as $ancre => [$libelle, $icone])
+                <a href="#{{ $ancre }}"><i class="fas {{ $icone }}"></i>{{ $libelle }}</a>
+            @endforeach
         @endforeach
     </nav>
 
@@ -151,14 +150,8 @@
          cet écran et souscrire au métier « Boulangerie » dans l'autre, et les
          deux réponses cohabitaient sans que rien ne le signale. Le domaine se
          choisit désormais **au parcours**, et se lit ici. --}}
-    <div class="card" style="padding:22px 24px;margin-bottom:22px;">
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap;">
-            <div style="flex:1;min-width:280px;">
-                <div
-                    style="font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;display:flex;align-items:center;gap:8px;">
-                    <i class="fas fa-sliders" style="color:var(--primary);"></i> Votre configuration
-                </div>
-
+    {{-- ══ Votre configuration ══ (23/11/2026 : une ligne ; le détail se déplie) --}}
+    <div class="card" style="padding:14px 18px;margin-bottom:22px;">
                 @php
                     // Les noms sont ceux de la barre latérale, pris à la même
                     // source. L'écran fabriquait le sien à partir du code —
@@ -173,26 +166,34 @@
                         ['Modules ouverts', array_map($nommer, $configuration['modules'] ?? [])],
                     ];
                 @endphp
-
-                {{-- Trois lignes, un intitulé et ses valeurs. Elles etaient
-                     posees cote a cote sans largeur commune : les pastilles ne
-                     s'alignaient pas d'une ligne a l'autre, et l'oeil ne
-                     retrouvait pas ou commencait chaque reponse. --}}
+        <details>
+            <summary style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;cursor:pointer;list-style:none;">
+                <span style="font-size:12px;font-weight:800;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;">
+                    <i class="fas fa-sliders" style="color:var(--primary);"></i> Votre configuration
+                </span>
+                <span style="flex:1;min-width:200px;font-size:13px;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                    {{ implode(', ', $configuration['domaines'] ?? []) ?: 'Domaine à choisir' }}
+                    · {{ count($configuration['metiers'] ?? []) }} métier{{ count($configuration['metiers'] ?? []) > 1 ? 's' : '' }}
+                    · {{ count($configuration['modules'] ?? []) }} module{{ count($configuration['modules'] ?? []) > 1 ? 's' : '' }} ouverts
+                </span>
+                <span style="font-size:12px;color:var(--primary);font-weight:700;white-space:nowrap;">Voir le détail <i class="fas fa-chevron-down" style="font-size:10px;"></i></span>
+                <a href="{{ route('admin.souscription.index', ['etape' => 1]) }}" class="btn btn-primary btn-sm" onclick="event.stopPropagation()"
+                   title="Le parcours repart du choix du domaine. Rien de ce que vous avez déjà n'est perdu : ce qui est souscrit revient coché."
+                   style="white-space:nowrap;"><i class="fas fa-plus"></i> Ajouter une configuration</a>
+            </summary>
+            <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
                 <div style="display:grid;grid-template-columns:120px 1fr;gap:10px 14px;align-items:start;">
                     @foreach($lignesConfig as [$intitule, $valeurs])
                         <span style="font-size:12px;color:var(--text-3);padding-top:4px;">{{ $intitule }}</span>
                         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                                @forelse($valeurs as $valeur)
-                                    <span
-                                        style="display:inline-block;padding:4px 11px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);font-size:12px;font-weight:600;">{{ $valeur }}</span>
-                                @empty
-                                    <span style="font-size:12px;color:var(--text-3);font-style:italic;">— pas encore
-                                        choisi —</span>
-                        @endforelse
+                            @forelse($valeurs as $valeur)
+                                <span style="display:inline-block;padding:3px 10px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);font-size:12px;font-weight:600;">{{ $valeur }}</span>
+                            @empty
+                                <span style="font-size:12px;color:var(--text-3);font-style:italic;">pas encore choisi</span>
+                            @endforelse
                         </div>
                     @endforeach
                 </div>
-
                 @if(!empty($configuration['rouverts']))
                     <p
                         style="margin-top:14px;font-size:12px;line-height:1.6;color:#92400E;background:#FFFBEB;border:1px solid #FCD34D;border-radius:8px;padding:11px 14px;">
@@ -217,32 +218,9 @@
                         menu les écrans où ces données se lisent.
                     </p>
                 @endif
+                <small style="display:block;margin-top:10px;font-size:11px;color:var(--text-3);line-height:1.55;">« Ajouter une configuration » repart du choix du domaine, puis les métiers, les modules, les rayons et les prix. Rien de ce que vous avez déjà n'est perdu.</small>
             </div>
-
-            {{-- Le parcours de configuration n'était accessible qu'une fois, au
-                 démarrage. Une entreprise qui ajoute un métier, ouvre un rayon ou
-                 veut rouvrir un module n'avait plus aucun chemin pour y revenir.
-                 Il se reprend ici, à l'étape qu'on veut : rien n'y est écrasé, et
-                 ce qui a déjà été coché revient coché. --}}
-            <div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:210px;">
-                {{-- `etape => 1` est indispensable. Sans elle, le parcours
-                     s'ouvre à la dernière étape atteinte — la cinquième pour
-                     une entreprise déjà configurée, c'est-à-dire l'écran des
-                     prix. Le bouton servait donc à tout sauf à ce qu'on lui
-                     demandait : ajouter un domaine ou un métier. --}}
-                <a href="{{ route('admin.souscription.index', ['etape' => 1]) }}" class="btn btn-primary"
-                    style="display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;">
-                    <i class="fas fa-plus"></i>
-                    Ajouter une configuration
-                </a>
-                <small style="font-size:11px;color:var(--text-3);line-height:1.55;">
-                    Le parcours repart du choix du domaine, puis les métiers, les modules, les
-                    rayons et les prix. <strong>Rien de ce que vous avez déjà n'est perdu</strong> :
-                    ajouter un domaine ou un métier n'efface jamais les précédents, et ce qui est
-                    souscrit revient coché.
-                </small>
-            </div>
-        </div>
+        </details>
     </div>
 
     @if(session('succes'))
@@ -324,8 +302,21 @@
                     // exigée pour vendre, bloquerait toute l'activité (recette
                     // du 08/10/2026). Saisi en attendant, il sera remplacé par
                     // la valeur de l'espace FNE au premier relevé.
-                    $releveFneDisponible = \App\Modules\Admin\Modeles\PortailFneFiche::where('entreprise_id', $entreprise->id)->exists();
+                    $ficheFne = \App\Modules\Admin\Modeles\PortailFneFiche::where('entreprise_id', $entreprise->id)
+                        ->orderByDesc('date_scraping')->orderByDesc('id')->first();
+                    $releveFneDisponible = $ficheFne !== null;
                     $champsPortailVerrouilles = $entreprise->possede_compte_fne === true && $releveFneDisponible;
+                    // 24/11/2026 : un champ que le portail laisse VIDE ne se grise
+                    // pas. Il restait vide et verrouillé (SAS'T : IDU, commune,
+                    // quartier…) : l'entreprise ne pouvait ni le voir repris ni le
+                    // saisir. Seul ce que l'espace FNE renseigne est verrouillé.
+                    $portailRempli = fn (string $champ) => $ficheFne !== null && filled($ficheFne->{$champ});
+                    $verrouPortail = fn (string $champ) => $champsPortailVerrouilles && $portailRempli($champ);
+                    $champsVidesAuPortail = $ficheFne
+                        ? collect(['commune' => 'Commune', 'quartier' => 'Quartier', 'idu' => 'IDU', 'reference_cadastrale' => 'Référence cadastrale', 'proprietaire_local' => 'Propriétaire du local', 'pied_de_page_facture' => 'Pied de page', 'facture_autres_mentions' => 'Autres mentions'])
+                            ->reject(fn ($l, $c) => $portailRempli($c))->values()->all()
+                        : [];
+                    $connexionFiche = \App\Modules\Admin\Services\ScraperPortailFneService::etatConnexion((string) ($entreprise->ncc ?: $entreprise->fneCredential?->ncc_associe));
                     $aCompteFne = $entreprise->possede_compte_fne;
                     $infosFne = $entreprise->informationsFne();
                     $manquants = $entreprise->informationsFneManquantes();
@@ -398,7 +389,7 @@
                                 </div>
                             </div>
                             @endif
-                            <div style="padding:11px 13px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12.5px;color:#1e40af;line-height:1.65;">
+                            <div style="padding:11px 13px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12.5px;color:var(--marque-800, #1e40af);line-height:1.65;">
                                 <i class="fas fa-rotate"></i>
                                 <strong>L'enregistrement des champs grisés se fera automatiquement</strong>, avec les
                                 informations exactes de votre espace FNE. Veuillez bien remplir ce qui reste.
@@ -407,7 +398,7 @@
 
                         {{-- « Je n'en ai pas encore » : les informations fiscales, seulement celles qui manquent. --}}
                         <div data-volet-fne="non" style="display:{{ $aCompteFne === false ? 'block' : 'none' }};">
-                            <div style="padding:12px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12.5px;color:#1e40af;line-height:1.7;margin-bottom:14px;">
+                            <div style="padding:12px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12.5px;color:var(--marque-800, #1e40af);line-height:1.7;margin-bottom:14px;">
                                 <strong>Renseignez vos informations fiscales</strong> dans les sections ci-dessous :
                                 ce sont celles que la DGI exige pour ouvrir un compte. Nous nous chargeons
                                 ensuite de l'inscription, sans démarche de votre côté.
@@ -494,20 +485,20 @@
 
                         <div class="form-group">
                             <label class="form-label">Adresse physique <span style="color:var(--danger)">*</span></label>
-                            <input type="text" name="adresse" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                            <input type="text" name="adresse" data-champ-portail="{{ $portailRempli('adresse') ? 1 : 0 }}" @if($verrouPortail('adresse')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                 value="{{ old('adresse', $entreprise->adresse) }}"
                                 placeholder="Ex: Cocody, Abidjan, Côte d'Ivoire">
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label">Téléphone</label>
-                                <input type="text" name="telephone" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                                <input type="text" name="telephone" data-champ-portail="{{ $portailRempli('telephone') ? 1 : 0 }}" @if($verrouPortail('telephone')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                     value="{{ old('telephone', $entreprise->telephone) }}"
                                     placeholder="Ex: +225 07 00 00 00">
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label">E-mail</label>
-                                <input type="email" name="email" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                                <input type="email" name="email" data-champ-portail="{{ $portailRempli('email') ? 1 : 0 }}" @if($verrouPortail('email')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                     value="{{ old('email', $entreprise->email) }}"
                                     placeholder="Ex: contact@monentreprise.com">
                             </div>
@@ -528,7 +519,7 @@
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label">Forme juridique</label>
                                 <select name="forme_juridique" class="form-control">
-                                    <option value="">— Choisir —</option>
+                                    <option value="">Choisir</option>
                                     @foreach(['Entreprise individuelle','SARL','SARL Unipersonnelle','SA','SAS','SNC','GIE','Coopérative','Association'] as $fj)
                                         <option value="{{ $fj }}" {{ old('forme_juridique', $entreprise->forme_juridique) === $fj ? 'selected' : '' }}>{{ $fj }}</option>
                                     @endforeach
@@ -566,7 +557,7 @@
                                      certaines, alors que la DGI les cite parmi les
                                      regimes ouvrant droit a l'exoneration legale. --}}
                                 <select name="regime_imposition" class="form-control">
-                                    <option value="">— Choisir un régime —</option>
+                                    <option value="">Choisir un régime</option>
                                     @foreach(\App\Modules\Admin\Modeles\Entreprise::REGIMES_IMPOSITION as $code => $libelle)
                                         <option value="{{ $code }}" {{ old('regime_imposition', $entreprise->regime_imposition) === $code ? 'selected' : '' }}>{{ $libelle }}</option>
                                     @endforeach
@@ -581,7 +572,7 @@
                         </div>
                         <div class="form-group">
                             <label class="form-label">Références bancaires</label>
-                            <textarea name="ref_bancaire" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control" rows="3"
+                            <textarea name="ref_bancaire" data-champ-portail="{{ $portailRempli('ref_bancaire') ? 1 : 0 }}" @if($verrouPortail('ref_bancaire')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control" rows="3"
                                 placeholder="Ex: Établissement : SGBCI — N° compte : 00123456789">{{ old('ref_bancaire', $entreprise->ref_bancaire) }}</textarea>
                             <small style="color:var(--text-3);font-size:11px;">Ces informations apparaîtront en bas de vos
                                 factures.</small>
@@ -665,6 +656,43 @@
                                 @endif
                                 <a href="#comptaflow-liaison" style="color:var(--primary);font-weight:600;">Voir le détail</a>
                             </div>
+                            {{-- 24/11/2026 : le déversement vit dans la carte « Liaison Comptaflow ». --}}
+                            @if($entreprise->liaisonComptaflowActive())
+                    {{-- Lancer le déversement de tout ce que Selflow détient.
+                         Rien ne le permettait depuis un écran : une entreprise
+                         reliée après six mois d'activité gardait ses six mois,
+                         et seules les écritures créées ensuite partaient. --}}
+                    @php $etatDeversement = \App\Modules\Admin\Services\DeversementHistoriqueService::etat($entreprise); @endphp
+                    <div id="bloc-deversement-comptaflow" style="margin-top:14px;padding:12px 14px;background:#fff;border:1px solid var(--border);border-radius:8px;font-size:12.5px;line-height:1.7;">
+                        <strong>Déverser tout l'historique</strong>
+                        <div id="deversement-message" role="status" aria-live="polite" style="margin-top:5px;color:var(--text-2);">Chargement de l'état du transfert…</div>
+                        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;">
+                            <div style="padding:8px;background:#f8fafc;border-radius:7px;"><small style="display:block;color:#64748b;">Total autorisé</small><strong id="devers-total">—</strong></div>
+                            <div style="padding:8px;background:#f0fdf4;border-radius:7px;"><small style="display:block;color:#15803d;">Reçues</small><strong id="devers-recues">—</strong></div>
+                            <div style="padding:8px;background:#fff7ed;border-radius:7px;"><small style="display:block;color:#c2410c;">Restantes</small><strong id="devers-restantes">—</strong></div>
+                            <div style="padding:8px;background:#fef2f2;border-radius:7px;"><small style="display:block;color:#b91c1c;">En échec</small><strong id="devers-echecs">—</strong></div>
+                        </div>
+                        <div style="height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:12px;">
+                            <div id="devers-barre" style="height:100%;width:0%;background:#059669;border-radius:99px;transition:width .35s ease;"></div>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;margin-top:3px;color:var(--text-3);font-size:11px;">
+                            <span id="devers-pourcentage">0 %</span><span id="devers-encours">0 opération en cours</span>
+                        </div>
+                        {{-- Le minuteur du transfert (24/11/2026). --}}
+                        <div id="devers-chrono" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:#eff6ff;color:#1e3a8a;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;"></div>
+                        <div id="devers-erreurs" style="display:none;margin-top:10px;padding:9px 10px;background:#fff7f7;border:1px solid #fecaca;border-radius:6px;color:#991b1b;"></div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                            <button type="button" id="btn-deverser-tout" onclick="lancerLeDeversementComptaflow()" class="btn btn-outline btn-sm" style="padding:7px 14px;">
+                                <i class="fas fa-cloud-arrow-up"></i> Lancer / reprendre le déversement
+                            </button>
+                            <button type="button" id="btn-reessayer-deversement" onclick="relancerEchecsComptaflow()" class="btn btn-outline btn-sm" style="padding:7px 14px;display:none;">
+                                <i class="fas fa-rotate-right"></i> Relancer les échecs
+                            </button>
+                            <span style="align-self:center;color:var(--text-3);font-size:11px;">Le transfert continue en arrière-plan. Vous pouvez quitter cette page.</span>
+                        </div>
+                        <div id="retour-deversement" style="display:none;margin-top:10px;padding:10px 12px;border-radius:6px;font-size:12px;line-height:1.5;"></div>
+                    </div>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -675,6 +703,34 @@
                         style="font-size:12px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:16px;display:flex;align-items:center;gap:8px;">
                         <span id="dgi" style="scroll-margin-top:90px;"></span><i class="fas fa-map-marker-alt" style="color:var(--primary);"></i> DGI & Local professionnel
                     </div>
+                    {{-- 24/11/2026 : dire d'où viennent (ou pourquoi manquent) ces
+                         informations, et pouvoir relancer le robot sans attendre la nuit. --}}
+                    @if($entreprise->possede_compte_fne === true)
+                    @php
+                        $statutCo = $connexionFiche['statut'] ?? null;
+                        $libellesCo = ['identifiants' => 'NCC ou mot de passe du portail refusé', 'mot_de_passe' => 'mot de passe du portail à changer', 'portail' => 'portail FNE injoignable', 'autre' => 'échec du robot'];
+                    @endphp
+                    <div id="releve-fiche-fne" style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);margin-bottom:14px;font-size:12.5px;line-height:1.6;">
+                        <i class="fas fa-robot" style="color:var(--primary);margin-top:3px;"></i>
+                        <div style="flex:1 1 260px;">
+                            @if($ficheFne)
+                                <strong>Dernier relevé de votre espace FNE : {{ $ficheFne->date_scraping?->format('d/m/Y') }}</strong>
+                                @if($champsVidesAuPortail)
+                                    <div style="color:#92400e;">Votre espace FNE ne renseigne pas : {{ implode(', ', $champsVidesAuPortail) }}.
+                                        Saisissez-les ici, ou complétez-les dans l'onglet « Paramétrage » du portail FNE : ils seront repris au prochain relevé.</div>
+                                @endif
+                            @else
+                                <strong>Votre espace FNE n'a encore jamais été relevé.</strong>
+                            @endif
+                            @if($statutCo && $statutCo !== 'ok')
+                                <div style="color:#b91c1c;"><i class="fas fa-triangle-exclamation"></i> Dernière tentative{{ !empty($connexionFiche['quand']) ? ' (' . \Illuminate\Support\Carbon::parse($connexionFiche['quand'])->format('d/m/Y H:i') . ')' : '' }} : {{ $libellesCo[$statutCo] ?? $statutCo }}.</div>
+                            @endif
+                        </div>
+                        <button type="button" class="btn btn-secondary" id="btn-relever-fiche" style="font-size:12px;padding:6px 12px;" onclick="releverFicheFne(this)">
+                            <i class="fas fa-rotate"></i> Relever maintenant
+                        </button>
+                    </div>
+                    @endif
                     <div style="display:flex;flex-direction:column;gap:14px;">
 
                         <div class="form-group">
@@ -685,7 +741,7 @@
                             <label class="form-label">
                                 IDU — Identifiant Unique DGI
                             </label>
-                            <input type="text" name="idu" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control" value="{{ old('idu', $entreprise->idu) }}"
+                            <input type="text" name="idu" data-champ-portail="{{ $portailRempli('idu') ? 1 : 0 }}" @if($verrouPortail('idu')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control" value="{{ old('idu', $entreprise->idu) }}"
                                 placeholder="Ex: CI-001-2025-A123456">
                             <small style="color:var(--text-3);font-size:11px;">Cet identifiant apparaît sur chaque facture
                                 normalisée FNE.</small>
@@ -694,12 +750,12 @@
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label">Commune</label>
-                                <input type="text" name="commune" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                                <input type="text" name="commune" data-champ-portail="{{ $portailRempli('commune') ? 1 : 0 }}" @if($verrouPortail('commune')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                     value="{{ old('commune', $entreprise->commune) }}" placeholder="Ex: COCODY">
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label">Quartier</label>
-                                <input type="text" name="quartier" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                                <input type="text" name="quartier" data-champ-portail="{{ $portailRempli('quartier') ? 1 : 0 }}" @if($verrouPortail('quartier')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                     value="{{ old('quartier', $entreprise->quartier) }}"
                                     placeholder="Ex: Angré 8ème Tranche">
                             </div>
@@ -707,14 +763,14 @@
 
                         <div class="form-group">
                             <label class="form-label">Référence Cadastrale</label>
-                            <input type="text" name="reference_cadastrale" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                            <input type="text" name="reference_cadastrale" data-champ-portail="{{ $portailRempli('reference_cadastrale') ? 1 : 0 }}" @if($verrouPortail('reference_cadastrale')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                 value="{{ old('reference_cadastrale', $entreprise->reference_cadastrale) }}"
                                 placeholder="Ex: Section B, Parcelle 042">
                         </div>
 
                         <div class="form-group">
                             <label class="form-label">Propriétaire du local professionnel</label>
-                            <input type="text" name="proprietaire_local" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                            <input type="text" name="proprietaire_local" data-champ-portail="{{ $portailRempli('proprietaire_local') ? 1 : 0 }}" @if($verrouPortail('proprietaire_local')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                 value="{{ old('proprietaire_local', $entreprise->proprietaire_local) }}"
                                 placeholder="Ex: SCI IMMOBILIERE COCODY">
                         </div>
@@ -724,7 +780,7 @@
                                 Seuil d'alerte stickers <span style="color:#E53E3E">*</span>
                             </label>
                             <div style="display:flex;align-items:center;gap:10px;">
-                                <input type="number" name="sticker_solde_alerte" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
+                                <input type="number" name="sticker_solde_alerte" data-champ-portail="{{ $portailRempli('sticker_solde_alerte') ? 1 : 0 }}" @if($verrouPortail('sticker_solde_alerte')) readonly title="Repris automatiquement de votre espace FNE" @endif class="form-control"
                                     value="{{ old('sticker_solde_alerte', $entreprise->sticker_solde_alerte ?? 5) }}"
                                     min="1" max="9999" style="max-width:120px;">
                                 <small style="color:var(--text-3);font-size:12px;">sticker(s) restants → notification
@@ -974,7 +1030,7 @@
 
                     <div
                         style="font-size:12px;color:var(--text-3);line-height:1.6;margin-bottom:14px;padding:10px 12px;background:#eff6ff;border-radius:8px;border:1px solid #bfdbfe;">
-                        <i class="fas fa-circle-info" style="color:#2563eb;"></i>
+                        <i class="fas fa-circle-info" style="color:var(--marque-600, #2563eb);"></i>
                         Ces options se règlent sur la <strong>plateforme FNE</strong>, et c'est
                         là qu'elles s'appliquent. Reportez ici l'état que vous y avez
                         constaté : le système de la DGI ne le communique pas encore.
@@ -982,58 +1038,39 @@
 
                     <div style="display:flex;flex-direction:column;gap:14px;">
 
-                        {{-- Le timbre de quittance ne se règle plus ici.
-                             Deux raisons. C'est un réglage de la plateforme FNE,
-                             et la configuration de la plateforme appartient au
-                             superadministrateur, comme les clés. Et surtout,
-                             cette case n'a jamais été informative : elle décide
-                             si le droit de timbre est réclamé au client, donc
-                             du net à payer imprimé sur la facture et du montant
-                             débité en caisse. La cocher à tort faisait payer au
-                             client un droit que la DGI ne retenait pas. --}}
+                        {{-- Le timbre de quittance (30/11/2026, propriétaire) : appliqué
+                             d'office quand la normalisation FNE est activée, sans
+                             choix ; sinon non appliqué par défaut. --}}
+                        @php $__timbreActif = $entreprise->normalisationFneActivee() || $entreprise->timbre_quittance; @endphp
                         <div
                             style="display:flex;align-items:flex-start;gap:12px;padding:14px;background:var(--bg3);border-radius:10px;border:1px solid var(--border);">
-                            <i class="fas {{ $entreprise->timbre_quittance ? 'fa-circle-check' : 'fa-circle-minus' }}"
-                                style="margin-top:3px;font-size:16px;color:{{ $entreprise->timbre_quittance ? 'var(--success)' : 'var(--text-3)' }};"></i>
+                            <i class="fas {{ $__timbreActif ? 'fa-circle-check' : 'fa-circle-minus' }}" style="margin-top:3px;font-size:16px;color:{{ $__timbreActif ? 'var(--success)' : 'var(--text-3)' }};"></i>
                             <div>
                                 <div style="font-weight:600;font-size:13px;color:var(--text);">
                                     Timbre de quittance —
-                                    <span style="color:{{ $entreprise->timbre_quittance ? 'var(--success)' : 'var(--text-3)' }};">{{ $entreprise->timbre_quittance ? 'appliqué' : 'non appliqué' }}</span>
-                                    <span
-                                        style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#92400e;background:#fef3c7;border-radius:4px;padding:1px 6px;margin-left:6px;">Repris de votre espace FNE</span>
+                                    @if($entreprise->normalisationFneActivee())
+                                        <span style="color:var(--success);">toujours appliqué</span>
+                                    @elseif($entreprise->timbre_quittance)
+                                        <span style="color:var(--success);">appliqué</span>
+                                    @else
+                                        <span style="color:var(--text-3);">non appliqué</span>
+                                    @endif
                                 </div>
-                                @if(!$entreprise->timbre_quittance)
-                                <div style="font-size:12.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 10px;margin-top:6px;line-height:1.6;">
-                                    <i class="fas fa-triangle-exclamation"></i>
-                                    <strong>Le timbre de quittance est décoché sur votre espace FNE</strong> : il n'est pas
-                                    appliqué aux montants encaissés en caisse. Il est nécessaire de garder cette case
-                                    cochée sur votre espace FNE.
-                                </div>
-                                @endif
-                                @if($entreprise->timbre_quittance)
-                                <div style="font-size:12.5px;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:8px 10px;margin-top:6px;line-height:1.6;">
-                                    <i class="fas fa-circle-info"></i>
-                                    <strong>Le timbre de quittance est coché sur votre espace FNE.</strong>
-                                    Il est appliqué aux factures réglées en espèces, comme la DGI l'attend pour les normaliser.
-                                </div>
-                                @endif
                                 <div style="font-size:12px;color:var(--text-3);margin-top:6px;line-height:1.6;">
                                     Ce droit est établi au barème de l'article 873 du CGI et
                                     <strong>réclamé au client sur les règlements en espèces</strong> :
-                                    il entre dans le net à payer de la facture et dans l'écriture de
-                                    caisse. Il suit l'option cochée sur votre espace FNE, reprise
-                                    automatiquement à chaque relevé du portail.
+                                    il entre dans le net à payer de la facture et dans l'écriture de caisse.
+                                    @if($entreprise->normalisationFneActivee())
+                                        La normalisation FNE étant activée, il s'applique à toutes vos factures ; Selflow l'active
+                                        aussi sur votre espace FNE s'il y est décoché, afin que les timbres collectés soient
+                                        transmis à la DGI, comme le prévoient les
+                                        <a href="{{ route('vitrine.politique') }}" target="_blank">conditions d'utilisation</a>.
+                                    @else
+                                        Il s'appliquera d'office dès que la normalisation FNE sera activée pour votre entreprise.
+                                    @endif
                                 </div>
                             </div>
                         </div>
-                        @if($entreprise->timbre_quittance)
-                        <div style="font-size:12px;color:#92400e;background:#fef3c7;border:1px solid #fde68a;border-radius:8px;padding:10px 12px;margin-top:8px;line-height:1.6;">
-                            <i class="fas fa-triangle-exclamation"></i>
-                            <strong>Il est nécessaire de garder cette option cochée sur votre espace FNE.</strong>
-                            La décocher sur la plateforme DGI supprimera automatiquement le timbre de vos factures
-                            lors du prochain relevé du portail.
-                        </div>
-                        @endif
 
                         {{-- Le BAPA était une case à cocher. Elle ne commandait
                              rien : aucune ligne du code ne la lisait, hors le
@@ -1117,6 +1154,23 @@
                             </div>
                         </div>
                     </label>
+                    {{-- La remise en pourcentage ou en montant fixe (30/11/2026). --}}
+                    @php $modeRemise = old('mode_remise', $entreprise->mode_remise ?? 'pourcentage'); @endphp
+                    <div style="margin-top:14px;padding:14px;background:var(--bg3);border-radius:10px;border:1px solid var(--border);">
+                        <div style="font-weight:600;font-size:13px;color:var(--text);">Saisie des remises (ventes et achats)</div>
+                        <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:8px;font-size:13px;">
+                            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                <input type="radio" name="mode_remise" value="pourcentage" @checked($modeRemise !== 'montant')> En pourcentage (%)
+                            </label>
+                            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                                <input type="radio" name="mode_remise" value="montant" @checked($modeRemise === 'montant')> En montant fixe (F CFA)
+                            </label>
+                        </div>
+                        <div style="font-size:12px;color:var(--text-3);margin-top:6px;">
+                            En montant fixe, la remise saisie en francs est convertie en taux sur la facture
+                            (la FNE attend un pourcentage) ; le montant appliqué s'affiche à côté.
+                        </div>
+                    </div>
                 </div>
 
                 {{-- ── Impression des factures ── --}}
@@ -1146,7 +1200,7 @@
                         </label>
                         <div class="form-group">
                             <label class="form-label">Pied de page des factures</label>
-                            <textarea name="pied_de_page_facture" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif id="piedDePageFactureInput" class="form-control" rows="3"
+                            <textarea name="pied_de_page_facture" data-champ-portail="{{ $portailRempli('pied_de_page_facture') ? 1 : 0 }}" @if($verrouPortail('pied_de_page_facture')) readonly title="Repris automatiquement de votre espace FNE" @endif id="piedDePageFactureInput" class="form-control" rows="3"
                                 maxlength="248" oninput="majCompteurParametre('piedDePageFacture')"
                                 placeholder="Ex: Merci pour votre confiance. Paiement à 30 jours. Pénalités de retard : 1,5% / mois.">{{ old('pied_de_page_facture', $entreprise->pied_de_page_facture) }}</textarea>
                             <small style="color:var(--text-3);font-size:11px;">
@@ -1156,7 +1210,7 @@
                         </div>
                         <div class="form-group">
                             <label class="form-label">Autres mentions légales</label>
-                            <textarea name="facture_autres_mentions" data-champ-portail @if($champsPortailVerrouilles) readonly title="Repris automatiquement de votre espace FNE" @endif id="factureAutresMentionsInput" class="form-control"
+                            <textarea name="facture_autres_mentions" data-champ-portail="{{ $portailRempli('facture_autres_mentions') ? 1 : 0 }}" @if($verrouPortail('facture_autres_mentions')) readonly title="Repris automatiquement de votre espace FNE" @endif id="factureAutresMentionsInput" class="form-control"
                                 rows="3" maxlength="248" oninput="majCompteurParametre('factureAutresMentions')"
                                 placeholder="Ex: Capital social : 1 000 000 FCFA — Forme juridique : SARL">{{ old('facture_autres_mentions', $entreprise->facture_autres_mentions) }}</textarea>
                             <small style="color:var(--text-3);font-size:11px;">
@@ -1550,8 +1604,7 @@
                                                     </button>
                                                 </form>
                                                 <form method="POST" action="{{ route('admin.entreprise.periodes.cloturer', $p) }}"
-                                                    style="margin:0;"
-                                                    onsubmit="return confirm('Êtes-vous sûr de vouloir clôturer DEFINITIVEMENT cet exercice ? Toutes les écritures de cette période seront verrouillées et non modifiables.')">
+                                                    style="margin:0;">
                                                     @csrf
                                                     <button type="submit" class="btn btn-outline btn-sm"
                                                         style="padding: 4px 8px; font-size:11px; color:var(--danger); border-color:var(--danger);">
@@ -1670,38 +1723,7 @@
                         </div>
                     </div>
 
-                    {{-- Lancer le déversement de tout ce que Selflow détient.
-                         Rien ne le permettait depuis un écran : une entreprise
-                         reliée après six mois d'activité gardait ses six mois,
-                         et seules les écritures créées ensuite partaient. --}}
-                    @php $etatDeversement = \App\Modules\Admin\Services\DeversementHistoriqueService::etat($entreprise); @endphp
-                    <div id="bloc-deversement-comptaflow" style="margin-top:14px;padding:12px 14px;background:#fff;border:1px solid var(--border);border-radius:8px;font-size:12.5px;line-height:1.7;">
-                        <strong>Déverser tout l'historique</strong>
-                        <div id="deversement-message" role="status" aria-live="polite" style="margin-top:5px;color:var(--text-2);">Chargement de l'état du transfert…</div>
-                        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;">
-                            <div style="padding:8px;background:#f8fafc;border-radius:7px;"><small style="display:block;color:#64748b;">Total autorisé</small><strong id="devers-total">—</strong></div>
-                            <div style="padding:8px;background:#f0fdf4;border-radius:7px;"><small style="display:block;color:#15803d;">Reçues</small><strong id="devers-recues">—</strong></div>
-                            <div style="padding:8px;background:#fff7ed;border-radius:7px;"><small style="display:block;color:#c2410c;">Restantes</small><strong id="devers-restantes">—</strong></div>
-                            <div style="padding:8px;background:#fef2f2;border-radius:7px;"><small style="display:block;color:#b91c1c;">En échec</small><strong id="devers-echecs">—</strong></div>
-                        </div>
-                        <div style="height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin-top:12px;">
-                            <div id="devers-barre" style="height:100%;width:0%;background:#059669;border-radius:99px;transition:width .35s ease;"></div>
-                        </div>
-                        <div style="display:flex;justify-content:space-between;margin-top:3px;color:var(--text-3);font-size:11px;">
-                            <span id="devers-pourcentage">0 %</span><span id="devers-encours">0 opération en cours</span>
-                        </div>
-                        <div id="devers-erreurs" style="display:none;margin-top:10px;padding:9px 10px;background:#fff7f7;border:1px solid #fecaca;border-radius:6px;color:#991b1b;"></div>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-                            <button type="button" id="btn-deverser-tout" onclick="lancerLeDeversementComptaflow()" class="btn btn-outline btn-sm" style="padding:7px 14px;">
-                                <i class="fas fa-cloud-arrow-up"></i> Lancer / reprendre le déversement
-                            </button>
-                            <button type="button" id="btn-reessayer-deversement" onclick="relancerEchecsComptaflow()" class="btn btn-outline btn-sm" style="padding:7px 14px;display:none;">
-                                <i class="fas fa-rotate-right"></i> Relancer les échecs
-                            </button>
-                            <span style="align-self:center;color:var(--text-3);font-size:11px;">Le transfert continue en arrière-plan. Vous pouvez quitter cette page.</span>
-                        </div>
-                        <div id="retour-deversement" style="display:none;margin-top:10px;padding:10px 12px;border-radius:6px;font-size:12px;line-height:1.5;"></div>
-                    </div>
+
 
                     <div id="modal-confirmation-deversement" aria-hidden="true" style="display:none;position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.58);align-items:center;justify-content:center;padding:20px;">
                         <div role="dialog" aria-modal="true" aria-labelledby="titre-modal-deversement" style="width:min(520px,100%);background:#fff;border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.28);padding:22px;color:#1e293b;">
@@ -1962,6 +1984,28 @@ function formaterMotifDeversement(motif) {
     });
 }
 
+// Le minuteur du transfert (24/11/2026) : temps écoulé qui avance, temps
+// restant qui décompte, chaque seconde, entre deux relevés de l'état.
+var __chronoDeversement = null, __tickDeversement = null;
+function minuteurDeversement(chrono, repriseAuto) {
+    var zone = document.getElementById('devers-chrono');
+    if (!zone) return;
+    if (!chrono) { zone.style.display = 'none'; clearInterval(__tickDeversement); __tickDeversement = null; return; }
+    __chronoDeversement = { recu: Date.now(), ecoule: chrono.ecoule, reste: chrono.reste_estime, cadence: chrono.secondes_par_operation, faites: chrono.faites, repriseAuto: !!repriseAuto };
+    var mmss = function (s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return (h ? h + ' h ' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); };
+    var dessiner = function () {
+        var c = __chronoDeversement; if (!c) return;
+        var passe = (Date.now() - c.recu) / 1000;
+        zone.style.display = 'block';
+        zone.innerHTML = '<i class="fas fa-stopwatch"></i> Écoulé ' + mmss(c.ecoule + passe)
+            + ' &nbsp;·&nbsp; <i class="fas fa-hourglass-half"></i> Reste estimé ' + mmss(c.reste - passe)
+            + ' &nbsp;·&nbsp; ≈ ' + c.cadence + ' s par opération' + (c.faites ? ' (' + c.faites + ' reçue(s) depuis le départ)' : '')
+            + (c.repriseAuto ? '<br><span style="font-weight:500;color:#475569;">Des opérations attendaient sans envoi : elles viennent d’être remises en file.</span>' : '');
+    };
+    dessiner();
+    if (!__tickDeversement) __tickDeversement = setInterval(dessiner, 1000);
+}
+
 function afficherEtatDeversement(etat) {
     if (!etat) return;
     document.getElementById('devers-total').textContent = etat.total ?? 0;
@@ -1971,23 +2015,48 @@ function afficherEtatDeversement(etat) {
     document.getElementById('devers-pourcentage').textContent = (etat.progression ?? 0) + ' %';
     document.getElementById('devers-barre').style.width = Math.max(0, Math.min(100, etat.progression ?? 0)) + '%';
     document.getElementById('devers-encours').textContent = (etat.en_cours ?? 0) + ' opération(s) en cours';
+    minuteurDeversement(etat.chrono || null, etat.reprise_auto);
 
     var message = document.getElementById('deversement-message');
     if ((etat.total ?? 0) === 0) {
         message.textContent = 'Aucune opération autorisée à déverser pour le moment.';
         message.style.color = '#64748b';
     } else if ((etat.en_echec ?? 0) > 0) {
-        message.textContent = (etat.en_echec) + ' opération(s) en échec. Consultez les motifs ci-dessous ; le transfert n’est pas terminé.';
+        message.textContent = (etat.en_echec) + ' opération(s) en échec. Consultez les motifs ci-dessous ; le transfert n’est pas terminé.'
+            + ((etat.file && etat.file.bloquee) ? ' Par ailleurs, ' + etat.en_cours + ' opération(s) attendent depuis ' + etat.file.plus_ancienne_minutes + ' min dans la file du serveur, qui n’avance pas : le planificateur (cron « php artisan schedule:run ») ne tourne pas.' : '');
         message.style.color = '#b91c1c';
     } else if ((etat.restantes ?? 0) === 0) {
         message.textContent = '✓ Déversement terminé : toutes les opérations autorisées sont reçues par Comptaflow.';
         message.style.color = '#047857';
+    } else if ((etat.en_cours ?? 0) > 0 && etat.file && etat.file.bloquee) {
+        // 23/11/2026 : les envois attendent dans la file du serveur, que rien ne traite.
+        message.textContent = etat.en_cours + ' opération(s) attendent depuis ' + etat.file.plus_ancienne_minutes + ' min dans la file du serveur, qui n’avance pas : le planificateur (tâche cron « php artisan schedule:run », chaque minute) ne tourne pas. Rien n’est encore parti vers Comptaflow.';
+        message.style.color = '#b91c1c';
     } else if ((etat.en_cours ?? 0) > 0) {
         message.textContent = 'Déversement en arrière-plan : ' + etat.recues + ' opération(s) reçue(s), ' + etat.restantes + ' restante(s).';
         message.style.color = '#1d4ed8';
     } else {
         message.textContent = etat.restantes + ' opération(s) restent à traiter. La file les prendra dès que le worker sera disponible.';
         message.style.color = '#c2410c';
+    }
+
+    // 24/11/2026 : Comptaflow sur une autre année que Selflow. Le motif est
+    // dit en clair dans une boîte qui s'efface, une fois par affichage.
+    if (!window.__exerciceComptaflowSignale && etat.erreurs && etat.erreurs.length) {
+        var motifExercice = etat.erreurs.map(function (e) { return e.motif || ''; }).find(function (m) { return /exercices ne se recouvrent pas/i.test(m); });
+        if (motifExercice && window.selflowToast) {
+            var annees = (motifExercice.match(/(\d{2}\/\d{2}\/)(\d{4})/g) || []).map(function (d) { return d.slice(-4); });
+            var anneeSelflow = annees[0] || '', anneeComptaflow = annees[2] || '';
+            window.selflowToast({
+                type: 'erreur',
+                titre: 'Comptaflow est sur une autre année',
+                message: 'Veuillez sélectionner l’exercice ' + (anneeSelflow || 'en cours') + ' dans Comptaflow (Gérer les exercices › par défaut)'
+                    + (anneeComptaflow ? ' : Comptaflow travaille actuellement sur ' + anneeComptaflow + '.' : '.')
+                    + ' Puis cliquez sur « Relancer les échecs ».',
+                duree: 8000
+            });
+            window.__exerciceComptaflowSignale = true;
+        }
     }
 
     var erreurs = document.getElementById('devers-erreurs');
@@ -2068,6 +2137,10 @@ function confirmerLancementDeversement() {
             res.d.message || (ok ? 'La demande de déversement a été mise en file.' : 'Le serveur a refusé la demande de déversement.'),
             ok ? 'info' : false
         );
+        if (window.selflowToast) {
+            window.selflowToast({ type: ok ? 'succes' : 'erreur', titre: ok ? 'Déversement lancé' : 'Déversement refusé',
+                message: res.d.message || (ok ? 'La demande a été mise en file.' : 'Le serveur a refusé la demande.'), duree: 6000 });
+        }
         actualiserEtatDeversementComptaflow();
     })
     .catch(function () { afficherRetourDeversement('Impossible de joindre le serveur. Vérifiez la connexion puis réessayez.', false); })
@@ -2078,8 +2151,18 @@ function confirmerLancementDeversement() {
 }
 
 function relancerEchecsComptaflow() {
+    // 24/11/2026 : le clic se voit (sablier, bouton grisé), le cadre rouge
+    // s'efface aussitôt, et un message en bas dit ce qui a été relancé.
     var bouton = document.getElementById('btn-reessayer-deversement');
+    if (bouton.disabled) return;
+    var libelle = bouton.innerHTML;
     bouton.disabled = true;
+    bouton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Relance…';
+    var erreurs = document.getElementById('devers-erreurs');
+    var cadreAvant = erreurs.innerHTML;
+    erreurs.style.transition = 'opacity .3s';
+    erreurs.style.opacity = '0';
+    setTimeout(function () { erreurs.style.display = 'none'; erreurs.style.opacity = '1'; }, 300);
     fetch(@json(route('admin.entreprise.comptaflow.deversement.reessayer')), {
         method: 'POST',
         headers: {
@@ -2089,11 +2172,27 @@ function relancerEchecsComptaflow() {
     })
     .then(function (r) { return r.json().then(function (d) { return {ok:r.ok,d:d}; }); })
     .then(function (res) {
-        afficherRetourDeversement(res.d.message || 'Demande traitée.', res.ok && res.d.success ? 'info' : false);
-        actualiserEtatDeversementComptaflow();
+        var ok = res.ok && res.d.success;
+        if (window.selflowToast) {
+            window.selflowToast({
+                type: ok ? 'succes' : 'erreur',
+                titre: ok ? 'Échecs relancés' : 'Relance refusée',
+                message: res.d.message || (ok ? 'Les opérations repartent vers Comptaflow.' : 'Le serveur a refusé la relance.'),
+                duree: 6000
+            });
+        }
+        if (!ok) {
+            erreurs.innerHTML = cadreAvant;
+            erreurs.style.display = 'block';
+        }
+        if (res.d.etat) { afficherEtatDeversement(res.d.etat); } else { actualiserEtatDeversementComptaflow(); }
     })
-    .catch(function () { afficherRetourDeversement('Impossible de joindre le serveur. Réessayez.', false); })
-    .finally(function () { bouton.disabled = false; });
+    .catch(function () {
+        erreurs.innerHTML = cadreAvant;
+        erreurs.style.display = 'block';
+        if (window.selflowToast) window.selflowToast({ type: 'erreur', titre: 'Serveur injoignable', message: 'La relance n’a pas pu être envoyée. Réessayez.' });
+    })
+    .finally(function () { bouton.disabled = false; bouton.innerHTML = libelle; });
 }
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -2119,7 +2218,7 @@ document.addEventListener('DOMContentLoaded', function () {
             v.style.display = v.dataset.voletFne === choix ? 'block' : 'none';
         });
         champs.forEach(function (c) {
-            if (choix === 'oui' && releve) {
+            if (choix === 'oui' && releve && c.dataset.champPortail === '1') {
                 c.setAttribute('readonly', 'readonly');
                 c.title = 'Repris automatiquement de votre espace FNE';
             } else {
@@ -2159,4 +2258,25 @@ function demanderExercicesAnterieurs(bouton) {
 }
 </script>
 
+
+<script>
+// 24/11/2026 : relancer le relevé de la fiche FNE depuis les paramètres.
+function releverFicheFne(btn) {
+    if (btn.disabled) return;
+    var html = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Lancement…';
+    fetch(@json(route('admin.entreprise.parametres.relever-fiche')), {
+        method: 'POST',
+        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, 'Accept': 'application/json' }
+    }).then(function (r) { return r.json(); }).then(function (d) {
+        if (window.selflowToast) window.selflowToast({ type: d.ok ? 'succes' : 'erreur', titre: d.ok ? 'Relevé lancé' : 'Relevé non lancé', message: d.message, duree: 7000 });
+        btn.innerHTML = d.ok ? '<i class="fas fa-check"></i> Lancé' : html;
+        if (!d.ok) btn.disabled = false;
+    }).catch(function () {
+        btn.disabled = false; btn.innerHTML = html;
+        if (window.selflowToast) window.selflowToast({ type: 'erreur', titre: 'Erreur', message: 'Le relevé n\'a pas pu être lancé.' });
+    });
+}
+</script>
 @endsection

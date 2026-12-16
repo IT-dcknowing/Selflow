@@ -28,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'abonnement.actif' => \App\Modules\Authentification\Middleware\VerifierAbonnementActif::class,
             // Une pièce ne se transforme qu'une fois à la fois (26/10/2026).
             'piece.unique' => \App\Http\Middleware\UnTraitementParPiece::class,
+            'piece.du_site' => \App\Http\Middleware\PieceDuSiteAffecte::class,
             // Les écrans comptables ne s'ouvrent qu'à qui a demandé la
             // comptabilité, ou à qui le superadministrateur l'a accordée.
             'comptabilite'    => \App\Modules\Authentification\Middleware\VerifierComptabiliteOuverte::class,
@@ -54,6 +55,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', \App\Http\Middleware\BloquerSiHorsLigne::class);
         $middleware->appendToGroup('api', \App\Http\Middleware\BloquerSiHorsLigne::class);
 
+        // Selflow sur mesure (23/11/2026) : l'adresse désigne l'entreprise.
+        $middleware->appendToGroup('web', \App\Http\Middleware\ReconnaitreEspaceSurMesure::class);
+
         // Traçabilité du trafic (16/10/2026) : en dernier, après la réponse.
         $middleware->appendToGroup('web', \App\Http\Middleware\JournaliserVisite::class);
 
@@ -73,6 +77,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Forcer le changement de mot de passe à la 1ère connexion (Section 13)
         $middleware->appendToGroup('web', \App\Modules\Authentification\Middleware\ForcerChangementMotDePasse::class);
+
+        // Les conditions d'utilisation ne bloquent plus l'accès (30/11/2026,
+        // propriétaire) : un message dans l'application les annonce
+        // (gabarit `application`). `ImposerLesConditions` n'est plus branché.
 
         $middleware->redirectTo(function (Request $request) {
             if ($request->is('api/*')) {

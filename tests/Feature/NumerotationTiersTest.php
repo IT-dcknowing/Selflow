@@ -188,7 +188,7 @@ class NumerotationTiersTest extends TestCase
         );
     }
 
-    // ══════════════ Le numéro ne se saisit plus ══════════════
+    // ══════════════ Le numéro ne se saisit pas à la création ══════════════
 
     public function test_un_numero_envoye_par_le_formulaire_est_ignore(): void
     {
@@ -203,11 +203,13 @@ class NumerotationTiersTest extends TestCase
         );
     }
 
-    public function test_le_numero_ne_se_modifie_pas_davantage(): void
+    public function test_le_numero_se_corrige_a_la_modification(): void
     {
-        // Changer le numéro d'un tiers déjà déversé le rendrait introuvable
-        // chez Comptaflow, et ses écritures futures retomberaient sur le
-        // collectif tandis que les anciennes resteraient sur l'ancien numéro.
+        // Décision du 15/12/2026 (propriétaire) : « Tout intégrer » crée des
+        // tiers avant le déversement des contacts, leurs numéros sont parfois à
+        // reprendre. La correction se fait à la modification de la fiche, et
+        // les écritures passées suivent (CorrectionsDu15DecembreTest). La
+        // création, elle, numérote toujours seule (test précédent).
         $this->creerClient(['nom' => 'Kouassi Koné']);
         $client = Client::where('entreprise_id', $this->entreprise->id)->firstOrFail();
 
@@ -216,7 +218,7 @@ class NumerotationTiersTest extends TestCase
             'compte_comptable' => '411000', 'numero_tiers' => '419999',
         ]);
 
-        $this->assertSame('410001', $client->fresh()->numero_tiers);
+        $this->assertSame('419999', $client->fresh()->numero_tiers);
     }
 
     // ══════════════ L'import filtre, comme Comptaflow ══════════════

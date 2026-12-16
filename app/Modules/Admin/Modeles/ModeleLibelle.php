@@ -49,12 +49,18 @@ class ModeleLibelle extends Model
      * @var array<string, array{operation: string, ligne: string}>
      */
     public const DEFAUTS = [
-        'FactureVente'   => ['operation' => '{nature}',              'ligne' => '{piece} / {role}'],
-        'ReglementVente' => ['operation' => 'Règlement client',      'ligne' => 'Rglt/{piece}/{reference}/Vente {produits}'],
-        'AvoirVente'     => ['operation' => 'Avoir client',          'ligne' => '{piece} / {role}'],
-        'FactureAchat'   => ['operation' => '{nature}',              'ligne' => '{piece} / {role}'],
-        'ReglementAchat' => ['operation' => 'Règlement fournisseur', 'ligne' => 'Rglt/{piece}/{reference}/Achat {produits}'],
-        'AvoirAchat'     => ['operation' => 'Avoir fournisseur',     'ligne' => '{piece} / {role}'],
+        // 30/11/2026 (propriétaire) : « Fact n° X / Vente de article 1, article 2 »
+        // (« Achat de … », « Avoir n° X / Avoir sur vente de … »), sur l'opération
+        // et sur chaque ligne. 25/11/2026 : « Fact n° {numéro FNE, sinon Selflow} /
+        // libellé de l'opération », « Rglt/Fact n° … / … / {référence du
+        // paiement} » pour le règlement, « Avoir n° … » pour l'avoir — pour
+        // les ventes comme pour les achats.
+        'FactureVente' => ['operation' => '{designation}', 'ligne' => '{designation}'],
+        'ReglementVente' => ['operation' => 'Rglt/{designation}', 'ligne' => 'Rglt/{designation} / {reference}'],
+        'AvoirVente' => ['operation' => '{designation}', 'ligne' => '{designation}'],
+        'FactureAchat' => ['operation' => '{designation}', 'ligne' => '{designation}'],
+        'ReglementAchat' => ['operation' => 'Rglt/{designation}', 'ligne' => 'Rglt/{designation} / {reference}'],
+        'AvoirAchat' => ['operation' => '{designation}', 'ligne' => '{designation}'],
     ];
 
     /**
@@ -64,6 +70,8 @@ class ModeleLibelle extends Model
      */
     public const JETONS = [
         '{piece}'          => "Le numéro de la pièce — facture, avoir, opération diverse",
+        '{designation}'    => 'Fact n° … suivi des articles séparés par des virgules ; trop long : « Vente (Achat) selon Fact n° … »',
+        '{fact}'           => 'Le numéro de la facture : celui de la FNE (sans le NCC) si elle est certifiée, sinon celui de Selflow',
         '{tiers}'          => 'Le nom du client ou du fournisseur',
         '{produits}'       => 'Les articles de la pièce, au plus trois, puis « … »',
         '{point_de_vente}' => 'Le nom du site où la pièce a été établie',

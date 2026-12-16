@@ -66,7 +66,7 @@ class MettreEnFileDeversementComptaflow implements ShouldQueue, ShouldBeUnique
                         'comptaflow_sync_error' => 'Référentiel non synchronisé : ' . $referentiel['message'],
                     ]);
 
-                Log::warning('Déversement des écritures suspendu : référentiel Comptaflow incomplet', [
+                $this->journal()->warning('Déversement des écritures suspendu : référentiel Comptaflow incomplet', [
                     'entreprise_id' => $entreprise->id,
                     'motif' => $referentiel['message'],
                 ]);
@@ -106,11 +106,14 @@ class MettreEnFileDeversementComptaflow implements ShouldQueue, ShouldBeUnique
 
         EcritureComptable::withoutGlobalScopes()
             ->whereIn('operation_id', $operations)
-            ->where('comptaflow_sync_status', '!=', 'synced')
+            // `!= 'synced'` laissait de côté les lignes au statut NULL (23/11/2026).
+            ->where(fn ($q) => $q->whereNull('comptaflow_sync_status')->orWhere('comptaflow_sync_status', '!=', 'synced'))
             ->update([
                 'comptaflow_sync_status' => 'pending',
                 'comptaflow_sync_error' => null,
             ]);
+
+        $this->journal()->info('Opérations mises en file pour Comptaflow', ['nombre' => $operations->count(), 'premiere' => $operations->first(), 'derniere' => $operations->last()]);
 
         foreach ($operations as $operationId) {
             DeverserOperationComptaflow::dispatch($operationId);
@@ -123,5 +126,11 @@ class MettreEnFileDeversementComptaflow implements ShouldQueue, ShouldBeUnique
                 $this->uniquementEchecs
             );
         }
+    }
+
+    /** Le journal du déversement, rangé par entreprise (NCC et nom), 24/11/2026. */
+    private function journal(): \Psr\Log\LoggerInterface
+    {
+        return \App\Support\Journaux::deversement(Entreprise::find($this->entrepriseId));
     }
 }

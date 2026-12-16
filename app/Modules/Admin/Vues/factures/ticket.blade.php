@@ -133,11 +133,13 @@
 </head>
 <body>
 
+@include('admin::factures.partials.telecharger-image')
 <div class="no-print-bar">
     @php $prefixeRecu = request()->routeIs('caissier.*') ? 'caissier' : 'admin'; @endphp
     <a class="btn-print" href="{{ route($prefixeRecu . '.ventes.ticket.pdf', $vente) }}"
        style="text-decoration:none; display:inline-block;">Télécharger le PDF</a>
     <button class="btn-print" style="background:#0f766e; margin-left:8px;" onclick="window.print()">Imprimer</button>
+    <button type="button" class="btn-print" style="background:#7c3aed; margin-left:8px;" onclick="telechargerEnImage(document.body, 'Recu-{{ $vente->numero_facture }}', this)">Télécharger en image</button>
     @unless(request()->boolean('integre'))
     <button class="btn-print" style="background:#4b5563; margin-left:8px;" onclick="window.history.back()">Retour</button>
     @endunless

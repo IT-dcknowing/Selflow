@@ -14,6 +14,34 @@ use Illuminate\Support\Facades\Route;
 Route::get('/presentation', [\App\Modules\Admin\Controleurs\VitrineControleur::class, 'accueil'])
     ->name('vitrine');
 
+// La politique d'utilisation et la demande de démo de la page d'accueil (23/11/2026).
+// Le plan du site, pour les moteurs de recherche (23/11/2026).
+Route::get('/sitemap.xml', function () {
+    $base = rtrim((string) config('app.url'), '/');
+    $pages = [['/', '1.0', 'weekly'], ['/presentation', '0.8', 'weekly'], ['/guide', '0.7', 'monthly'],
+        ['/politique-utilisation', '0.3', 'yearly'], ['/inscription', '0.6', 'monthly'], ['/connexion', '0.4', 'yearly']];
+    $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+    foreach ($pages as [$chemin, $priorite, $frequence]) {
+        $xml .= '<url><loc>' . e($base . $chemin) . '</loc><lastmod>' . now()->toDateString() . '</lastmod><changefreq>' . $frequence . '</changefreq><priority>' . $priorite . '</priority></url>';
+    }
+
+    return response($xml . '</urlset>', 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+})->name('sitemap');
+
+Route::get('/politique-utilisation', [\App\Modules\Admin\Controleurs\VitrineControleur::class, 'politique'])
+    ->name('vitrine.politique');
+Route::get('/guide', [\App\Modules\Admin\Controleurs\VitrineControleur::class, 'guide'])
+    ->name('vitrine.guide');
+Route::post('/presentation/demo', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'demander'])
+    ->middleware('throttle:5,1')
+    ->name('vitrine.demo');
+Route::get('/presentation/demo/voir', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'voir'])
+    ->middleware('signed')
+    ->name('vitrine.demo.voir');
+Route::get('/presentation/demo/video', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'video'])
+    ->middleware('signed')
+    ->name('vitrine.demo.video');
+
 /*
  * Les images de la vitrine, servies quand `public/storage` n'est pas
  * utilisable.
@@ -30,6 +58,12 @@ Route::get('/presentation', [\App\Modules\Admin\Controleurs\VitrineControleur::c
  * d'articles, avatars — restent derrière `admin.media`, qui vérifie
  * désormais à qui le fichier appartient.
  */
+// Les images d'un espace sur mesure, publiques comme celles de la vitrine (23/11/2026).
+Route::get('/espace/media/{espace}/{fichier}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'media'])
+    ->whereNumber('espace')
+    ->where('fichier', '[A-Za-z0-9._-]+')
+    ->name('espace.media');
+
 Route::get('/presentation/media/{fichier}', [\App\Modules\Admin\Controleurs\VitrineControleur::class, 'servirUnMedia'])
     ->where('fichier', '.*')
     ->name('vitrine.media');
@@ -104,6 +138,12 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/changer-mot-de-passe', [\App\Modules\Authentification\Controleurs\ChangementMotDePasseControleur::class, 'traiter'])
         ->name('password.changer.traiter');
+
+    // Les conditions d'utilisation, à accepter avant tout accès (30/11/2026).
+    Route::get('/conditions-utilisation', [\App\Modules\Authentification\Controleurs\ConditionsControleur::class, 'afficher'])
+        ->name('conditions.afficher');
+    Route::post('/conditions-utilisation', [\App\Modules\Authentification\Controleurs\ConditionsControleur::class, 'accepter'])
+        ->name('conditions.accepter');
 });
 
 // -----------------------------------------------------------------------
@@ -117,6 +157,15 @@ Route::get('/', function () {
     // menait — il fallait connaître l'adresse pour la lire, ce qui est le
     // contraire d'une vitrine.
     if (! auth()->check()) {
+        // Selflow sur mesure (23/11/2026) : à l'adresse d'une entreprise, sa
+        // page d'accueil ; sans ce module, directement sa page de connexion.
+        $espace = \App\Modules\Admin\Modeles\EspaceSurMesure::courant();
+        if ($espace) {
+            return $espace->moduleActif('accueil')
+                ? app(\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class)->accueil($espace)
+                : redirect()->route('connexion');
+        }
+
         return app(\App\Modules\Admin\Controleurs\VitrineControleur::class)->accueil();
     }
 

@@ -134,8 +134,12 @@ class RereferencerProduitsParSiteTest extends TestCase
         $this->assertTrue((bool) Stock::where('produit_id', $p2->id)->where('point_de_vente_id', $pdv2->id)->value('reference'));
     }
 
-    public function test_un_nouveau_point_de_vente_cree_par_web_ou_api_reference_les_articles_actifs(): void
+    public function test_un_nouveau_point_de_vente_cree_par_web_ou_api_n_herite_pas_des_articles_des_autres(): void
     {
+        // Règle du propriétaire (08/12 puis 14/12/2026) : un nouveau site
+        // d'une entreprise à plusieurs sites part sans les articles des
+        // autres ; un article y arrive par un mouvement (achat, entrée,
+        // transfert). Sa fiche existe, non référencée et sans numéro de site.
         $entreprise = Entreprise::create([
             'nom' => 'Multi Sites',
             'quota_points_de_vente' => 5,
@@ -162,7 +166,10 @@ class RereferencerProduitsParSiteTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $annexeWeb = PointDeVente::where('nom', 'Annexe Web')->firstOrFail();
-        $this->assertTrue((bool) Stock::where('produit_id', $article->id)->where('point_de_vente_id', $annexeWeb->id)->value('reference'));
+        $fiche = Stock::where('produit_id', $article->id)->where('point_de_vente_id', $annexeWeb->id)->first();
+        $this->assertNotNull($fiche);
+        $this->assertFalse((bool) $fiche->reference);
+        $this->assertNull($fiche->numero_produit);
 
         // Création via le contrôleur API.
         $this->actingAs($admin);
@@ -173,6 +180,9 @@ class RereferencerProduitsParSiteTest extends TestCase
         $this->assertSame(201, $reponse->getStatusCode());
 
         $annexeApi = PointDeVente::where('nom', 'Annexe API')->firstOrFail();
-        $this->assertTrue((bool) Stock::where('produit_id', $article->id)->where('point_de_vente_id', $annexeApi->id)->value('reference'));
+        $fiche = Stock::where('produit_id', $article->id)->where('point_de_vente_id', $annexeApi->id)->first();
+        $this->assertNotNull($fiche);
+        $this->assertFalse((bool) $fiche->reference);
+        $this->assertNull($fiche->numero_produit);
     }
 }

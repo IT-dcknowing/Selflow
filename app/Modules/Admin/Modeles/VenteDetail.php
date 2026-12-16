@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class VenteDetail extends Model
 {
     protected $table = 'vente_details';
-    protected $fillable = ['vente_id', 'produit_id', 'reference_produit', 'libelle_virtuel', 'quantite', 'quantite_livree', 'unite', 'prix_unitaire', 'remise_taux', 'montant_tva', 'montant_ttc', 'fne_invoice_item_id'];
+    protected $fillable = ['vente_id', 'produit_id', 'reference_produit', 'libelle_virtuel', 'quantite', 'quantite_livree', 'unite', 'prix_unitaire', 'remise_taux', 'montant_tva', 'montant_ttc', 'fne_invoice_item_id', 'compte_vente', 'intervenant_id', 'patient_id'];
 
     protected function casts(): array
     {
@@ -32,6 +32,12 @@ class VenteDetail extends Model
     public function taxes(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(VenteDetailTaxe::class, 'vente_detail_id');
+    }
+
+    /** Le patient de la ligne, quand la vente en porte plusieurs (CPPA). */
+    public function patient(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Client::class, 'patient_id');
     }
 
     public function produit(): BelongsTo

@@ -1,7 +1,7 @@
 @extends('admin::gabarits.application')
 
 @section('titre', 'Créer un Administrateur Interne')
-@section('topbar_titre', 'Administration Interne — Nouvel Administrateur')
+@section('topbar_titre', 'Administration Interne · Nouvel Administrateur')
 
 @section('contenu')
 <div class="page-header" style="margin-bottom: 20px;">
@@ -88,6 +88,10 @@
                     'administration_interne' => [
                         'titre' => 'Administration interne',
                         'desc'  => 'Création, édition et suppression des autres super-administrateurs de la plateforme.'
+                    ],
+                    'identite_entreprises' => [
+                        'titre' => 'Identité des entreprises (support)',
+                        'desc'  => 'Modifier le nom d\'une entreprise, son e-mail et l\'adresse de connexion de son responsable.'
                     ],
                     'gestion_secteurs_modules' => [
                         'titre' => 'Secteurs & Modules',

@@ -1,6 +1,6 @@
 ﻿@extends('admin::gabarits.application')
 @section('titre', 'Gestion fournisseurs')
-@section('topbar_titre', 'Catalogue — Fournisseurs')
+@section('topbar_titre', 'Catalogue · Fournisseurs')
 
 @section('contenu')
 {{-- Comptabilité éteinte : aucun compte à l'écran. Le serveur pose
@@ -92,7 +92,7 @@
                                 @php $tf = $f->type_facturation; @endphp
                                 <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:700;
                                     background:{{ $tf==='B2B' ? '#eff6ff' : ($tf==='B2C' ? '#f0fdf4' : ($tf==='B2G' ? '#fffbeb' : '#faf5ff')) }};
-                                    color:{{ $tf==='B2B' ? '#1d4ed8' : ($tf==='B2C' ? '#15803d' : ($tf==='B2G' ? '#b45309' : '#7c3aed')) }};
+                                    color:{{ $tf==='B2B' ? 'var(--marque-700, #1d4ed8)' : ($tf==='B2C' ? '#15803d' : ($tf==='B2G' ? '#b45309' : '#7c3aed')) }};
                                     border:1px solid {{ $tf==='B2B' ? '#bfdbfe' : ($tf==='B2C' ? '#bbf7d0' : ($tf==='B2G' ? '#fde68a' : '#ddd6fe')) }};">{{ $tf }}</span>
                             @else
                                 <span style="color:var(--text-3);font-size:12px;">—</span>
@@ -152,7 +152,7 @@
                                 <i class="fas fa-edit"></i>
                             </button>
                             @if($f->achats_count == 0)
-                            <form method="POST" action="{{ route('admin.fournisseurs.supprimer', $f) }}" onsubmit="return confirm('Supprimer ce fournisseur ?')">
+                            <form method="POST" action="{{ route('admin.fournisseurs.supprimer', $f) }}">
                                 @csrf @method('DELETE')
                                 <button type="submit" class="btn btn-sm" style="padding:5px 10px; background:#fff5f5; color:#e53e3e; border:1px solid #fed7d7;"><i class="fas fa-trash"></i></button>
                             </form>
@@ -194,7 +194,7 @@
     @else
         <div style="background: linear-gradient(135deg, #eff6ff, #f0fdf4); border: 1px solid #bfdbfe; border-radius: 12px; padding: 16px; margin-bottom: 20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
             <div>
-                <p style="font-weight:700; color:#1e40af; margin-bottom:4px;"><i class="fas fa-link"></i> Fournisseurs synchronisés depuis COMPTAFLOW</p>
+                <p style="font-weight:700; color:var(--marque-800, #1e40af); margin-bottom:4px;"><i class="fas fa-link"></i> Fournisseurs synchronisés depuis COMPTAFLOW</p>
                 <p style="font-size: 13px; color: #64748b; margin-bottom:0;">
                     Leurs informations COMPTAFLOW (nom, numéro de tiers, compte collectif) sont protégées en écriture, mais vous pouvez compléter leurs données Selflow manquantes ci-dessous.
                 </p>
@@ -323,7 +323,7 @@
                 <div class="form-group" style="grid-column:1/-1;">
                     <label class="form-label">Type de facturation <span style="color:#E53E3E">*</span></label>
                     <select name="type_facturation" id="fnew_type_facturation" class="form-control" onchange="toggleNccFournisseur('fnew')">
-                        <option value="">— Sélectionner le type —</option>
+                        <option value="">Sélectionner le type</option>
                         <option value="B2B" selected>B2B — Entreprise à Entreprise (NCC requis)</option>
                         <option value="B2C">B2C — Entreprise à Particulier</option>
                         <option value="B2G">B2G — Entreprise à État / Collectivité</option>
@@ -364,7 +364,7 @@
                         <div class="form-group" style="margin-bottom:0;">
                             <label class="form-label">Régime d'imposition</label>
                             <select name="regime_imposition" class="form-control">
-                                <option value="">— Non renseigné —</option>
+                                <option value="">Non renseigné</option>
                                 {{-- La liste de l'entreprise, et non une copie : « TEE
                                      (Taxe sur l'Entreprise Employeuse) », « RS » et
                                      « Exonéré » ne désignaient aucun régime. --}}
@@ -436,7 +436,7 @@
                 <div class="form-group" style="grid-column:1/-1;">
                     <label class="form-label">Type de facturation <span style="color:#E53E3E">*</span></label>
                     <select name="type_facturation" id="fedit_type_facturation" class="form-control" onchange="toggleNccFournisseur('fedit')">
-                        <option value="">— Sélectionner le type —</option>
+                        <option value="">Sélectionner le type</option>
                         <option value="B2B">B2B — Entreprise à Entreprise (NCC requis)</option>
                         <option value="B2C">B2C — Entreprise à Particulier</option>
                         <option value="B2G">B2G — Entreprise à État / Collectivité</option>
@@ -476,7 +476,7 @@
                         <div class="form-group" style="margin-bottom:0;">
                             <label class="form-label">Régime d'imposition</label>
                             <select name="regime_imposition" id="edit_regime_imposition" class="form-control">
-                                <option value="">— Non renseigné —</option>
+                                <option value="">Non renseigné</option>
                                 {{-- La liste de l'entreprise, et non une copie : « TEE
                                      (Taxe sur l'Entreprise Employeuse) », « RS » et
                                      « Exonéré » ne désignaient aucun régime. --}}
@@ -497,15 +497,16 @@
                             </select>
                         </div>
                         @endif
-                        {{-- En lecture seule : changer le numéro d'un tiers déjà
-                             déversé le rendrait introuvable chez Comptaflow, et
-                             ses écritures futures retomberaient sur le collectif
-                             tandis que les anciennes resteraient sur l'ancien
-                             numéro. --}}
+                        {{-- Modifiable depuis le 15/12/2026 (propriétaire) : « Tout intégrer »
+                             crée des tiers avant le déversement des contacts, et leurs numéros
+                             sont parfois à reprendre. La correction vaut aussi pour les
+                             écritures déjà passées (ReportCompteDeTiersService). Une fiche
+                             venue de Comptaflow reste verrouillée par le script. --}}
                         <div class="form-group" style="margin-bottom:0; grid-column: 1/-1;">
                             <label class="form-label">N° tiers auxiliaire</label>
-                            <input type="text" id="edit_numero_tiers" class="form-control" disabled
-                                   title="Attribué par le système ; il ne se modifie pas.">
+                            <input type="text" name="numero_tiers" id="edit_numero_tiers" class="form-control" maxlength="20"
+                                   style="text-transform:uppercase;" autocomplete="off">
+                            <small style="color:var(--text-3); font-size:11.5px;">Corriger le numéro (ou le compte général) reprend aussi les écritures déjà passées pour ce tiers.</small>
                         </div>
                     </div>
                 </div>
@@ -632,6 +633,11 @@ document.querySelectorAll('.btn-modifier-fournisseur').forEach(function(btn) {
             el.style.cursor     = isCompta ? 'not-allowed' : '';
             el.title            = isCompta ? 'Ce champ provient de COMPTAFLOW et ne peut pas être modifié.' : '';
         });
+        // La fiche « divers » garde son numéro : tout le comptoir y est rangé.
+        if ((data.numero || '') === '400000') {
+            const n = document.getElementById('edit_numero_tiers');
+            if (n) { n.readOnly = true; n.style.background = '#e2e8f0'; n.title = 'Numéro réservé à la fiche « divers ».'; }
+        }
         if (selectCompte) {
             selectCompte.disabled         = isCompta;
             selectCompte.style.background = isCompta ? '#e2e8f0' : '';

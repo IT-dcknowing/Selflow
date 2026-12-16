@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Liaisons SELFLOW ↔ COMPTAFLOW')
-@section('topbar_titre', 'SuperAdmin — Liaisons inter-applications')
+@section('topbar_titre', 'SuperAdmin · Liaisons inter-applications')
 
 @section('styles')
 <style>
@@ -35,6 +35,11 @@
         padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700;
     }
     .badge-active   { background: #ecfdf5; color: #065f46; }
+    .badge-bascule { border:none; cursor:pointer; font:inherit; }
+    .badge-bascule .libelle-delier { display:none; }
+    .badge-bascule:hover { background:#fef2f2; color:#991b1b; }
+    .badge-bascule:hover .libelle-actif { display:none; }
+    .badge-bascule:hover .libelle-delier { display:inline; }
     .badge-inactive { background: #f1f5f9; color: #64748b; }
     .badge-error    { background: #fef2f2; color: #991b1b; }
     .badge-attente  { background: #fffbeb; color: #92400e; }
@@ -139,7 +144,7 @@
         <button type="submit" class="btn btn-primary"><i class="fas fa-shield-check"></i> Enregistrer</button>
     </form>
     @if($bearerConfigure)
-        <form method="POST" action="{{ route('superadmin.liaisons.supprimer_bearer') }}" style="margin-top:10px;" onsubmit="return confirm('Supprimer les identifiants Bearer enregistrés ? Les appels reviendront à X-Company-Key.')">
+        <form method="POST" action="{{ route('superadmin.liaisons.supprimer_bearer') }}" style="margin-top:10px;">
             @csrf @method('DELETE')
             <button type="submit" class="btn btn-outline btn-sm">Retirer la configuration Bearer</button>
         </form>
@@ -279,15 +284,22 @@
                             @if(isset($dossiersComptaflow[(int) $ent->comptaflow_company_id]))
                                 <div style="font-size:11.5px; color:var(--text-2); margin-top:4px; font-weight:600;">{{ $dossiersComptaflow[(int) $ent->comptaflow_company_id] }}</div>
                             @endif
+                            @if($ent->comptaflow_cabinet_nom)
+                                <div style="font-size:11px; color:#6d28d9; margin-top:3px;"><i class="fas fa-briefcase"></i> {{ $ent->comptaflow_cabinet_nom }}{{ $ent->comptaflow_cabinet_membre ? ' · ' . $ent->comptaflow_cabinet_membre : '' }}</div>
+                            @endif
                         @else
                             <span style="color:var(--text-3); font-size:12px;">—</span>
                         @endif
                     </td>
                     <td>
                         @if($estLiee)
-                            <span class="liaison-badge badge-active">
-                                <i class="fas fa-circle" style="font-size:7px;"></i> Active
-                            </span>
+                            {{-- 24/11/2026 : comme « Valider » active, cliquer sur « Active » délie. --}}
+                            <form method="POST" action="{{ route('superadmin.liaisons.delierEntreprise', $ent) }}" style="display:inline;">
+                                @csrf @method('DELETE')
+                                <button type="submit" class="liaison-badge badge-active badge-bascule" title="Cliquer pour désactiver (délier)">
+                                    <i class="fas fa-circle" style="font-size:7px;"></i> <span class="libelle-actif">Active</span><span class="libelle-delier">Désactiver</span>
+                                </button>
+                            </form>
                             <span class="direction-arrow">
                                 <i class="fas fa-arrow-right arrow-icon"></i> selflow déverse
                             </span>
@@ -343,6 +355,10 @@
                     <td style="text-align:center; white-space:nowrap;">
                         <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
                             @if($estLiee)
+                                <button type="button" class="btn btn-outline btn-sm" title="Affecter à un cabinet Comptaflow" style="padding:5px 8px;"
+                                        onclick="ouvrirCabinet(@js($ent->uuid), @js($ent->nom))">
+                                    <i class="fas fa-briefcase"></i>
+                                </button>
                                 <form method="POST" action="{{ route('superadmin.liaisons.verifier', $ent) }}" style="display:inline;">
                                     @csrf
                                     <button type="submit" class="btn btn-outline btn-sm" title="Vérifier la liaison auprès de Comptaflow" style="padding:5px 8px;">
@@ -352,15 +368,13 @@
                                 {{-- Sans attendre le premier du mois. Ne coupe
                                      rien : l'ancienne clé reste en place tant
                                      que la nouvelle n'est pas en main. --}}
-                                <form method="POST" action="{{ route('superadmin.liaisons.renouveler_cle', $ent) }}" style="display:inline;"
-                                      onsubmit="return confirm('Renouveler la clé de « {{ $ent->nom }} » ? L\'ancienne cessera de valoir.')">
+                                <form method="POST" action="{{ route('superadmin.liaisons.renouveler_cle', $ent) }}" style="display:inline;">
                                     @csrf
                                     <button type="submit" class="btn btn-outline btn-sm" title="Renouveler la clé maintenant" style="padding:5px 8px;">
                                         <i class="fas fa-key"></i>
                                     </button>
                                 </form>
-                                <form method="POST" action="{{ route('superadmin.liaisons.delierEntreprise', $ent) }}"
-                                    onsubmit="return confirm('Délier « {{ $ent->nom }} » ? La clé sera révoquée chez Comptaflow.')" style="display:inline;">
+                                <form method="POST" action="{{ route('superadmin.liaisons.delierEntreprise', $ent) }}" style="display:inline;">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-danger btn-sm" title="Révoquer la clé et supprimer la liaison" style="padding:5px 8px;">
                                         <i class="fas fa-unlink"></i>
@@ -474,7 +488,7 @@
                         <span><strong>Lier à un dossier existant</strong><br><small style="color:var(--text-3);">{{ empty($dossiersComptaflow) ? 'Comptaflow ne répond pas ou ne connaît aucun dossier.' : 'Chaque côté garde ses accès d\'origine.' }}</small></span>
                     </label>
                     <select name="comptaflow_company_id" id="liaison-dossier" class="form-control" style="margin-top:8px; display:none;">
-                        <option value="">— Choisir le dossier Comptaflow —</option>
+                        <option value="">Choisir le dossier Comptaflow</option>
                         @foreach($dossiersComptaflow as $idDossier => $nomDossier)
                             <option value="{{ $idDossier }}" {{ in_array($idDossier, $dejaLies, true) ? 'disabled' : '' }}>
                                 #{{ $idDossier }} — {{ $nomDossier }}{{ in_array($idDossier, $dejaLies, true) ? ' (déjà lié)' : '' }}
@@ -482,6 +496,7 @@
                         @endforeach
                     </select>
                 </div>
+                @include('admin::superadmin.liaisons._choix-cabinet', ['idChoix' => 'liaison-cabinet', 'facultatif' => true])
                 <div>
                     <label class="form-label">Exercices Selflow à déverser</label>
                     <div id="liaison-annees" style="display:flex; gap:14px; flex-wrap:wrap;"></div>
@@ -501,7 +516,36 @@
     </div>
 </div>
 
+<div class="modal-overlay" id="modalCabinet">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3 style="font-size:15px; font-weight:700; margin:0;">
+                <i class="fas fa-briefcase" style="color:var(--primary)"></i>
+                Cabinet Comptaflow · <span id="cabinet-nom"></span>
+            </h3>
+            <button type="button" onclick="document.getElementById('modalCabinet').style.display='none'"
+                    style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-3);">&times;</button>
+        </div>
+        <form method="POST" id="form-cabinet" action="" style="margin:0;">
+            @csrf
+            <div class="modal-body" style="font-size:13px;">
+                @include('admin::superadmin.liaisons._choix-cabinet', ['idChoix' => 'cabinet-choix', 'facultatif' => false])
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="document.getElementById('modalCabinet').style.display='none'">Annuler</button>
+                <button type="submit" class="btn btn-primary" {{ empty($cabinetsComptaflow['cabinets']) ? 'disabled' : '' }}><i class="fas fa-check"></i> Affecter</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+    var GABARIT_CABINET = "{{ route('superadmin.liaisons.affecter_cabinet', ['entreprise' => '__ID__']) }}";
+    function ouvrirCabinet(id, nom) {
+        document.getElementById('cabinet-nom').textContent = nom;
+        document.getElementById('form-cabinet').action = GABARIT_CABINET.replace('__ID__', id);
+        document.getElementById('modalCabinet').style.display = 'flex';
+    }
     var GABARIT_REFUS = "{{ route('superadmin.liaisons.refuser', ['entreprise' => '__ID__']) }}";
     var GABARIT_VALIDER = "{{ route('superadmin.liaisons.valider', ['entreprise' => '__ID__']) }}";
     var EXERCICES = @json($exercicesParUuid);

@@ -218,16 +218,11 @@ class PortailFneFactureRecue extends Model
             return $token;
         }
 
-        $api = (string) (config('selflow.fne_api_url_production')
-            ?: config('selflow.fne_api_url_sandbox'));
-
-        if (trim($api) === '') {
-            return null;
-        }
-
-        // `…/ws` est la racine de l'API ; la page de vérification est servie à
-        // côté, pas dessous.
-        $hote = rtrim((string) preg_replace('#/ws/?$#', '', trim($api)), '/');
+        // Test ou production selon l'accès FNE de l'entreprise (23/11/2026) :
+        // une pièce certifiée en production ne se vérifie pas sur le test.
+        $hote = \App\Modules\Admin\Services\AdressePortailFne::hote(
+            \App\Modules\Admin\Services\AdressePortailFne::pourEntreprise($this->entreprise_id)
+        );
 
         return $hote === '' ? null : "{$hote}/fr/verification/{$token}";
     }
@@ -344,6 +339,41 @@ class PortailFneFactureRecue extends Model
             'achat'       => $achat,
             'ecart_ttc'   => $achat ? round((float) $achat->montant_ttc - (float) $this->montant_ttc, 2) : null,
         ];
+    }
+
+    /**
+     * HT, TVA et TTC de la pièce (30/11/2026). Le relevé n'apporte pas
+     * toujours les totaux d'en-tête d'une facture reçue : l'achat intégré et
+     * l'onglet DGI affichaient alors 0 F. À défaut, ils se recalculent sur les
+     * lignes (quantité × prix, remise, taux de TVA de la ligne).
+     *
+     * @return array{ht: float, tva: float, ttc: float}
+     */
+    public function totaux(): array
+    {
+        if ((float) $this->montant_ttc > 0 || (float) $this->montant_ht > 0) {
+            $ht = (float) $this->montant_ht;
+            $tva = (float) $this->montant_tva;
+
+            return ['ht' => $ht, 'tva' => $tva, 'ttc' => (float) $this->montant_ttc > 0 ? (float) $this->montant_ttc : $ht + $tva];
+        }
+
+        $ht = 0.0;
+        $tva = 0.0;
+        foreach ($this->lignes as $l) {
+            $base = round((float) $l->quantite * (float) $l->prix_unitaire * (1 - (float) ($l->remise ?? 0) / 100), 2);
+            $taux = 0.0;
+            foreach ((array) $l->taxes as $t) {
+                if (is_array($t) && str_starts_with(strtoupper((string) ($t['shortName'] ?? '')), 'TVA')) {
+                    $taux = (float) ($t['amount'] ?? 0);
+                    break;
+                }
+            }
+            $ht += $base;
+            $tva += round($base * $taux / 100, 2);
+        }
+
+        return ['ht' => round($ht, 2), 'tva' => round($tva, 2), 'ttc' => round($ht + $tva + (float) $this->autres_taxes, 2)];
     }
 
     /** Le NCC débarrassé de ce qui ne l'identifie pas. */

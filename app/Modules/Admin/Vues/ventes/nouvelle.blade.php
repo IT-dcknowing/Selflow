@@ -151,13 +151,13 @@
         transition: all 0.15s;
     }
     .payment-toggle-btn.active {
-        background: #002B5C !important;
+        background: var(--primary, #002B5C) !important;
         color: #ffffff !important;
-        border-color: #002B5C !important;
+        border-color: var(--primary, #002B5C) !important;
     }
 
     .btn-info { background: var(--info); color: #fff; }
-    .btn-info:hover { background: #2563eb; }
+    .btn-info:hover { background: var(--marque-600, #2563eb); }
 
     @keyframes slideIn {
         from { transform: translateX(-100%); opacity: 0; }
@@ -281,10 +281,10 @@
              (retest d'octobre 2026). Le choix est retenu par le navigateur. --}}
         <div class="bascule-vue-vente" role="group" aria-label="Présentation de la vente">
             <button type="button" id="btn-vue-caisse" onclick="choisirVueVente('caisse')" title="Tout sur un écran">
-                <i class="fas fa-cash-register"></i> Caisse
+                <i class="fas fa-cash-register"></i> Comptoir
             </button>
             <button type="button" id="btn-vue-etapes" onclick="choisirVueVente('etapes')" title="Une étape après l'autre, jusqu'à la facturation">
-                <i class="fas fa-list-ol"></i> Pas à pas
+                <i class="fas fa-list-ol"></i> Guidée
             </button>
         </div>
         {{-- Sans la liste des ventes, la dernière facture (20/10/2026) : un
@@ -302,6 +302,7 @@
 </div>
 
 <form method="POST" action="{{ $routeEnregistrer }}" id="formVente" data-pas-courant="1">
+    <input type="hidden" name="brouillon_id" id="brouillonId" value="{{ $brouillon?->id }}">
 @csrf
 {{-- Un formulaire ne s'enregistre qu'une fois (26/10/2026) : le serveur
      ignore un second envoi qui porte le même jeton. --}}
@@ -426,8 +427,14 @@
                 <div class="total-box" data-pas="1 3 4">
                     <div class="total-row"><span>Total HT</span><span id="totalHt">0 F</span></div>
                     <div class="total-row" style="align-items:center;">
+                        @if((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant')
+                        <span>Remise (F CFA)</span>
+                        <input type="number" id="remiseMontantInput" name="remise_montant" class="form-control" value="0" min="0" step="1" oninput="calculerTotaux()" style="width: 120px; height: 28px; text-align: right; font-weight: 700; padding: 2px 8px; font-size: 13px; margin: 0;">
+                        <input type="hidden" id="remiseTauxInput" name="remise_taux" value="0">
+                        @else
                         <span>Remise (%)</span>
                         <input type="number" id="remiseTauxInput" name="remise_taux" class="form-control" value="0" min="0" max="100" step="0.01" oninput="calculerTotaux()" style="width: 100px; height: 28px; text-align: right; font-weight: 700; padding: 2px 8px; font-size: 13px; margin: 0;">
+                        @endif
                     </div>
                     <div class="total-row" style="color:#dc2626;">
                         <span>Montant de la remise sur le total HT</span>
@@ -446,7 +453,7 @@
                     <div class="total-row" id="ligneTimbre" style="display:none;">
                         <span>Timbre de quittance</span><span id="totalTimbre">0 F</span>
                     </div>
-                    <div class="total-row grand"><span>Net à payer</span><span id="netAPayer">0 F</span></div>
+                    <div class="total-row grand"><span id="libelleNetAPayer">Net à payer</span><span id="netAPayer">0 F</span></div>
                 </div>
 
                 {{-- Taxes sur total TTC (champ `customTaxes` de la FNE) --}}
@@ -470,38 +477,152 @@
                          certifiée — voir `factures/ticket.blade.php`. --}}
                     @php $entrepriseCourante = Auth::user()->entreprise; @endphp
 
+                    @if($gestionApporteurs ?? false)
+                    {{-- Prestataire externe (payeur) et patients (24/11/2026) :
+                         le prestataire paie ; sans lui, le patient paie ;
+                         plusieurs patients sans prestataire = une facture par
+                         patient. Un nom nouveau est enregistré tout seul. --}}
+                    <div class="form-group" data-pas="2">
+                        <label class="form-label" for="prestataireSaisie"><i class="fas fa-hospital"></i> Prestataire externe (payeur)</label>
+                        <input type="text" id="prestataireSaisie" list="listePrestataires" class="form-control" autocomplete="off"
+                               placeholder="Hôpital, clinique… (choisir ou taper un nouveau nom)">
+                        <datalist id="listePrestataires">
+                            @foreach($apporteurs as $apporteur)<option value="{{ $apporteur->nom }}" data-id="{{ $apporteur->id }}" label="{{ $apporteur->est_apporteur ? 'Prestataire' : 'Client existant' }}"></option>@endforeach
+                        </datalist>
+                        <input type="hidden" name="prestataire_id" id="prestataireId">
+                        <input type="hidden" name="prestataire_nom" id="prestataireNom">
+                    </div>
+                    <div class="form-group" data-pas="2">
+                        <label class="form-label" for="saisiePatient"><i class="fas fa-user-injured"></i> Patient(s)</label>
+                        <div id="etiquettesPatients" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;"></div>
+                        <input type="text" id="saisiePatient" list="listePatients" class="form-control" autocomplete="off"
+                               placeholder="Nom du patient, puis Entrée (autant que nécessaire)">
+                        <datalist id="listePatients">
+                            @foreach($clients as $client)<option value="{{ $client->nom }}" data-id="{{ $client->id }}"></option>@endforeach
+                        </datalist>
+                        <div id="champsPatients"></div>
+                        <small style="display:block;margin-top:5px;color:var(--text-3);font-size:11px;line-height:1.5;">
+                            Au moins l'un des deux. Avec un prestataire, c'est lui qui paie et les patients sont rattachés à sa facture.
+                            Sans prestataire, le patient paie ; plusieurs patients = une facture par patient (affectez chaque analyse avec « Pour »).
+                        </small>
+                    </div>
+                    <script>
+                    // Les patients de la vente : [{cle: 'id:12' | 'nom:Kouassi Aya', nom}]
+                    window.PATIENTS_VENTE = [];
+                    (function () {
+                        var saisie = document.getElementById('saisiePatient');
+                        var liste = document.getElementById('listePatients');
+                        var etiquettes = document.getElementById('etiquettesPatients');
+                        var champs = document.getElementById('champsPatients');
+                        function idDe(datalist, nom) {
+                            var o = Array.prototype.find.call(datalist.options, function (x) { return x.value.toLowerCase() === nom.toLowerCase(); });
+                            return o ? o.dataset.id : null;
+                        }
+                        function dessiner() {
+                            etiquettes.innerHTML = ''; champs.innerHTML = '';
+                            window.PATIENTS_VENTE.forEach(function (p, i) {
+                                var t = document.createElement('span');
+                                t.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);font-size:12.5px;font-weight:600;';
+                                t.textContent = p.nom + (p.cle.indexOf('nom:') === 0 ? ' (nouveau)' : '');
+                                var x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Retirer');
+                                x.style.cssText = 'border:0;background:none;cursor:pointer;color:var(--text-3);font-size:12px;padding:0;';
+                                x.onclick = function () { window.PATIENTS_VENTE.splice(i, 1); dessiner(); };
+                                t.appendChild(x); etiquettes.appendChild(t);
+                                var h = document.createElement('input'); h.type = 'hidden'; h.name = 'patients[]'; h.value = p.cle; champs.appendChild(h);
+                            });
+                            if (typeof renderPanier === 'function') renderPanier();
+                        }
+                        function ajouter() {
+                            var nom = saisie.value.trim().replace(/\s+/g, ' ');
+                            if (!nom) return;
+                            var id = idDe(liste, nom);
+                            var cle = id ? 'id:' + id : 'nom:' + nom;
+                            if (!window.PATIENTS_VENTE.some(function (p) { return p.cle.toLowerCase() === cle.toLowerCase(); })) window.PATIENTS_VENTE.push({ cle: cle, nom: nom });
+                            saisie.value = ''; dessiner();
+                        }
+                        window.ajouterPatientVente = function (cle, nom) {
+                            if (!window.PATIENTS_VENTE.some(function (p) { return p.cle === cle; })) window.PATIENTS_VENTE.push({ cle: cle, nom: nom });
+                            dessiner();
+                        };
+                        saisie.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); ajouter(); } });
+                        saisie.addEventListener('change', function () { if (idDe(liste, saisie.value.trim())) ajouter(); });
+                        saisie.addEventListener('blur', ajouter);
+
+                        var prestataire = document.getElementById('prestataireSaisie');
+                        prestataire.addEventListener('input', function () {
+                            var nom = prestataire.value.trim();
+                            var id = idDe(document.getElementById('listePrestataires'), nom);
+                            document.getElementById('prestataireId').value = id || '';
+                            document.getElementById('prestataireNom').value = id ? '' : nom;
+                        });
+                    })();
+                    </script>
+                    @else
                     <div class="form-group" data-pas="2">
                         <label class="form-label">Client (optionnel)</label>
-                        <select name="client_id" class="form-control">
-                            <option value="">— Client de passage —</option>
+                        <select name="client_id" id="choixClient" class="form-control">
+                            <option value="">Client de passage</option>
                             @foreach($clients as $client)
                             <option value="{{ $client->id }}">{{ $client->nom }}</option>
                             @endforeach
                         </select>
                     </div>
-                    @if($gestionApporteurs ?? false)
-                    <div class="form-group" data-pas="2">
-                        <label class="form-label">Apporteur / tiers payant (facultatif)</label>
-                        <select name="apporteur_id" id="apporteurVente" class="form-control">
-                            <option value="">— Aucun apporteur : le client reste payeur —</option>
-                            @foreach($apporteurs as $apporteur)
-                            <option value="{{ $apporteur->id }}">{{ $apporteur->nom }}{{ $apporteur->telephone ? ' — '.$apporteur->telephone : '' }}</option>
-                            @endforeach
-                            @if($apporteurs->isEmpty())
-                            <option value="__ajouter__">＋ Ajouter un apporteur</option>
-                            @endif
-                        </select>
-                        <small style="display:block;margin-top:5px;color:var(--text-3);font-size:11px;">Si un apporteur est choisi, il devient le tiers payeur de la facture ; le client sélectionné reste le bénéficiaire des soins.</small>
-                        <a href="{{ route('admin.clients.index') }}" style="display:inline-block;margin-top:6px;font-size:12px;color:var(--primary);font-weight:700;">＋ Ajouter / gérer les apporteurs</a>
+                    {{-- « Client divers » : le nom réel du client, choisi parmi
+                         ceux déjà facturés ou saisi (15/12/2026). Il reste sur
+                         la facture. --}}
+                    @if(!empty($clientDiversId))
+                    <div class="form-group" data-pas="2" id="blocNomDivers" style="display:none;">
+                        <label class="form-label" for="nomClientDivers">Nom du client <span style="color:var(--text-3); font-weight:400;">(client divers)</span></label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="text" name="nom_client_origine" id="nomClientDivers" class="form-control" list="listeNomsDivers" maxlength="255" placeholder="Nom à porter sur la facture" autocomplete="off">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="ouvrirNomsDivers()" title="Choisir parmi les noms déjà facturés">
+                                <i class="fas fa-list"></i> Choisir un nom
+                            </button>
+                        </div>
+                        <datalist id="listeNomsDivers">
+                            @foreach($nomsDivers as $nom)<option value="{{ $nom }}"></option>@endforeach
+                        </datalist>
+                        <div id="panneauNomsDivers" style="display:none; margin-top:6px; border:1px solid var(--border); border-radius:8px; background:#fff; padding:8px;">
+                            <input type="search" id="rechercheNomsDivers" class="form-control" placeholder="Rechercher un nom…" oninput="filtrerNomsDivers()" style="margin-bottom:6px;">
+                            <div id="listeChoixNomsDivers" style="max-height:220px; overflow:auto;">
+                                @forelse($nomsDivers as $nom)
+                                    <button type="button" class="nom-divers" data-nom="{{ $nom }}" onclick="choisirNomDivers(this.dataset.nom)"
+                                            style="display:block; width:100%; text-align:left; padding:6px 8px; border:0; background:none; border-bottom:1px solid var(--border); cursor:pointer;">{{ $nom }}</button>
+                                @empty
+                                    <div style="color:var(--text-3); font-size:12px; padding:6px;">Aucun nom n'est encore enregistré sous « Client divers ».</div>
+                                @endforelse
+                            </div>
+                        </div>
                     </div>
                     <script>
-                    document.addEventListener('DOMContentLoaded', function () {
-                        const select = document.getElementById('apporteurVente');
-                        if (select) select.addEventListener('change', function () {
-                            if (this.value === '__ajouter__') window.location.href = @json(route('admin.clients.index'));
+                    (function () {
+                        var choix = document.getElementById('choixClient');
+                        var bloc = document.getElementById('blocNomDivers');
+                        var divers = @json((string) $clientDiversId);
+                        var basculer = function () {
+                            var oui = choix && choix.value === divers;
+                            bloc.style.display = oui ? '' : 'none';
+                            if (!oui) { document.getElementById('nomClientDivers').value = ''; }
+                        };
+                        if (choix) { choix.addEventListener('change', basculer); basculer(); }
+                    })();
+                    function ouvrirNomsDivers() {
+                        var p = document.getElementById('panneauNomsDivers');
+                        p.style.display = p.style.display === 'none' ? 'block' : 'none';
+                        if (p.style.display === 'block') { document.getElementById('rechercheNomsDivers').focus(); }
+                    }
+                    function filtrerNomsDivers() {
+                        var t = document.getElementById('rechercheNomsDivers').value.toLowerCase().trim();
+                        document.querySelectorAll('#listeChoixNomsDivers .nom-divers').forEach(function (b) {
+                            b.style.display = !t || b.dataset.nom.toLowerCase().indexOf(t) !== -1 ? 'block' : 'none';
                         });
-                    });
+                    }
+                    function choisirNomDivers(nom) {
+                        document.getElementById('nomClientDivers').value = nom;
+                        document.getElementById('panneauNomsDivers').style.display = 'none';
+                    }
                     </script>
+                    @endif
                     @endif
                     <div class="form-group" data-pas="2">
                         <label class="form-label" for="dateVente">Date d'établissement de la facture <span style="color:var(--danger)">*</span></label>
@@ -557,7 +678,7 @@
                              même sticker —, et rien ne le retient. Le texte est
                              resté, et disait à l'utilisateur que ses reçus
                              n'étaient pas certifiés alors qu'ils l'étaient. --}}
-                        <div id="noteRecu" style="margin-top:8px; padding:10px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:11px; color:#1e40af; line-height:1.5;">
+                        <div id="noteRecu" style="margin-top:8px; padding:10px 12px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; font-size:11px; color:var(--marque-800, #1e40af); line-height:1.5;">
                             <i class="fas fa-circle-info"></i>
                             <strong>Une seule pièce, deux documents.</strong>
                             Le reçu reprend les informations de la facture : un seul envoi
@@ -593,7 +714,7 @@
                                 <button type="button" class="btn payment-toggle-btn active" data-mode="Caisse" onclick="selectionnerModePaiement(this)" style="flex:1; justify-content:center; padding:8px 0; font-size:12px; font-weight:700; border-radius:8px;">Caisse</button>
                                 <button type="button" class="btn payment-toggle-btn" data-mode="Banque" onclick="selectionnerModePaiement(this)" style="flex:1; justify-content:center; padding:8px 0; font-size:12px; font-weight:700; border-radius:8px;">Banque</button>
                                 <button type="button" class="btn payment-toggle-btn" data-mode="Mobile Money" onclick="selectionnerModePaiement(this)" style="flex:1.2; justify-content:center; padding:8px 0; font-size:12px; font-weight:700; border-radius:8px; white-space:nowrap;">Mobile Money</button>
-                                <button type="button" class="btn payment-toggle-btn" data-mode="Crédit" onclick="selectionnerModePaiement(this)" style="flex:1; justify-content:center; padding:8px 0; font-size:12px; font-weight:700; border-radius:8px;">Crédit</button>
+                                <button type="button" class="btn payment-toggle-btn" data-mode="Crédit" onclick="selectionnerModePaiement(this)" style="flex:1; justify-content:center; padding:8px 0; font-size:12px; font-weight:700; border-radius:8px;" title="{{ \App\Modules\Admin\Modeles\EspaceSurMesure::pourEntreprise((int) auth()->user()->entreprise_id)?->moduleActif('facture_attente') ? 'La facture est établie maintenant ; le règlement s\'enregistre plus tard (« Encaisser » dans la liste des factures).' : '' }}">{{ \App\Modules\Admin\Modeles\EspaceSurMesure::pourEntreprise((int) auth()->user()->entreprise_id)?->moduleActif('facture_attente') ? 'En attente' : 'Crédit' }}</button>
                             </div>
                         </div>
 
@@ -603,7 +724,7 @@
                                 <label class="form-label">Sélectionner la Banque <span style="color:var(--danger)">*</span></label>
                                 <div style="display:flex; gap:8px;">
                                     <select name="banque_id" id="banqueSelect" class="form-control" style="flex:1;">
-                                        <option value="">— Choisir un compte banque —</option>
+                                        <option value="">Choisir un compte banque</option>
                                         @foreach($banques as $b)
                                         <option value="{{ $b->id }}">{{ $b->intitule }} ({{ $b->code }})</option>
                                         @endforeach
@@ -614,7 +735,7 @@
                             <div class="form-group" style="margin-bottom: 12px;">
                                 <label class="form-label">Moyen de paiement bancaire <span style="color:var(--danger)">*</span></label>
                                 <select name="moyen_bancaire" id="moyenBancaireSelect" class="form-control">
-                                    <option value="">— Moyen de paiement —</option>
+                                    <option value="">Moyen de paiement</option>
                                     <option value="carte">Carte bancaire</option>
                                     <option value="virement">Virement</option>
                                     <option value="cheque">Chèque</option>
@@ -636,7 +757,7 @@
                                 @php $__mobiles = \App\Modules\Admin\Modeles\CodeJournal::mobileMoney()->where('entreprise_id', auth()->user()->entreprise_id)->orderBy('intitule')->get(); @endphp
                                 <select id="mobileMoneyOperateurSelect" name="mobile_money_journal_id" class="form-control"
                                         onchange="document.getElementById('mobileMoneyOperateurInput').value = this.selectedOptions[0]?.dataset.code || ''">
-                                    <option value="">— Sélectionner l'opérateur —</option>
+                                    <option value="">Sélectionner l'opérateur</option>
                                     @foreach($__mobiles as $m)
                                     <option value="{{ $m->id }}" data-code="{{ $m->code }}">{{ $m->intitule }}</option>
                                     @endforeach
@@ -721,6 +842,10 @@
                     <button type="submit" class="btn btn-success" id="btnValider" style="width:100%; justify-content:center;" disabled>
                         <i class="fas fa-check-circle"></i> <span id="labelBtnValiderVente">Valider et facturer</span>
                     </button>
+                    {{-- Le brouillon (24/11/2026) : enregistrer sans facturer. --}}
+                    <button type="button" class="btn btn-outline" id="btnBrouillon" onclick="enregistrerBrouillonVente()" style="width:100%; justify-content:center;">
+                        <i class="fas fa-file-pen"></i> Enregistrer en brouillon
+                    </button>
                 </div>
 
             </div>
@@ -735,7 +860,7 @@
         <i class="fas fa-shopping-cart"></i>
         <strong id="barrePasNb">0 article</strong>
         <span class="barre-pas-sep">·</span>
-        <span>Net à payer <strong id="barrePasNet">0 F</strong></span>
+        <span><span id="libelleBarrePasNet">Net à payer</span> <strong id="barrePasNet">0 F</strong></span>
     </div>
     <div style="display:flex; gap:8px;">
         <button type="button" class="btn btn-outline" onclick="ouvrirSaisieLibre()"><i class="fas fa-plus"></i> Saisie libre</button>
@@ -887,6 +1012,100 @@
 
 @section('scripts')
 <script>
+// Prestataires (« Réalisé par »), module de l'espace sur mesure (23/11/2026).
+// ── Brouillons de vente (24/11/2026) ──
+@if(session('brouillon_enregistre'))
+try { localStorage.removeItem('selflow_vente_panier'); } catch (e) {}
+@endif
+@if($brouillon)
+// Le brouillon rouvert remplace le panier en cours.
+try { localStorage.setItem('selflow_vente_panier', JSON.stringify({ portee: @js(auth()->user()->entreprise_id . ':' . ($pointDeVenteId ?? '') . ':' . auth()->id()), articles: @json($brouillon->donnees['panier'] ?? new \stdClass) })); } catch (e) {}
+document.addEventListener('DOMContentLoaded', function () {
+    var d = @json($brouillon->donnees);
+    var champ = function (nom, valeur) { var el = document.querySelector('#formVente [name="' + nom + '"]'); if (el && valeur !== undefined && valeur !== null) el.value = valeur; };
+    champ('client_id', d.client_id); champ('date_vente', d.date_vente);
+    // Le bloc « Nom du client » suit le client rouvert (15/12/2026).
+    var choixRouvert = document.querySelector('#formVente [name="client_id"]');
+    if (choixRouvert) choixRouvert.dispatchEvent(new Event('change'));
+    champ('nom_client_origine', d.nom_client_origine);
+    // Tout le reste de l'en-tête : paiement, remise, pièce, devise (30/11/2026,
+    // duplicata : « rien oublier, même le montant »).
+    ['mode_paiement', 'moyen_bancaire', 'reference_paiement', 'banque_id', 'type_piece', 'devise', 'taux_change',
+     'mobile_money_operateur', 'mobile_money_journal_id', 'date_validite', 'montant_paye', 'remise_taux', 'remise_montant'].forEach(function (nom) {
+        if (d[nom] === undefined || d[nom] === null || d[nom] === '') return;
+        var el = document.querySelector('#formVente [name="' + nom + '"]');
+        if (!el) return;
+        el.value = d[nom];
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    if (window.jQuery && jQuery.fn.select2) jQuery('#formVente select').trigger('change.select2');
+    (Array.isArray(d.taxes_ttc) ? d.taxes_ttc : Object.values(d.taxes_ttc || {})).forEach(function (t) {
+        if (t && t.nom && typeof ajouterTaxeTtc === 'function') ajouterTaxeTtc(t.nom, t.taux);
+    });
+    // Après le chargement du panier (écouteur posé plus bas dans la page).
+    setTimeout(function () {
+        var rm = document.getElementById('remiseMontantInput');
+        if (rm && d.remise_montant === undefined && parseFloat(d.remise_taux) > 0) {
+            var ht = 0;
+            Object.keys(panier || {}).forEach(function (id) { var it = panier[id]; ht += it.prix * it.qte * (1 - (parseFloat(it.remise_taux) || 0) / 100); });
+            rm.value = Math.round(ht * parseFloat(d.remise_taux) / 100);
+        }
+        if (typeof calculerTotaux === 'function') calculerTotaux();
+    }, 0);
+    if (d.prestataire_nom || d.prestataire_id) {
+        var ps = document.getElementById('prestataireSaisie');
+        if (ps) { ps.value = d.prestataire_nom || (Array.prototype.find.call(document.getElementById('listePrestataires').options, function (o) { return o.dataset.id == d.prestataire_id; }) || {}).value || ''; ps.dispatchEvent(new Event('input')); }
+    }
+    (d.patients || []).forEach(function (cle) {
+        if (!window.ajouterPatientVente) return;
+        var nom = cle.indexOf('nom:') === 0 ? cle.slice(4) : ((Array.prototype.find.call((document.getElementById('listePatients') || {}).options || [], function (o) { return 'id:' + o.dataset.id === cle; }) || {}).value || cle);
+        window.ajouterPatientVente(cle, nom);
+    });
+    if (window.selflowToast) window.selflowToast({ type: 'info', titre: 'Brouillon rouvert', message: 'Vérifiez, modifiez si besoin, puis validez la facture.', duree: 4000 });
+});
+@endif
+function enregistrerBrouillonVente() {
+    if (!Object.keys(panier || {}).length) { alert('Ajoutez au moins un article avant d\'enregistrer le brouillon.'); return; }
+    var source = document.getElementById('formVente');
+    var f = document.createElement('form');
+    f.method = 'POST';
+    f.action = @json(route(request()->routeIs('caissier.*') ? 'caissier.ventes.brouillons.enregistrer' : 'admin.ventes.brouillons.enregistrer'));
+    var ajouter = function (nom, valeur) { var i = document.createElement('input'); i.type = 'hidden'; i.name = nom; i.value = valeur == null ? '' : valeur; f.appendChild(i); };
+    new FormData(source).forEach(function (valeur, nom) { if (nom.indexOf('articles[') !== 0) ajouter(nom, valeur); });
+    ajouter('panier_json', JSON.stringify(panier));
+    document.body.appendChild(f);
+    f.submit();
+}
+
+// Le patient de chaque ligne (« Pour »), 24/11/2026.
+function selecteurPatient(id, item) {
+    var patients = window.PATIENTS_VENTE || [];
+    if (!patients.length) return '';
+    var options = patients.map(function (p) { return '<option value="' + p.cle.replace(/"/g, '&quot;') + '" ' + ((item.patient || '') === p.cle ? 'selected' : '') + '>' + p.nom.replace(/</g, '&lt;') + '</option>'; }).join('');
+    return '<label>Pour <select class="form-control form-control-sm" onchange="saisirPatientLigne(\'' + id + '\', this.value)" style="width:140px;"><option value="">Choisir</option>' + options + '</select></label>';
+}
+function saisirPatientLigne(id, val) {
+    if (!panier[id]) return;
+    panier[id].patient = val;
+    var champ = document.querySelector('input.article-input[data-patient="' + id + '"]');
+    if (champ) champ.value = val;
+    if (typeof savePanier === 'function') savePanier();
+}
+const INTERVENANTS = @json(\App\Modules\Admin\Modeles\Intervenant::pourLaVente(auth()->user()->entreprise));
+function selecteurIntervenant(id, item) {
+    if (!INTERVENANTS.length) return '';
+    const options = INTERVENANTS.map(i => `<option value="${i.id}" ${String(item.intervenant_id || '') === String(i.id) ? 'selected' : ''}>${i.nom.replace(/</g, '&lt;')}</option>`).join('');
+    return `<label>Réalisé par
+        <select class="form-control form-control-sm" onchange="saisirIntervenant('${id}', this.value)" style="width: 140px;"><option value="">Choisir</option>${options}</select>
+    </label>`;
+}
+function saisirIntervenant(id, val) {
+    if (!panier[id]) return;
+    panier[id].intervenant_id = val;
+    const champ = document.querySelector(`input.article-input[data-intervenant="${id}"]`);
+    if (champ) champ.value = val;
+    if (typeof savePanier === 'function') savePanier();
+}
 const panier = {};
 const stocks = {};
 
@@ -969,6 +1188,13 @@ function selectionnerEtapeVente(btn) {
     if (blocValidite) {
         blocValidite.style.display = (etape === 'Devis' || etape === 'Bon de commande') ? 'block' : 'none';
     }
+
+    // Pas à pas : l'étape « Règlement » n'a pas lieu d'être pour une offre.
+    const fil3 = document.querySelector('#filEtapes [data-fil="3"]');
+    if (fil3) fil3.innerHTML = '<span>3</span> ' + (etape === 'Facture' ? 'Règlement' : 'Taxes');
+    const fil4 = document.querySelector('#filEtapes [data-fil="4"]');
+    if (fil4) fil4.innerHTML = '<span>4</span> ' + (etape === 'Facture' ? 'Valider et facturer' : (etape === 'Devis' ? 'Valider le devis' : 'Valider le bon de commande'));
+    if (typeof calculerTotaux === 'function') setTimeout(calculerTotaux, 0);
 
     if (etape === 'Facture') {
         blocPaiement.style.display = 'block';
@@ -1488,7 +1714,11 @@ function renderPanier() {
         div.className = 'panier-item';
         div.innerHTML = `
             <div class="item-corps">
-                <div class="item-nom">${item.nom}</div>
+                <input type="text" class="item-nom item-nom-saisie" value="${echapperAttribut(item.nom)}" maxlength="255"
+                       title="${item.isVirtual ? 'Libellé de la ligne : modifiable' : 'Modifier le libellé fait de cette ligne une ligne libre'}"
+                       onchange="saisirLibelle('${id}', this)"
+                       style="border:1px solid transparent; background:transparent; border-radius:6px; padding:2px 4px; font:inherit; font-weight:600; width:100%;"
+                       onfocus="this.style.borderColor='var(--border)'; this.style.background='#fff';" onblur="this.style.borderColor='transparent'; this.style.background='transparent';">
                 <div class="item-prix">${formatFcfa(item.prix)} × ${item.qte} = <strong>${formatFcfa(sousTotalNet)}</strong>${remiseLigne > 0 ? ` <span style="color:#dc2626;">(−${remiseLigne}%)</span>` : ''}</div>
                 ${(item.taxes || []).length ? `<div style="font-size:10px; color:var(--text-3);">${item.taxes.map(t => `${t.nom} ${t.taux}%`).join(' · ')}</div>` : ''}
                 <div class="champs-ligne">
@@ -1498,12 +1728,16 @@ function renderPanier() {
                     <label>Prix unitaire (F)
                         <input type="number" class="form-control form-control-sm" value="${item.prix}" min="0" step="0.01" oninput="saisirPrix('${id}', this.value)" style="width: 105px;">
                     </label>
-                    <label>Remise&nbsp;(%)
+                    ${REMISE_EN_MONTANT ? `<label>Remise&nbsp;(F)
+                        <input type="number" class="form-control form-control-sm" value="${item.remise_montant ?? Math.round(sousTotal * remiseLigne / 100)}" min="0" step="1" oninput="saisirRemiseLigne('${id}', this.value)" style="width: 90px;">
+                    </label>` : `<label>Remise&nbsp;(%)
                         <input type="number" class="form-control form-control-sm" value="${remiseLigne}" min="0" max="100" step="0.01" oninput="saisirRemiseLigne('${id}', this.value)" style="width: 64px;">
-                    </label>
+                    </label>`}
                     <label>TVA
                         ${selecteurCodeTva(id, item)}
                     </label>
+                    ${selecteurIntervenant(id, item)}
+                    ${selecteurPatient(id, item)}
                 </div>
                 ${alerteCodeTva(item)}
             </div>
@@ -1519,7 +1753,7 @@ function renderPanier() {
         container.appendChild(div);
 
         const form = document.getElementById('formVente');
-        ['produit_id', 'quantite', 'libelle_virtuel', 'prix_unitaire', 'unite', 'tva', 'remise_taux', 'code_tva', 'ajouter_catalogue'].forEach(field => {
+        ['produit_id', 'quantite', 'libelle_virtuel', 'prix_unitaire', 'unite', 'tva', 'remise_taux', 'code_tva', 'ajouter_catalogue', 'intervenant_id', 'patient'].forEach(field => {
             const input = document.createElement('input');
             input.type = 'hidden';
             input.name = `articles[${idx}][${field}]`;
@@ -1532,6 +1766,14 @@ function renderPanier() {
                 input.value = item.isVirtual ? item.nom : '';
             } else if (field === 'prix_unitaire') {
                 input.value = item.prix;
+            } else if (field === 'patient') {
+                if (!(window.PATIENTS_VENTE || []).length) return;
+                input.value = item.patient || '';
+                input.dataset.patient = id;
+            } else if (field === 'intervenant_id') {
+                if (!INTERVENANTS.length) return;
+                input.value = item.intervenant_id || '';
+                input.dataset.intervenant = id;
             } else if (field === 'unite') {
                 input.value = item.unite || 'Unité';
             } else if (field === 'tva') {
@@ -1684,8 +1926,58 @@ function saisirCodeTvaLigne(id, code) {
     calculerTotaux();
 }
 
+/**
+ * Remise en montant fixe (30/11/2026) : le montant saisi devient un taux à
+ * deux décimales, seul envoyé (la FNE et la base attendent un pourcentage).
+ * Le montant de la ligne est gardé : quantité ou prix changés, le taux suit.
+ */
+const REMISE_EN_MONTANT = @json((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant');
+function tauxDuMontant(montant, base) {
+    const m = parseFloat(montant) || 0;
+    return base > 0 && m > 0 ? Math.min(100, Math.round(m / base * 10000) / 100) : 0;
+}
+function recalerRemisesEnMontant() {
+    if (!REMISE_EN_MONTANT) return;
+    Object.keys(panier).forEach(id => {
+        const item = panier[id];
+        if (item.remise_montant !== undefined) item.remise_taux = tauxDuMontant(item.remise_montant, item.prix * item.qte);
+    });
+    majChampsArticles();
+}
+
+/**
+ * Le libellé d'une ligne se modifie dans le panier (30/11/2026, propriétaire :
+ * au duplicata surtout). Une ligne libre change simplement de libellé. Un
+ * article du catalogue garde le nom de sa fiche — c'est lui qui part à la DGI
+ * et dans le stock — : modifier son libellé en fait une ligne libre, après
+ * confirmation s'il suit le stock.
+ */
+function echapperAttribut(t) {
+    return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+function saisirLibelle(id, champ) {
+    const item = panier[id];
+    if (!item) return;
+    const libelle = (champ.value || '').trim();
+    if (!libelle || libelle === item.nom) { champ.value = item.nom; return; }
+    if (!item.isVirtual) {
+        item.isVirtual = true;
+        item.ajouter_catalogue = false;
+        item.stock = 99999;
+        item.suitLeStock = false;
+        item.code_tva = item.code_tva || (parseFloat(item.tva) === 18 ? 'TVA' : (parseFloat(item.tva) === 9 ? 'TVAB' : 'TVAD'));
+    }
+    item.nom = libelle;
+    savePanier();
+    renderPanier();
+}
+
 function saisirRemiseLigne(id, val) {
     if (!panier[id]) return;
+    if (REMISE_EN_MONTANT) {
+        panier[id].remise_montant = Math.max(0, parseFloat(val) || 0);
+        val = tauxDuMontant(panier[id].remise_montant, panier[id].prix * panier[id].qte);
+    }
 
     let taux = parseFloat(val);
     if (isNaN(taux) || taux < 0) taux = 0;
@@ -1795,6 +2087,7 @@ function supprimerTaxeTtc(bouton) {
 @include('admin::factures.partials.script-timbre')
 
 function calculerTotaux() {
+    recalerRemisesEnMontant();
     let totalHt = 0;
 
     Object.keys(panier).forEach(id => {
@@ -1803,6 +2096,9 @@ function calculerTotaux() {
         totalHt += item.prix * item.qte * (1 - remiseLigne / 100);
     });
 
+    if (REMISE_EN_MONTANT && document.getElementById('remiseMontantInput')) {
+        document.getElementById('remiseTauxInput').value = tauxDuMontant(document.getElementById('remiseMontantInput').value, totalHt);
+    }
     let remiseTaux = parseFloat(document.getElementById('remiseTauxInput')?.value || 0);
     if (isNaN(remiseTaux) || remiseTaux < 0) remiseTaux = 0;
     if (remiseTaux > 100) remiseTaux = 100;
@@ -1851,7 +2147,13 @@ function calculerTotaux() {
 
     // Le timbre porte sur la somme reellement encaissee, taxes comprises.
     const modePaiement = document.getElementById('modePaiementInput')?.value;
-    const timbre = timbreDeQuittance(totalTtc + totalAutresTaxes, modePaiement);
+    // Un devis ou un bon de commande n'est pas encaissé : ni timbre, ni
+    // « net à payer » (30/11/2026, propriétaire) ; seulement son total.
+    const etapeEnCours = document.getElementById('etapeInput')?.value || 'Facture';
+    const estOffre = etapeEnCours !== 'Facture';
+    const timbre = estOffre ? 0 : timbreDeQuittance(totalTtc + totalAutresTaxes, modePaiement);
+    const libelleNet = document.getElementById('libelleNetAPayer');
+    if (libelleNet) libelleNet.textContent = estOffre ? (etapeEnCours === 'Devis' ? 'Total du devis' : 'Total du bon de commande') : 'Net à payer';
     const ligneTimbre = document.getElementById('ligneTimbre');
     if (ligneTimbre) ligneTimbre.style.display = timbre > 0 ? '' : 'none';
     document.getElementById('totalTimbre').textContent = formatFcfa(timbre);
@@ -1943,23 +2245,8 @@ document.getElementById('rechercheInput').addEventListener('input', function() {
     });
 });
 
-// Validation du montant payé avant soumission pour ne pas vider le panier
-document.getElementById('formVente').addEventListener('submit', function(e) {
-    const etape = document.getElementById('etapeInput').value;
-    if (etape === 'Facture') {
-        const mode = document.getElementById('modePaiementInput').value;
-        if (mode !== 'Crédit') {
-            const montantInput = document.getElementById('montantPayeInput');
-            const montant = parseFloat(montantInput.value);
-            if (isNaN(montant) || montant <= 0) {
-                e.preventDefault();
-                alert("Le montant payé est obligatoire et doit être strictement supérieur à 0 pour ce mode de paiement (Caisse / Banque).");
-                montantInput.focus();
-                return false;
-            }
-        }
-    }
-});
+// Le montant payé laissé vide sur une facture vaut « tout payé » (le
+// serveur le fait) : plus d'alerte du navigateur (30/11/2026, propriétaire).
 
 </script>
 
@@ -1985,6 +2272,11 @@ function remplirBoite(boite, id, item) {
     const cle = "'" + String(id).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
     if (!boite.dataset.pret) {
         boite.innerHTML = `
+            <label style="flex-basis:100%;">Libellé
+                <input type="text" class="form-control" data-champ="nom" maxlength="255"
+                       title="Modifier le libellé d'un article du catalogue en fait une ligne libre"
+                       onchange="saisirLibelle(${cle}, this)">
+            </label>
             <label>Quantité
                 <input type="number" class="form-control" data-champ="qte" min="0.001" step="0.001" style="width:90px;"
                        onchange="saisirQte(${cle}, this.value)">
@@ -1997,11 +2289,12 @@ function remplirBoite(boite, id, item) {
                 <input type="number" class="form-control" data-champ="prix" min="0" step="0.01" style="width:120px;"
                        oninput="saisirPrix(${cle}, this.value)">
             </label>
-            <label>Remise (%)
-                <input type="number" class="form-control" data-champ="remise" min="0" max="100" step="0.01" style="width:80px;"
+            <label>${REMISE_EN_MONTANT ? 'Remise (F)' : 'Remise (%)'}
+                <input type="number" class="form-control" data-champ="remise" min="0" ${REMISE_EN_MONTANT ? 'step="1" style="width:100px;"' : 'max="100" step="0.01" style="width:80px;"'}
                        oninput="saisirRemiseLigne(${cle}, this.value)">
             </label>
             <label>TVA <span data-champ="tva"></span></label>
+            <span data-champ="extra" style="display:contents;"></span>
             <div class="boite-total">Total HT de la ligne<strong data-champ="total"></strong></div>
             <button type="button" class="boite-retirer" title="Retirer la ligne" onclick="supprimerItem(${cle})"><i class="fas fa-trash"></i></button>
             <div class="boite-taxes" data-champ="taxes"></div>`;
@@ -2014,7 +2307,15 @@ function remplirBoite(boite, id, item) {
     };
     poser('qte', item.qte);
     poser('unite', item.unite || 'Unité');
-    poser('remise', parseFloat(item.remise_taux || 0));
+    poser('nom', item.nom);
+    poser('remise', REMISE_EN_MONTANT
+        ? (item.remise_montant ?? Math.round(item.prix * item.qte * parseFloat(item.remise_taux || 0) / 100))
+        : parseFloat(item.remise_taux || 0));
+    // « Réalisé par » et le patient, comme sur le panier de la caisse.
+    const extra = boite.querySelector('[data-champ="extra"]');
+    if (extra && !extra.contains(actif)) {
+        extra.innerHTML = selecteurIntervenant(String(id), item) + selecteurPatient(String(id), item);
+    }
     poser('prix', item.prix);
     const tva = boite.querySelector('[data-champ="tva"]');
     if (!tva.contains(actif)) tva.innerHTML = selecteurCodeTva(id, item) + alerteCodeTva(item);
@@ -2028,7 +2329,8 @@ function remplirBoite(boite, id, item) {
 function majSelectionPasAPas() {
     let nb = 0;
     document.querySelectorAll('#grilleProduits .produit-card').forEach(function (card) {
-        const item = panier[card.dataset.id];
+        // Un article devenu ligne libre (libellé modifié) vit avec les lignes libres.
+        const item = panier[card.dataset.id] && !panier[card.dataset.id].isVirtual ? panier[card.dataset.id] : null;
         card.classList.toggle('dans-panier', !!item);
         const qte = card.querySelector('.ligne-qte');
         if (qte) qte.textContent = item ? item.qte : 0;
@@ -2059,6 +2361,8 @@ function majSelectionPasAPas() {
     Object.keys(panier).forEach(function (k) { nb += 1; });
     const nbEl = document.getElementById('barrePasNb');
     if (nbEl) nbEl.textContent = nb + (nb > 1 ? ' articles' : ' article');
+    const libBarre = document.getElementById('libelleBarrePasNet');
+    if (libBarre) libBarre.textContent = (document.getElementById('libelleNetAPayer') || {}).textContent || 'Net à payer';
     const net = document.getElementById('barrePasNet');
     if (net) net.textContent = document.getElementById('netAPayer').textContent;
 }
@@ -2098,15 +2402,7 @@ function etapeValide(n) {
             return false;
         }
     }
-    if (n === 3 && document.getElementById('etapeInput').value === 'Facture'
-        && document.getElementById('modePaiementInput').value !== 'Crédit') {
-        const montant = parseFloat(document.getElementById('montantPayeInput').value);
-        if (isNaN(montant) || montant <= 0) {
-            alert('Saisissez le montant reçu (ou choisissez « Crédit »).');
-            document.getElementById('montantPayeInput').focus();
-            return false;
-        }
-    }
+    // Montant reçu vide : la facture est réglée en entier (le serveur le fait).
     return true;
 }
 
@@ -2146,7 +2442,7 @@ function remplirRecap() {
     if (etape === 'Facture') {
         lignes.push(['Règlement', mode + (mode !== 'Crédit' ? ' — ' + formatFcfa(montant) + ' reçus' : ''), 3]);
     }
-    lignes.push(['Net à payer', document.getElementById('netAPayer').textContent, 0]);
+    lignes.push([etape === 'Facture' ? 'Net à payer' : (etape === 'Devis' ? 'Total du devis' : 'Total du bon de commande'), document.getElementById('netAPayer').textContent, 0]);
 
     const recap = document.getElementById('recapVente');
     recap.textContent = '';

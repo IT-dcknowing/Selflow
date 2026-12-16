@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
-@section('titre', 'Factures — Ventes')
-@section('topbar_titre', $type === 'avoir' ? 'Ventes — Avoirs' : 'Ventes — Factures & Commandes')
+@section('titre', 'Factures · Ventes')
+@section('topbar_titre', $type === 'avoir' ? 'Ventes · Avoirs' : 'Ventes · Factures & Commandes')
 
 @section('contenu')
 @php
@@ -9,6 +9,9 @@
     $estDevisOuBC = in_array($etapeActive, ['Devis', 'Bon de commande']);
     $estBL        = $etapeActive === 'Bon de livraison';
     $nbBL         = $nbBL ?? 0;
+    // Facture en attente de règlement (module sur mesure, 23/11/2026).
+    $factureAttente = (bool) \App\Modules\Admin\Modeles\EspaceSurMesure::pourEntreprise((int) auth()->user()->entreprise_id)?->moduleActif('facture_attente');
+    $routeReglement = $isCaissier ? 'caissier.comptabilite.enregistrer_reglement' : 'admin.comptabilite.enregistrer_reglement';
 @endphp
 
 <div class="page-header">
@@ -17,7 +20,7 @@
             <h1><i class="fas fa-file-circle-minus" style="color:#e17055;"></i> Avoirs Clients</h1>
             <p>{{ $ventes->total() }} avoir(s) client(s) au total</p>
         @elseif($voirArchives)
-            <h1><i class="fas fa-archive"></i> Archives — {{ $etapeActive === 'Devis' ? 'Devis' : 'Bons de commande' }}</h1>
+            <h1><i class="fas fa-archive"></i> Archives · {{ $etapeActive === 'Devis' ? 'Devis' : 'Bons de commande' }}</h1>
             <p>Documents traités et archivés</p>
         @else
             <h1><i class="fas fa-file-invoice"></i> Cycles de vente</h1>
@@ -48,83 +51,47 @@
 
 @if($etapeActive === 'Facture' && $type !== 'avoir' && ($facturesFnePortail ?? collect())->isNotEmpty())
 @php
-    $facturesFneExternes = $facturesFnePortail->filter(fn ($document) => !$document->vente_locale)->values();
-    $nbFacturesFneDansSelflow = $facturesFnePortail->count() - $facturesFneExternes->count();
+    // Forme bloc : la forme courte, sur une ligne, avalait le bloc suivant
+    // de la vue, et `$statutsFiltre` n'était plus défini (panne du 23/11/2026).
+    $aIntegrer = $facturesFnePortail->filter(fn ($document) => !$document->vente_locale)->count();
 @endphp
-<div style="margin:16px 0; padding:14px 16px; border:1px solid #bfdbfe; border-radius:10px; background:#eff6ff;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-        <div>
-            <strong style="color:#1e40af;">Factures de vente récupérées sur le portail FNE — {{ now()->year }}</strong>
-            <div style="font-size:12px; color:#475569; margin-top:3px;">
-                Registre documentaire : aucune facture n'est créée dans Selflow et aucune normalisation n'est déclenchée.
-            </div>
-        </div>
-        <span style="font-size:12px; font-weight:700; color:#1e40af;">{{ $nbFacturesFneDansSelflow }} déjà dans Selflow · {{ $facturesFneExternes->count() }} hors Selflow</span>
-    </div>
-    @if($facturesFnePortail->isNotEmpty())
-    <div style="overflow-x:auto;">
-        <table style="width:100%; background:#fff;">
-            <thead>
-                <tr>
-                    <th>Date</th><th>Référence FNE</th><th>Client indiqué par la FNE</th>
-                    <th style="text-align:right;">HT</th><th style="text-align:right;">TVA</th><th style="text-align:right;">TTC</th>
-                    <th>Origine</th><th>Vente Selflow correspondante</th><th>Document</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($facturesFnePortail as $documentFne)
-                    @php
-                        $brutFne = is_array($documentFne->contenu_brut) ? $documentFne->contenu_brut : [];
-                        $clientFne = $brutFne['clientCompany']['name'] ?? $brutFne['customer']['name'] ?? $brutFne['client']['name'] ?? '—';
-                        $urlFne = $documentFne->urlDeVerification();
-                    @endphp
-                    <tr>
-                        <td>{{ $documentFne->date_facture?->format('d/m/Y') ?? '—' }}</td>
-                        <td style="font-weight:700;">{{ $documentFne->reference }}</td>
-                        <td>{{ $clientFne }}</td>
-                        <td style="text-align:right;">{{ number_format((float) $documentFne->montant_ht, 0, ',', ' ') }} F</td>
-                        <td style="text-align:right;">{{ number_format((float) $documentFne->montant_tva, 0, ',', ' ') }} F</td>
-                        <td style="text-align:right; font-weight:700;">{{ number_format((float) $documentFne->montant_ttc, 0, ',', ' ') }} F</td>
-                        <td>
-                            @if($documentFne->vente_locale)
-                                <span style="color:#047857; font-weight:700;">Déjà enregistrée dans Selflow</span>
-                            @else
-                                <span style="color:#1d4ed8; font-weight:700;">Émise hors Selflow</span>
-                            @endif
-                        </td>
-                        <td>
-                            @if($documentFne->vente_locale)
-                                <a href="{{ route($isCaissier ? 'caissier.ventes.imprimer' : 'admin.ventes.imprimer', $documentFne->vente_locale) }}">
-                                    {{ $documentFne->vente_locale->numero_facture }}
-                                </a>
-                            @else
-                                <span style="color:var(--text-3);">Aucune correspondance locale</span>
-                            @endif
-                        </td>
-                        <td>
-                            @if($urlFne)
-                                <a href="{{ $urlFne }}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Consulter FNE</a>
-                            @else
-                                <span style="color:var(--text-3);">Non disponible</span>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </div>
-    @endif
-    @if($facturesFneExternes->isEmpty())
-        <div style="padding:10px 12px; background:#fff; border-radius:8px; color:#047857; font-size:12px; font-weight:600;">
-            Toutes les factures FNE récupérées correspondent déjà à des ventes présentes dans Selflow.
-        </div>
-    @endif
+@if($aIntegrer > 0)
+{{-- Les factures du portail ne sont plus un registre à part (23/11/2026) :
+     intégrées, ce sont des ventes de la liste, normalisées. --}}
+<div style="margin:16px 0; padding:12px 16px; border:1px solid #bfdbfe; border-radius:10px; background:#eff6ff; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+    <span style="color:var(--marque-800, #1e40af);"><i class="fas fa-file-import"></i>
+        <strong>{{ $aIntegrer }} facture(s) émise(s) sur le portail FNE</strong> attendent d'être intégrées dans Selflow.</span>
+    <a href="{{ route('admin.ventes.portail_fne.index') }}" class="btn btn-primary btn-sm">Intégrer</a>
 </div>
+@endif
 @endif
 
 {{-- Onglets du workflow vente --}}
 @if($type !== 'avoir')
 <div style="display:flex; gap:10px; margin-bottom:20px; border-bottom:1.5px solid var(--border); padding-bottom:12px; flex-wrap:wrap; align-items:center;">
+    {{-- Les brouillons (24/11/2026). --}}
+    @php
+        $__nbBrouillons = \App\Support\Structure::aTable('brouillons_vente')
+            ? \App\Modules\Admin\Modeles\BrouillonVente::where('entreprise_id', auth()->user()->entreprise_id)->count() : 0;
+    @endphp
+    <a href="{{ route($isCaissier ? 'caissier.ventes.brouillons' : 'admin.ventes.brouillons') }}"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-file-pen" style="font-size:14px; color:#b45309;"></i> Brouillons
+        <span style="background:#fef3c7; color:#92400e; border-radius:10px; padding:1px 8px; font-size:11.5px;">{{ $__nbBrouillons }}</span>
+    </a>
+    {{-- Les récurrences (30/11/2026). --}}
+    @if(!$isCaissier && Route::has('admin.ventes.recurrences'))
+    <a href="{{ route('admin.ventes.recurrences') }}"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-rotate" style="font-size:14px; color:var(--primary);"></i> Récurrences
+    </a>
+    @endif
+    @if(!$isCaissier && Route::has('admin.ventes.duplication_lot'))
+    <a href="{{ route('admin.ventes.recurrences') }}#lot"
+       style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; background:#fff; color:var(--text-2); border:0.5px dashed var(--border);">
+        <i class="fas fa-copy" style="font-size:14px; color:var(--primary);"></i> Dupliquer en lot
+    </a>
+    @endif
     <a href="{{ route($routeBase, ['etape' => 'Devis']) }}"
        style="display:flex; align-items:center; gap:8px; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:700; font-size:13.5px; transition:all 0.2s;
               {{ $etapeActive === 'Devis' && !$voirArchives ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:0.5px solid var(--border);' }}">
@@ -229,9 +196,9 @@
     @if($etapeActive === 'Facture')
     @if($gestionApporteurs ?? false)
     <div class="form-group" style="margin-bottom:0;min-width:190px;">
-        <label class="form-label" style="font-size:11px;text-transform:uppercase;font-weight:700;color:var(--text-3);margin-bottom:4px;display:block;">Apporteur</label>
+        <label class="form-label" style="font-size:11px;text-transform:uppercase;font-weight:700;color:var(--text-3);margin-bottom:4px;display:block;">Prestataire externe</label>
         <select name="apporteur_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
-            <option value="">— Tous les apporteurs —</option>
+            <option value="">Tous les prestataires</option>
             @foreach($apporteurs as $apporteur)
             <option value="{{ $apporteur->id }}" {{ (string)request('apporteur_filtre') === (string)$apporteur->id ? 'selected' : '' }}>{{ $apporteur->nom }}</option>
             @endforeach
@@ -241,7 +208,7 @@
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut</label>
         <select name="statut_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
-            <option value="">— Tous —</option>
+            <option value="">Tous</option>
             @foreach(['Payé', 'Avance', 'Crédit'] as $s)
                 <option value="{{ $s }}" {{ request('statut_filtre') === $s ? 'selected' : '' }}>{{ $s }}</option>
             @endforeach
@@ -250,7 +217,7 @@
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut DGI</label>
         <select name="dgi_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
-            <option value="">— Tous —</option>
+            <option value="">Tous</option>
             <option value="oui" {{ request('dgi_filtre') === 'oui' ? 'selected' : '' }}>Normalisée (DGI)</option>
             <option value="non" {{ request('dgi_filtre') === 'non' ? 'selected' : '' }}>Non normalisée</option>
         </select>
@@ -301,7 +268,22 @@
     </div>
 @endif
 
-<div class="card">
+<style>
+    /* Plein écran (02/12/2026) : le tableau ne change pas, il prend la fenêtre. */
+    .liste-pleine { position:fixed !important; inset:0; z-index:9000; margin:0 !important; border-radius:0 !important; overflow:auto; background:var(--bg, #fff); }
+    .liste-pleine .table-wrap { overflow:visible; }
+</style>
+<div style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+    <button type="button" class="btn btn-outline btn-sm" id="btn-liste-pleine" onclick="basculerListePleine()" style="padding:6px 12px; font-size:12px; font-weight:600;">
+        <i class="fas fa-expand"></i> <span>Plein écran</span>
+    </button>
+</div>
+<div class="card" id="carte-liste-ventes">
+    <div id="sortie-plein-ecran" style="display:none; justify-content:flex-end; padding:8px 12px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="basculerListePleine(false)" style="padding:6px 12px; font-size:12px; font-weight:600;">
+            <i class="fas fa-compress"></i> Quitter le plein écran
+        </button>
+    </div>
     @if($activerSelectionGroup)
         <div id="batch-actions-panel" style="background: #f8fafc; border-bottom: 1px solid var(--border); padding: 12px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
             <span style="font-weight: 700; color: var(--text-2); font-size: 13px;">
@@ -447,7 +429,9 @@
                     <th style="white-space: nowrap;">Client</th>
                     <th style="white-space: nowrap;">Point de vente</th>
                     <th style="white-space: nowrap;">HT</th>
-                    <th style="white-space: nowrap;" title="Total TTC incluant le timbre de quittance s'il s'applique">TTC</th>
+                    <th style="white-space: nowrap;">TVA</th>
+                    <th style="white-space: nowrap;" title="Timbre de quittance (règlement en espèces), retenu par la DGI">Timbre</th>
+                    <th style="white-space: nowrap;" title="HT + TVA. Le net à payer (timbre et taxes compris) est indiqué dessous.">TTC</th>
                     {{-- Mode paiement seulement pour les factures --}}
                     @if(!$estDevisOuBC)
                     <th style="white-space: nowrap;">Mode paiement</th>
@@ -468,7 +452,19 @@
                 </tr>
             </thead>
             <tbody>
-                @php $entrepriseNormalisation = Auth::user()->entreprise; @endphp
+                @php
+                    $entrepriseNormalisation = Auth::user()->entreprise;
+                    // Une seule route de normalisation à l'écran (02/12/2026,
+                    // propriétaire) : celle que le superadmin a choisie. Route
+                    // robot → le seul bouton « Normaliser » passe par le robot.
+                    $routeRobotEntreprise = !$isCaissier && \App\Modules\Admin\Services\NormalisationParRobotService::accesPour($entrepriseNormalisation) !== null;
+                    // Les pièces que le robot du portail a fait normaliser : leur
+                    // « Oui » porte un petit R (02/12/2026) ; l'API, rien.
+                    $normaliseesParLeRobot = \App\Support\Structure::aTable('normalisations_robot')
+                        ? \App\Modules\Admin\Modeles\NormalisationRobot::whereIn('vente_id', $ventes->pluck('id'))
+                            ->where('statut', 'generee')->pluck('vente_id')->flip()
+                        : collect();
+                @endphp
                 @foreach($ventes as $vente)
                 @php
                     $routeImprimer = $isCaissier ? route('caissier.ventes.imprimer', $vente) : route('admin.ventes.imprimer', $vente);
@@ -486,17 +482,26 @@
                 <tr @if($vente->estAnnulee()) style="background:#fef2f2; border-left:4px solid #dc2626;" @elseif($vente->normalise) style="background:#ecfdf5; border-left:4px solid #10b981;" @else style="background:#fffbeb; border-left:4px solid #f59e0b;" @endif>
                     @if($activerSelectionGroup)
                     <td style="text-align: center; white-space: nowrap;">
-                        @if(!$vente->normalise)
+                        @if($vente->estAnnulee() || ($vente->type_facture === 'avoir' && $vente->estAnnulationInterne()))
+                            <i class="fas fa-ban" style="color:#dc2626;" title="Pièce annulée"></i>
+                        @elseif(!$vente->normalise)
                             <input type="checkbox" class="sale-checkbox" value="{{ $vente->id }}" onchange="onSaleCheckboxChange(this)">
                         @else
                             <i class="fas fa-check-circle" style="color: #10b981;" title="Facture déjà normalisée"></i>
                         @endif
                     </td>
                     @endif
-                    <td style="font-weight:700; color:var(--primary); white-space: nowrap;">{{ $vente->numero_facture }}</td>
+                    <td style="font-weight:700; color:var(--primary); white-space: nowrap;">{{ $vente->numero_facture }}
+                        @if(filled($vente->numero_fne))
+                            <div style="font-size:10.5px; font-weight:600; color:var(--text-3);" title="Numéro FNE (sans le NCC) : {{ $vente->numero_fne }}">{{ \App\Modules\Admin\Controleurs\FneDashboardControleur::numeroFneCourt($vente->numero_fne) }}</div>
+                        @endif
+                    </td>
                     <td style="white-space: nowrap;">{{ $vente->date_vente?->format('d/m/Y') ?? '—' }}</td>
                     <td style="white-space: nowrap;" title="Date et heure de création dans Selflow">{{ $vente->created_at?->format('d/m/Y H:i') ?? '—' }}</td>
-                    <td style="white-space: nowrap;">{{ $vente->client?->nom ?? '— Passage —' }}</td>
+                    <td style="white-space: nowrap;">{{ $vente->client?->nom ?? 'Passage' }}
+                        @if(filled($vente->nom_client_origine ?? null) && $vente->nom_client_origine !== $vente->client?->nom)
+                            <div style="font-size:11px; color:var(--text-3);">{{ $vente->nom_client_origine }}</div>
+                        @endif</td>
                     <td style="font-weight:500; color:var(--text-2); white-space: nowrap;"><i class="fas fa-store" style="font-size:11px; margin-right:4px;"></i>{{ $vente->pointDeVente->nom }}</td>
                     @php
                         // La colonne HT : sous-total HT brut de la facture.
@@ -510,11 +515,16 @@
                     <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">
                         {{ number_format($montantHtLigne, 0, ',', ' ') }} F
                     </td>
+                    {{-- 02/12/2026 : chaque montant à sa place. La TVA vient des
+                         lignes (0 quand il n'y en a pas) ; le timbre a sa colonne
+                         au lieu de gonfler le TTC. --}}
+                    @php $tvaLigne = \App\Modules\Admin\Controleurs\FneDashboardControleur::tvaDeLaVente($vente); @endphp
+                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($tvaLigne, 0, ',', ' ') }} F</td>
+                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($timbreLigne, 0, ',', ' ') }} F</td>
                     <td style="font-weight:700; color:var(--text); white-space: nowrap;">
-                        {{ number_format($netAPayerLigne, 0, ',', ' ') }} F
-                        @if($timbreLigne > 0)
-                            <span title="dont {{ number_format($timbreLigne, 0, ',', ' ') }} F de timbre de quittance"
-                                  style="font-size:10px; color:var(--text-3); font-weight:500; margin-left:2px;">*</span>
+                        {{ number_format((float) $vente->montant_ttc, 0, ',', ' ') }} F
+                        @if(abs($netAPayerLigne - (float) $vente->montant_ttc) >= 1)
+                            <div style="font-size:10px; color:var(--text-3); font-weight:500;" title="TTC + timbre + taxes parafiscales">net {{ number_format($netAPayerLigne, 0, ',', ' ') }} F</div>
                         @endif
                     </td>
 
@@ -548,9 +558,16 @@
                             @elseif($vente->statut === 'Payé')
                                 <span style="background:#e6fdf5; color:#0f766e; padding:4px 10px; border-radius:20px; font-weight:700;">Payé</span>
                             @elseif($vente->statut === 'Crédit')
-                                <span style="background:#fef2f2; color:#991b1b; padding:4px 10px; border-radius:20px; font-weight:700;">Crédit</span>
+                                <span style="background:#fef2f2; color:#991b1b; padding:4px 10px; border-radius:20px; font-weight:700;">{{ $factureAttente ? 'En attente de règlement' : 'Crédit' }}</span>
                             @else
                                 <span style="background:#fffbeb; color:#92400e; padding:4px 10px; border-radius:20px; font-weight:700;">Avance</span>
+                            @endif
+                            @if($factureAttente && in_array($vente->statut, ['Crédit', 'Avance', 'Partiel'], true) && $vente->client_id && $vente->etape === 'Facture' && \Illuminate\Support\Facades\Route::has($routeReglement))
+                                <button type="button" class="btn btn-sm btn-encaisser" style="margin-top:6px; background:#16a34a; color:#fff; border:none; padding:4px 10px; font-size:11px;"
+                                        data-client="{{ $vente->client_id }}" data-numero="{{ $vente->numero_facture }}" data-nom="{{ $vente->client?->nom }}"
+                                        data-montant="{{ $vente->statut === 'Crédit' ? round((float) $vente->montant_ttc + (float) ($vente->montant_autres_taxes ?? 0)) : '' }}">
+                                    <i class="fas fa-hand-holding-dollar"></i> Encaisser
+                                </button>
                             @endif
                         @endif
                     </td>
@@ -561,6 +578,15 @@
                         @if($vente->normalise)
                             <span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Facture normalisée avec succès par la DGI">
                                 <i class="fas fa-check-circle" style="color:#16a34a;"></i> Oui
+                                @if(isset($normaliseesParLeRobot[$vente->id]))
+                                    <sup style="font-size:9px; font-weight:900; background:#15803d; color:#fff; border-radius:4px; padding:0 3px; margin-left:1px;" title="Normalisée par le robot du portail FNE">R</sup>
+                                @endif
+                            </span>
+                        @elseif($vente->estAnnulee() || ($vente->type_facture === 'avoir' && $vente->estAnnulationInterne()))
+                            {{-- 30/11/2026 : une pièce annulée ne part plus à la DGI ; elle
+                                 n'est pas « en attente ». --}}
+                            <span style="background:#fef2f2; color:#991b1b; border:1px solid #fca5a5; padding:4px 10px; border-radius:20px; font-weight:800; font-size:12px; display:inline-flex; align-items:center; gap:5px;" title="Pièce annulée : elle ne sera pas normalisée.">
+                                <i class="fas fa-ban" style="font-size:11px;"></i> Annulé
                             </span>
                         @elseif($vente->aRejetEnCours())
                             {{-- La plateforme a examiné la pièce et l'a refusée.
@@ -636,17 +662,46 @@
                          commandes ; ce ne sont pas des actions, ce sont des
                          documents. --}}
                     <td style="white-space: nowrap;">
-                        <div style="display:flex; gap:6px; align-items:center;">
-                            <a href="{{ $routeImprimer }}" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
-                               title="{{ $estDevisOuBC ? 'Voir le document' : 'Voir la facture établie par Selflow' }}">
-                                <i class="fas fa-file-invoice"></i> {{ $estDevisOuBC ? 'Voir' : 'Facture' }}
-                            </a>
-                            @if(!$estDevisOuBC && $ticketUrl)
-                                <a href="{{ $ticketUrl }}" target="_blank" class="btn btn-outline btn-sm"
-                                   style="padding:4px 8px; font-size:11px; border-color:var(--success); color:var(--success);"
-                                   title="Voir le reçu, établi à partir de cette facture">
-                                    <i class="fas fa-receipt"></i> Reçu
+                        {{-- 02/12/2026 : disposée comme « Fichier DGI » — une ligne
+                             Facture, une ligne Reçu, chacune avec voir et
+                             télécharger ; l'e-mail reste à côté. --}}
+                        @php $routePdfOriginale = $isCaissier ? route('caissier.ventes.pdf', $vente) : route('admin.ventes.pdf', $vente); @endphp
+                        <div style="display:flex; flex-direction:column; gap:4px;">
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span style="font-size:10px; color:var(--text-3); width:52px;">{{ $estDevisOuBC ? 'Document' : 'Facture' }}</span>
+                                <a href="{{ $routeImprimer }}" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
+                                   title="{{ $estDevisOuBC ? 'Voir le document' : 'Voir la facture établie par Selflow' }}">
+                                    <i class="fas fa-eye"></i>
                                 </a>
+                                <a href="{{ $routePdfOriginale }}?modele=1" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" title="Télécharger le document établi par Selflow (PDF)">
+                                    <i class="fas fa-download"></i>
+                                </a>
+                                {{-- La facture au client par e-mail (23/11/2026). --}}
+                                @if(!$estDevisOuBC && !$isCaissier && $vente->etape === 'Facture' && $vente->client?->email)
+                                    <form method="POST" action="{{ route('admin.ventes.envoyer_email', $vente) }}" style="margin:0;">
+                                        @csrf
+                                        <button class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;"
+                                                title="{{ $vente->envoyee_au_client_le ? 'Déjà envoyée le ' . \Illuminate\Support\Carbon::parse($vente->envoyee_au_client_le)->format('d/m/Y à H:i') . '. Renvoyer ?' : 'Envoyer la facture au client par e-mail' }}">
+                                            <i class="fas {{ $vente->envoyee_au_client_le ? 'fa-envelope-circle-check' : 'fa-envelope' }}"></i> E-mail
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
+                            @if(!$estDevisOuBC)
+                            <div style="display:flex; gap:6px; align-items:center;">
+                                <span style="font-size:10px; color:var(--text-3); width:52px;">Reçu</span>
+                                @if($ticketUrl)
+                                    <a href="{{ $ticketUrl }}" target="_blank" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" title="Voir le reçu, établi à partir de cette facture">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <a href="{{ $isCaissier ? route('caissier.ventes.ticket.pdf', $vente) : route('admin.ventes.ticket.pdf', $vente) }}"
+                                       class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" title="Télécharger le reçu (PDF)">
+                                        <i class="fas fa-download"></i>
+                                    </a>
+                                @else
+                                    <span style="color:var(--text-3); font-size:11px;">—</span>
+                                @endif
+                            </div>
                             @endif
                         </div>
                     </td>
@@ -658,7 +713,7 @@
                                  pas une action, c'est un document. --}}
                             @if($voirArchives)
                                 {{-- Mode archives : seul bouton Supprimer --}}
-                                <form method="POST" action="{{ $routeSupprimer }}" onsubmit="return confirm('Supprimer définitivement ce document ? Cette action est irréversible.')" style="display:inline; margin:0;">
+                                <form method="POST" action="{{ $routeSupprimer }}" style="display:inline; margin:0;">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm" style="background:#fef2f2; color:#dc2626; border:0.5px solid #fca5a5; font-weight:700; font-size:11px; padding:4px 8px;">
@@ -763,12 +818,14 @@
                                 @elseif($vente->type_facture === 'avoir' && $vente->estAnnulationInterne())
                                 <span style="color:var(--text-3); font-size:11px;" title="Avoir interne d'une annulation : il ne part pas à la DGI">Annulation interne</span>
                                 @elseif(!$vente->normalise)
+                                @unless($routeRobotEntreprise)
                                 <form method="POST" action="{{ $isCaissier ? route('caissier.ventes.normaliser', $vente) : route('admin.ventes.normaliser', $vente) }}" style="display:inline; margin:0;">
                                     @csrf
                                     <button type="submit" class="btn btn-success btn-sm" style="font-weight:700; font-size:11px; padding:4px 8px;" title="Envoyer cette pièce à la DGI : la facture et le reçu sont certifiés ensemble.">
                                         <i class="fas fa-share-nodes"></i> Normaliser
                                     </button>
                                 </form>
+                                @endunless
                                 {{-- Annuler : seulement avant normalisation. Une
                                      facture certifiée ne s'annule pas, elle se
                                      corrige par un avoir (16/10/2026). --}}
@@ -789,6 +846,54 @@
                                 <span style="color:var(--text-3); font-size:11px;">—</span>
                                 @endif
                             @endif
+                            {{-- La normalisation par le robot du portail (30/11/2026) : une
+                                 entreprise sans clé d'API, dont les accès au portail sont confiés. --}}
+                            @php
+                                $__robot = !$isCaissier && $vente->etape === 'Facture' && !$vente->normalise
+                                    ? \App\Modules\Admin\Services\NormalisationParRobotService::accesPour($entrepriseNormalisation) : null;
+                                $__suivi = $__robot ? \App\Modules\Admin\Modeles\NormalisationRobot::where('vente_id', $vente->id)->latest('id')->first() : null;
+                            @endphp
+                            @if($__robot)
+                                @if($__suivi && in_array($__suivi->statut, ['en_attente', 'generee'], true))
+                                    <span style="font-size:11px; font-weight:700; color:{{ $__suivi->statut === 'en_attente' ? '#b45309' : '#047857' }};" title="{{ $__suivi->message }}">
+                                        <i class="fas fa-robot"></i> {{ \App\Modules\Admin\Modeles\NormalisationRobot::STATUTS[$__suivi->statut] ?? $__suivi->statut }}
+                                        @if(($__suivi->portail ?? 'test') !== 'production') <span style="color:#7c3aed;">(portail de test)</span> @endif
+                                        @if($__suivi->statut === 'en_attente') <span style="font-weight:500; color:var(--text-3);">· depuis {{ (int) $__suivi->created_at?->diffInMinutes(now()) }} min</span> @endif
+                                    </span>
+                                @else
+                                    <form method="POST" action="{{ route('admin.ventes.normaliser_robot', $vente) }}" style="display:inline; margin:0;">
+                                        @csrf
+                                        <button type="submit" class="btn btn-success btn-sm" style="font-weight:700; font-size:11px; padding:4px 8px;"
+                                                title="{{ $__suivi ? 'Dernier essai : ' . $__suivi->message : 'Normalisation par le robot du portail FNE (route choisie pour l\'entreprise)' }}">
+                                            <i class="fas fa-share-nodes"></i> {{ $__suivi ? ($__suivi->statut === 'sauvegardee' ? 'Enregistrée sur la FNE · relancer' : 'Relancer') : 'Normaliser' }}
+                                        </button>
+                                    </form>
+                                    @if($__suivi && $__suivi->statut === 'echec' && filled($__suivi->message))
+                                        <div style="font-size:10.5px; color:#b91c1c; max-width:260px; white-space:normal; margin-top:3px;" title="{{ $__suivi->message }}">
+                                            <i class="fas fa-triangle-exclamation"></i> {{ \Illuminate\Support\Str::limit($__suivi->message, 140) }}
+                                        </div>
+                                    @endif
+                                @endif
+                            @endif
+                            {{-- Dupliquer (30/11/2026) : la nouvelle vente s'ouvre avec tout repris. --}}
+                            @if($vente->type_facture !== 'avoir' && !$voirArchives)
+                                <form method="POST" action="{{ route($isCaissier ? 'caissier.ventes.dupliquer' : 'admin.ventes.dupliquer', $vente) }}" style="display:inline; margin:0;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#0D1B3E; border:0.5px solid var(--border); font-size:11px; padding:4px 8px;" title="Ouvrir une nouvelle vente avec les mêmes éléments">
+                                        <i class="fas fa-copy"></i> Dupliquer
+                                    </button>
+                                </form>
+                            @endif
+                            {{-- Supprimer une facture saisie par erreur : l'administrateur seulement,
+                                 jamais une pièce certifiée (30/11/2026). --}}
+                            @if(!$isCaissier && Auth::user()->role === 'admin' && $vente->etape === 'Facture' && !$vente->normalise && blank($vente->numero_fne))
+                                <form method="POST" action="{{ route('admin.ventes.supprimer_facture', $vente) }}" style="display:inline; margin:0;">
+                                    @csrf @method('DELETE')
+                                    <button type="submit" class="btn btn-sm" style="background:#fff; color:#991b1b; border:0.5px solid #fca5a5; font-size:11px; padding:4px 8px;" title="Supprimer cette facture (erreur de saisie)">
+                                        <i class="fas fa-trash"></i> Supprimer
+                                    </button>
+                                </form>
+                            @endif
                         </div>
                     </td>
                 </tr>
@@ -804,7 +909,25 @@
     </div>
 </div>
 
+@if(isset($ventes) && \App\Support\Structure::aTable('normalisations_robot') && \App\Modules\Admin\Modeles\NormalisationRobot::whereIn('vente_id', $ventes->pluck('id'))->where('statut', 'en_attente')->exists())
 <script>
+// Une pièce est chez le robot : la liste se relit toute seule jusqu'à sa
+// réponse (02/12/2026 — il fallait recharger à la main, parfois longtemps).
+setTimeout(() => { if (!document.querySelector('.modal.open, [style*="display: flex"]')) location.reload(); }, 15000);
+</script>
+@endif
+<script>
+function basculerListePleine(forcer) {
+    const carte = document.getElementById('carte-liste-ventes');
+    const plein = forcer !== undefined ? forcer : !carte.classList.contains('liste-pleine');
+    carte.classList.toggle('liste-pleine', plein);
+    document.getElementById('sortie-plein-ecran').style.display = plein ? 'flex' : 'none';
+    document.body.style.overflow = plein ? 'hidden' : '';
+}
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('carte-liste-ventes')?.classList.contains('liste-pleine')) basculerListePleine(false);
+});
+
 function telechargerDirectement(url) {
     const iframe = document.createElement('iframe');
     iframe.style.position = 'absolute';
@@ -1384,7 +1507,7 @@ function selectionnerFacturePourAvoir(id) {
                 <div style="margin-bottom:12px;">
                     <label style="font-weight:600; font-size:12px; display:block; margin-bottom:4px;">Sélectionner la banque *</label>
                     <select name="banque_id" id="bl-banque-select-list" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff;">
-                        <option value="">— Choisir la banque —</option>
+                        <option value="">Choisir la banque</option>
                         @if(isset($banques))
                         @foreach($banques as $b)
                             <option value="{{ $b->id }}">{{ $b->intitule }} ({{ $b->code }})</option>
@@ -1395,7 +1518,7 @@ function selectionnerFacturePourAvoir(id) {
                 <div style="margin-bottom:12px;">
                     <label style="font-weight:600; font-size:12px; display:block; margin-bottom:4px;">Moyen de paiement bancaire *</label>
                     <select name="moyen_bancaire" id="bl-moyen-select-list" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff;">
-                        <option value="">— Choisir le moyen —</option>
+                        <option value="">Choisir le moyen</option>
                         <option value="carte">Carte bancaire</option>
                         <option value="virement">Virement</option>
                         <option value="cheque">Chèque</option>
@@ -1791,7 +1914,6 @@ function traiterParTranches(ids, flux) {
 }
 
 function annulerJobArrierePlan() {
-    if (!confirm("Annuler le traitement en cours ? La normalisation s'arrêtera après la tranche en cours.")) return;
     annulationDemandee = true;
 }
 
@@ -1928,8 +2050,9 @@ async function suivreActualisationFneVentes() {
         statut.textContent = 'Récupération des factures de vente FNE en cours… La tâche continue même si vous quittez cette page.';
         setTimeout(suivreActualisationFneVentes, 3000);
     } catch (erreur) {
-        statut.textContent = erreur.message;
-        statut.style.color = '#b91c1c';
+        // Le détail reste au journal du serveur : l'utilisateur reçoit le pop-up de l'assistance.
+        statut.textContent = '';
+        if (window.selflowErreurTache) window.selflowErreurTache();
         localStorage.removeItem(cleSuiviFneVentes);
         if (bouton) bouton.disabled = false;
     }
@@ -1946,13 +2069,20 @@ async function actualiserFacturesFneVentes() {
             headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' }
         });
         const resultat = await lancement.json();
+        if (lancement.status === 429) {
+            statut.textContent = '';
+            bouton.disabled = false;
+            if (window.selflowPatienter) window.selflowPatienter(resultat.attendre_secondes);
+            return;
+        }
         if (!lancement.ok || resultat.status !== 'success') throw new Error(resultat.message || 'Le relevé FNE n’a pas pu démarrer.');
         localStorage.setItem(cleSuiviFneVentes, '1');
         statut.textContent = resultat.message || 'Relevé lancé en arrière-plan.';
         setTimeout(suivreActualisationFneVentes, 1000);
     } catch (erreur) {
-        statut.textContent = 'Échec du lancement : ' + erreur.message;
-        statut.style.color = '#b91c1c';
+        // Le détail reste au journal du serveur : l'utilisateur reçoit le pop-up de l'assistance.
+        statut.textContent = '';
+        if (window.selflowErreurTache) window.selflowErreurTache();
         bouton.disabled = false;
     }
 }
@@ -1961,4 +2091,46 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 
+
+@if($factureAttente && \Illuminate\Support\Facades\Route::has($routeReglement))
+{{-- Encaisser une facture en attente, sans quitter la liste (23/11/2026). --}}
+<div class="modal-overlay" id="modalEncaisser">
+    <div class="modal" style="max-width:440px;">
+        <div class="modal-header"><h3 style="margin:0;"><i class="fas fa-hand-holding-dollar"></i> Encaisser la facture</h3><button class="modal-close" data-modal-close>✕</button></div>
+        <form method="POST" action="{{ route($routeReglement) }}">
+            @csrf
+            <input type="hidden" name="type" value="client">
+            <input type="hidden" name="tier_id" id="encaisserClient">
+            <input type="hidden" name="numero_facture" id="encaisserNumero">
+            <div class="modal-body" style="display:grid; gap:12px;">
+                <div id="encaisserLibelle" style="font-size:13px; color:var(--text-2);"></div>
+                <label class="form-label" style="margin:0;">Montant reçu (F)<input type="number" name="montant" id="encaisserMontant" class="form-control" min="1" step="1" required></label>
+                <label class="form-label" style="margin:0;">Mode de paiement
+                    <select name="mode_paiement" class="form-control" required>
+                        <option value="Caisse">Espèces (caisse)</option>
+                        <option value="Mobile Money">Mobile Money</option>
+                    </select>
+                </label>
+                <label class="form-label" style="margin:0;">Date<input type="date" name="date_operation" class="form-control" value="{{ date('Y-m-d') }}" required></label>
+                <small style="color:var(--text-3);">Pour un paiement par banque (carte, virement, chèque), passez par « Créances &amp; règlements ».</small>
+            </div>
+            <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" class="btn btn-outline" data-modal-close>Annuler</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> Enregistrer le règlement</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+document.querySelectorAll('.btn-encaisser').forEach(function (b) {
+    b.addEventListener('click', function () {
+        document.getElementById('encaisserClient').value = b.dataset.client;
+        document.getElementById('encaisserNumero').value = b.dataset.numero;
+        document.getElementById('encaisserMontant').value = b.dataset.montant || '';
+        document.getElementById('encaisserLibelle').textContent = 'Facture ' + b.dataset.numero + (b.dataset.nom ? ' · ' + b.dataset.nom : '');
+        document.getElementById('modalEncaisser').classList.add('open');
+    });
+});
+</script>
+@endif
 @endsection

@@ -55,6 +55,8 @@ class Habilitations
         'administration_interne',
         'gestion_secteurs_modules',
         'gestion_vitrine',
+        // Le support : nom et adresses e-mail des entreprises (24/11/2026).
+        'identite_entreprises',
     ];
 
     /**
@@ -170,7 +172,7 @@ class Habilitations
             ],
         ],
         'fne' => [
-            'Fiscalité & DGI' => [
+            'FNE DGI' => [
                 'fne_gestion'       => 'Gestion FNE, situation, factures émises/reçues',
                 'stickers_commande' => 'Commander des stickers',
             ],
@@ -329,6 +331,20 @@ class Habilitations
         'admin.ventes.derniere'                      => 'nouvelle_vente',
         'admin.ventes.enregistrer'                   => 'nouvelle_vente',
         'admin.ventes.factures'                      => 'factures_vente',
+        // Relève FNE depuis les listes (08/12/2026) : non classées, elles
+        // étaient fermées à tout compte non administrateur.
+        'admin.ventes.factures.fne.actualiser' => 'factures_vente',
+        'admin.ventes.factures.fne.actualiser.statut' => 'factures_vente',
+        'admin.achats.factures.fne.actualiser' => 'factures_achat',
+        'admin.achats.factures.fne.actualiser.statut' => 'factures_achat',
+        'admin.achats.avoirs_fournisseurs.fne.actualiser' => 'factures_achat',
+        'admin.achats.avoirs_fournisseurs.fne.actualiser.statut' => 'factures_achat',
+        'admin.ventes.portail_fne.index'             => 'factures_vente',
+        'admin.ventes.portail_fne.integrer'          => 'factures_vente',
+        'admin.ventes.portail_fne.integrer_pretes'   => 'factures_vente',
+        'admin.ventes.portail_fne.arriere_plan'      => 'factures_vente',
+        'admin.ventes.portail_fne.etat'              => 'factures_vente',
+        'admin.ventes.portail_fne.ignorer'           => 'factures_vente',
         'admin.ventes.imprimer'                      => 'factures_vente',
         'admin.ventes.ticket'                        => 'factures_vente',
         // Le PDF veritable : meme piece, meme droit. Ce qui change est le
@@ -346,9 +362,52 @@ class Habilitations
         'admin.ventes.modifier'                      => 'factures_vente',
         'admin.ventes.modifier.enregistrer'          => 'factures_vente',
         'admin.ventes.supprimer'                     => 'factures_vente',
+        'admin.ventes.normaliser_robot'              => 'factures_vente',
+        'admin.ventes.supprimer_facture'             => 'factures_vente',
+        'admin.achats.supprimer_facture'             => 'factures_achat',
         'admin.ventes.confirmer'                     => 'factures_vente',
         'admin.ventes.facturer'                      => 'factures_vente',
         'admin.ventes.envoyer'                       => 'factures_vente',
+        'admin.ventes.envoyer_email'                 => 'factures_vente',
+        'admin.ventes.brouillons'                    => 'nouvelle_vente',
+        'admin.ventes.brouillons.enregistrer'        => 'nouvelle_vente',
+        'admin.ventes.brouillons.supprimer'          => 'nouvelle_vente',
+        'admin.ventes.dupliquer'                     => 'nouvelle_vente',
+        'admin.ventes.brouillons.voir'               => 'nouvelle_vente',
+        'admin.ventes.brouillons.facturer'           => 'nouvelle_vente',
+        'admin.ventes.brouillons.facturer_lot'       => 'nouvelle_vente',
+        'admin.achats.brouillons.voir'               => 'nouvel_achat',
+        'admin.achats.brouillons'                    => 'nouvel_achat',
+        'admin.achats.brouillons.enregistrer'        => 'nouvel_achat',
+        'admin.achats.brouillons.supprimer'          => 'nouvel_achat',
+        'admin.achats.dupliquer'                     => 'nouvel_achat',
+        'admin.ventes.recurrences'                   => 'factures_vente',
+        'admin.ventes.recurrences.enregistrer'       => 'factures_vente',
+        'admin.ventes.recurrences.modifier'          => 'factures_vente',
+        'admin.ventes.recurrences.supprimer'         => 'factures_vente',
+        'admin.ventes.duplication_lot'               => 'factures_vente',
+        'admin.ventes.duplication_lot.modifier'      => 'factures_vente',
+        'admin.ventes.duplication_lot.supprimer'     => 'factures_vente',
+        'admin.achats.duplication_lot'               => 'factures_achat',
+        'admin.achats.duplication_lot.modifier'      => 'factures_achat',
+        'admin.achats.duplication_lot.supprimer'     => 'factures_achat',
+        'admin.achats.recurrences'                   => 'factures_achat',
+        'admin.achats.recurrences.enregistrer'       => 'factures_achat',
+        'admin.achats.recurrences.modifier'          => 'factures_achat',
+        'admin.achats.recurrences.supprimer'         => 'factures_achat',
+        'admin.passages.index'                       => 'nouvelle_vente',
+        'admin.passages.creer'                       => 'nouvelle_vente',
+        'admin.passages.voir'                        => 'nouvelle_vente',
+        'admin.passages.lignes.ajouter'              => 'nouvelle_vente',
+        'admin.passages.lignes.modifier'             => 'nouvelle_vente',
+        'admin.passages.lignes.supprimer'            => 'nouvelle_vente',
+        'admin.passages.annuler'                     => 'nouvelle_vente',
+        'admin.passages.regler'                      => 'nouvelle_vente',
+        'admin.passages.encaisser'                   => 'nouvelle_vente',
+        'admin.intervenants.index'                   => 'factures_vente',
+        'admin.prestataires_externes.index'          => 'factures_vente',
+        'admin.intervenants.creer'                   => 'factures_vente',
+        'admin.intervenants.basculer'                => 'factures_vente',
         'admin.ventes.convertir.commande'            => 'factures_vente',
         'admin.ventes.convertir.facture'             => 'factures_vente',
         'admin.ventes.convertir_piece'               => 'factures_vente',
@@ -406,6 +465,9 @@ class Habilitations
         // ── Stock ──
         'admin.stock.index'                  => 'stock_articles',
         'admin.stock.mouvements'             => 'stock_mouvements',
+        'admin.stock.propositions'           => 'stock_mouvements',
+        'admin.stock.propositions.valider'   => 'stock_mouvements',
+        'admin.stock.propositions.refuser'   => 'stock_mouvements',
         'admin.stock.rebut'                  => 'stock_articles',
         'admin.stock.rebut.retirer'          => 'stock_articles',
         'admin.stock.inventaire'             => 'stock_articles',
@@ -581,6 +643,7 @@ class Habilitations
 
         // ── Tiers ──
         'admin.clients.index'         => 'tiers_clients',
+        'admin.clients.noms_divers'   => 'tiers_clients',
         'admin.clients.creer'         => 'tiers_clients',
         'admin.clients.modifier'      => 'tiers_clients',
         'admin.clients.supprimer'     => 'tiers_clients',
@@ -590,6 +653,7 @@ class Habilitations
         'admin.fournisseurs.supprimer' => 'tiers_fournisseurs',
 
         'admin.rapports.analyse_activite' => 'rapports_analyse',
+        'admin.rapports.analyse_activite.pdf' => 'rapports_analyse',
         'admin.rapports.analyse_prix'     => 'rapports_analyse',
 
         // ── Import ──
@@ -608,6 +672,7 @@ class Habilitations
         'admin.entreprise.categories.modifier'    => 'parametres_entreprise',
         'admin.entreprise.categories.supprimer'   => 'parametres_entreprise',
         'admin.entreprise.parametres.enregistrer' => 'parametres_entreprise',
+        'admin.entreprise.parametres.relever-fiche' => 'parametres_entreprise',
         'admin.entreprise.periodes.creer'         => 'comptabilite_globale',
         'admin.entreprise.periodes.cloturer'      => 'comptabilite_globale',
         'admin.entreprise.fne.tester_connexion'   => 'parametres_entreprise',
@@ -749,14 +814,51 @@ class Habilitations
      * « Mes encaissements » à qui n'en avait pas l'habilitation, et chaque
      * clic finissait sur une page « Accès refusé » (recette du 08/10/2026).
      */
+    /**
+     * La page d'arrivée d'un utilisateur : la première qu'il a le droit
+     * d'ouvrir (08/12/2026). Un caissier sans l'habilitation « Tableau de
+     * bord » était envoyé sur son tableau de bord à la connexion, tombait sur
+     * « Accès refusé », et « Retour à l'accueil » l'y renvoyait.
+     */
+    public static function accueil(?\App\Modules\Authentification\Modeles\Utilisateur $utilisateur): string
+    {
+        if (! $utilisateur) {
+            return route('connexion');
+        }
+        if ($utilisateur->estSuperAdmin()) {
+            return route('superadmin.tableau_de_bord');
+        }
+        $candidates = $utilisateur->estCaissier()
+            ? ['caissier.tableau_de_bord', 'caissier.ventes.nouvelle', 'caissier.ventes.factures', 'caissier.passages.index',
+               'caissier.ventes.brouillons', 'caissier.stock.index', 'caissier.tresorerie.encaissements', 'caissier.comptabilite.creances']
+            : ['admin.tableau_de_bord'];
+        foreach ($candidates as $nom) {
+            if (\Illuminate\Support\Facades\Route::has($nom) && self::ouvre($utilisateur, $nom)) {
+                return route($nom);
+            }
+        }
+
+        return \Illuminate\Support\Facades\Route::has('admin.mon_profil') && ! $utilisateur->estCaissier()
+            ? route('admin.mon_profil')
+            : route($candidates[0]);
+    }
+
     public static function ouvre(?\App\Modules\Authentification\Modeles\Utilisateur $utilisateur, string $nomRoute): bool
     {
         if (!$utilisateur) {
             return false;
         }
 
-        if ($utilisateur->estSuperAdmin() || $utilisateur->estAdmin()) {
+        if ($utilisateur->estSuperAdmin()) {
             return true;
+        }
+
+        // Une page retirée pour l'entreprise (Selflow sur mesure) ne s'ouvre
+        // pas, même à l'administrateur.
+        if ($utilisateur->estAdmin()) {
+            $cle = self::estClassee($nomRoute) ? self::pour($nomRoute) : null;
+
+            return $cle === null || $utilisateur->aHabilitation($cle);
         }
 
         if (!self::estClassee($nomRoute)) {

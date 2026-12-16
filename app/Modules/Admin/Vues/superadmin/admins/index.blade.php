@@ -1,7 +1,7 @@
 @extends('admin::gabarits.application')
 
 @section('titre', 'Admins Internes - Administration')
-@section('topbar_titre', 'Administration Interne — SuperAdmins')
+@section('topbar_titre', 'Administration Interne · SuperAdmins')
 
 @section('contenu')
 <div class="page-header" style="margin-bottom: 20px;">
@@ -87,6 +87,7 @@
                                     'gestion_comptaflow'        => 'Liaisons COMPTAFLOW',
                                     'gestion_fne'               => 'Gestion FNE',
                                     'administration_interne'    => 'Administration Interne',
+                                    'identite_entreprises'      => 'Identité des entreprises',
                                 ];
                             @endphp
                             @if(count($habs) > 0)
@@ -118,7 +119,7 @@
                             </a>
                             
                             @if($admin->id !== auth()->id() && $admin->email !== 'superadmin@gmail.com')
-                                <form method="POST" action="{{ route('superadmin.admins.supprimer', $admin) }}" style="display: inline-block; margin-left: 5px;" onsubmit="return confirm('Confirmez-vous la suppression de cet administrateur ? Cette action est irréversible.');">
+                                <form method="POST" action="{{ route('superadmin.admins.supprimer', $admin) }}" style="display: inline-block; margin-left: 5px;">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-sm btn-danger" title="Supprimer" style="padding: 6px 10px; border-radius: 6px; background:#ef4444; border-color:#ef4444; color:#fff;">

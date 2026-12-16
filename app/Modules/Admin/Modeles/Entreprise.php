@@ -45,6 +45,7 @@ class Entreprise extends Model
         // La case que l'entreprise coche elle-même dans ses paramètres.
         'comptabilite_activee',
         'masquer_ruptures_vente',
+        'mode_remise',
         'afficher_solde_client_facture',
         // `attributions` ne figure PAS ici, et c'est délibéré : c'est ce que
         // le superadministrateur accorde. Assignable en masse, le formulaire
@@ -86,6 +87,9 @@ class Entreprise extends Model
         'comptaflow_cle_indice',
         'comptaflow_cle_tournee_le',
         'comptaflow_rotation_echouee_le',
+        'comptaflow_cabinet_id',
+        'comptaflow_cabinet_nom',
+        'comptaflow_cabinet_membre',
         // Champs DGI / Fiscal
         'idu',
         'reference_cadastrale',
@@ -182,6 +186,35 @@ class Entreprise extends Model
             $entreprise->nom_normalise = $nom !== ''
                 ? mb_strtolower($nom, 'UTF-8')
                 : null;
+        });
+        // L'offre s'élargit (08/12/2026, propriétaire) : une entreprise passée
+        // de Business (3 points de vente) à une offre supérieure reçoit aussitôt
+        // les points de facturation que le portail déclare et que le quota
+        // avait laissés de côté, et sa fiche reprend ce que le portail détient.
+        // Sans attendre le relevé suivant, qui ignore un fichier déjà lu.
+        static::updated(function (self $entreprise): void {
+            if (! $entreprise->wasChanged('quota_points_de_vente')) {
+                return;
+            }
+            $avant = (int) $entreprise->getOriginal('quota_points_de_vente');
+            $apres = (int) $entreprise->quota_points_de_vente;
+            $elargi = $apres <= 0 ? $avant > 0 : ($avant > 0 && $apres > $avant);
+            if (! $elargi) {
+                return;
+            }
+            \Illuminate\Support\Facades\DB::afterCommit(function () use ($entreprise) {
+                try {
+                    app(\App\Modules\Admin\Services\PointsDeVentePortailService::class)->importer($entreprise->fresh());
+                    \App\Modules\Admin\Services\SynchronisationPortailFneService::reprendre($entreprise->fresh());
+                    // Un relevé frais de la fiche et des points, en arrière-plan.
+                    $login = $entreprise->fneCredential()->where('telechargement_actif', true)->value('ncc_associe');
+                    if ($login) {
+                        \App\Modules\Admin\Services\ScraperPortailFneService::lancerPourLogin($login, true);
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('[portail FNE] reprise après changement d\'offre impossible', ['entreprise' => $entreprise->id, 'erreur' => $e->getMessage()]);
+                }
+            });
         });
     }
 
@@ -284,6 +317,44 @@ class Entreprise extends Model
     }
 
     /** Les entreprises actives : tout sauf la corbeille. */
+    /**
+     * Les entreprises qui ont porté ce nom (14/12/2026) : HEIBN, renommée
+     * « GLOIRE DISTRIBUSTION SARL 2 » depuis ses paramètres, semblait avoir
+     * disparu. Le traceur d'actions note chaque renommage.
+     *
+     * @return array<int, int>
+     */
+    public static function idsParAncienNom(string $terme): array
+    {
+        $terme = trim($terme);
+        if ($terme === '' || ! \App\Support\Structure::aTable('journal_audit')) {
+            return [];
+        }
+
+        return \App\Modules\Admin\Modeles\JournalAudit::where('action', 'modification_entreprise')->where('entite', 'Entreprise')
+            ->where(fn ($q) => $q->where('description', 'like', '%nom : %' . $terme . '%')
+                ->orWhere('nouvelle_valeur', 'like', '%nom : %' . $terme . '%'))
+            ->pluck('entite_id')->filter()->unique()->values()->all();
+    }
+
+    /**
+     * L'entreprise travaille déjà (15/12/2026) : des ventes ou des achats —
+     * factures FNE intégrées, passées en écriture avec leurs comptes. Le
+     * bandeau « Configurez votre métier » n'a plus lieu d'être.
+     */
+    public function dejaEnActivite(): bool
+    {
+        return \Illuminate\Support\Facades\Cache::remember('entreprise:en-activite:' . $this->id, now()->addMinutes(30), function () {
+            $sites = \Illuminate\Support\Facades\DB::table('points_de_vente')->where('entreprise_id', $this->id)->pluck('id');
+            if ($sites->isEmpty()) {
+                return false;
+            }
+
+            return \Illuminate\Support\Facades\DB::table('ventes')->whereIn('point_de_vente_id', $sites)->exists()
+                || \Illuminate\Support\Facades\DB::table('achats')->whereIn('point_de_vente_id', $sites)->exists();
+        });
+    }
+
     public function scopeHorsCorbeille($query)
     {
         return $query->whereNull('corbeille_le');
@@ -771,6 +842,16 @@ class Entreprise extends Model
         return $manquants;
     }
 
+    /**
+     * La normalisation FNE est-elle activée pour l'entreprise ? Une clé FNE
+     * (test ou réelle) posée par le superadmin. Seules ces entreprises ont le
+     * timbre de quittance actif d'office (30/11/2026, propriétaire).
+     */
+    public function normalisationFneActivee(): bool
+    {
+        return (bool) $this->fneCredential?->estConfiguree();
+    }
+
     public function peutNormaliser(): bool
     {
         return $this->elementsNormalisationManquants() === [];
@@ -809,7 +890,8 @@ class Entreprise extends Model
         // comptabilité ouverte ne suffit plus à les proposer.
         'immobilisations'      => 'Immobilisations — biens, dotations et cessions',
         'balance'              => 'Balance de contrôle — accordée à part : la balance se tient dans Comptaflow',
-        'apporteurs'           => 'Gestion des apporteurs — tiers payants distincts des bénéficiaires de soins',
+        // Renommée le 24/11/2026 (propriétaire) : « Prestataires ».
+        'apporteurs'           => 'Prestataires externes et patients — le prestataire (hôpital, clinique) paie, les patients sont rattachés à la facture',
     ];
 
     /** La balance de contrôle est-elle accordée à cette entreprise ? */
@@ -1028,7 +1110,7 @@ class Entreprise extends Model
         'tiers'           => 'Tiers',
         'rapports'        => 'Rapports',
         'b2b'             => 'B2B',
-        'fne'             => 'Fiscalité & DGI',
+        'fne'             => 'FNE DGI',
     ];
 
     public static function libelleModule(string $module): string

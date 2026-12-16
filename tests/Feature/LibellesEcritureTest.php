@@ -119,7 +119,36 @@ class LibellesEcritureTest extends TestCase
 
         ComptabiliteService::genererEcrituresVente($vente, 0, 'Crédit');
 
-        $this->assertSame('Vente de marchandises', $this->operation('FactureVente')->libelle_general);
+        // 25/11/2026 (propriétaire) : « Fact n° {numéro} / libellé de l'opération ».
+        $this->assertSame('Fact n° ' . $vente->numero_facture . ' / Vente de Ciment 50 kg', $this->operation('FactureVente')->libelle_general);
+    }
+
+    public function test_une_facture_certifiee_porte_le_numero_fne_sans_le_ncc(): void
+    {
+        $vente = $this->vente();
+        $vente->forceFill(['numero_fne' => '2196217J26000000123'])->saveQuietly();
+
+        ComptabiliteService::genererEcrituresVente($vente->fresh(), 7670, 'Espèces');
+
+        $this->assertSame('Fact n° 26000000123 / Vente de Ciment 50 kg', $this->operation('FactureVente')->libelle_general);
+        $this->assertSame('Rglt/Fact n° 26000000123 / Vente de Ciment 50 kg',
+            EcritureComptable::where('compte_debit', '571000')->value('libelle'));
+    }
+
+    public function test_trop_d_articles_donne_vente_selon_la_facture(): void
+    {
+        $vente = $this->vente();
+        $modele = $vente->details->first();
+        foreach (range(1, 12) as $i) {
+            $copie = $modele->replicate();
+            $copie->libelle_virtuel = "Article au nom assez long numéro {$i}";
+            $copie->produit_id = null;
+            $copie->save();
+        }
+
+        ComptabiliteService::genererEcrituresVente($vente->fresh(), 0, 'Crédit');
+
+        $this->assertSame('Vente selon Fact n° ' . $vente->numero_facture, $this->operation('FactureVente')->libelle_general);
     }
 
     public function test_sans_gabarit_les_lignes_de_vente_gardent_l_ancien_libelle(): void
@@ -129,12 +158,12 @@ class LibellesEcritureTest extends TestCase
         ComptabiliteService::genererEcrituresVente($vente, 0, 'Crédit');
 
         $this->assertSame(
-            $vente->numero_facture . ' / Facturation Vente',
+            'Fact n° ' . $vente->numero_facture . ' / Vente de Ciment 50 kg',
             EcritureComptable::where('compte_debit', '411000')->value('libelle')
         );
 
         $this->assertSame(
-            $vente->numero_facture . ' / TVA Collectée Vente',
+            'Fact n° ' . $vente->numero_facture . ' / Vente de Ciment 50 kg',
             EcritureComptable::where('compte_credit', '443100')->value('libelle')
         );
     }
@@ -145,9 +174,10 @@ class LibellesEcritureTest extends TestCase
 
         ComptabiliteService::genererEcrituresAchat($achat, 0, 'Crédit');
 
-        $this->assertSame('Achat de marchandises', $this->operation('FactureAchat')->libelle_general);
+        // 25/11/2026 : « Fact n° » pour les achats aussi.
+        $this->assertSame('Fact n° ' . $achat->numero_facture . ' / Achat de Ciment 50 kg', $this->operation('FactureAchat')->libelle_general);
         $this->assertSame(
-            $achat->numero_facture . ' / Facturation Achat',
+            'Fact n° ' . $achat->numero_facture . ' / Achat de Ciment 50 kg',
             EcritureComptable::where('compte_credit', '401000')->value('libelle')
         );
     }
@@ -165,7 +195,7 @@ class LibellesEcritureTest extends TestCase
 
         $libelle = EcritureComptable::where('compte_debit', '571000')->value('libelle');
 
-        $this->assertSame('Rglt/' . $vente->numero_facture . '/Vente Ciment 50 kg', $libelle);
+        $this->assertSame('Rglt/Fact n° ' . $vente->numero_facture . ' / Vente de Ciment 50 kg', $libelle);
         $this->assertStringNotContainsString('//', (string) $libelle);
     }
 
@@ -221,7 +251,17 @@ class LibellesEcritureTest extends TestCase
         $achat = $this->achat();
         ComptabiliteService::genererEcrituresAchat($achat, 0, 'Crédit');
 
-        $this->assertSame('Achat de marchandises', $this->operation('FactureAchat')->libelle_general);
+        $this->assertSame('Fact n° ' . $achat->numero_facture . ' / Achat de Ciment 50 kg', $this->operation('FactureAchat')->libelle_general);
+    }
+
+    public function test_une_facture_d_achat_du_portail_porte_le_numero_fne_du_fournisseur_sans_son_ncc(): void
+    {
+        $achat = $this->achat();
+        $achat->forceFill(['numero_facture_fournisseur' => '1864699A26000000077'])->saveQuietly();
+
+        ComptabiliteService::genererEcrituresAchat($achat->fresh(), 0, 'Crédit');
+
+        $this->assertSame('Fact n° 26000000077 / Achat de Ciment 50 kg', $this->operation('FactureAchat')->libelle_general);
     }
 
     /**
@@ -249,7 +289,7 @@ class LibellesEcritureTest extends TestCase
         $vente = $this->vente(['client_id' => null]);
         ComptabiliteService::genererEcrituresVente($vente, 0, 'Crédit');
 
-        $this->assertSame('Vente de marchandises', $this->operation('FactureVente')->libelle_general);
+        $this->assertSame('Fact n° ' . $vente->numero_facture . ' / Vente de Ciment 50 kg', $this->operation('FactureVente')->libelle_general);
     }
 
     /**
@@ -297,7 +337,7 @@ class LibellesEcritureTest extends TestCase
         $vente = $this->vente();
         ComptabiliteService::genererEcrituresVente($vente, 0, 'Crédit');
 
-        $this->assertSame('Vente de marchandises', $this->operation('FactureVente')->libelle_general);
+        $this->assertSame('Fact n° ' . $vente->numero_facture . ' / Vente de Ciment 50 kg', $this->operation('FactureVente')->libelle_general);
     }
 
     // ── L'écran de paramétrage ──────────────────────────────────────

@@ -177,12 +177,21 @@ class ProduitControleur
             ? \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
                 ->find($categorieId)?->pointsDeVente()->pluck('points_de_vente.id')->all() ?? []
             : [];
-        // Un article créé sur un site y est toujours référencé ; si sa catégorie
-        // est affectée à d'autres sites dans les paramètres, ils s'y ajoutent
-        // sans jamais écarter le site de création.
-        $sitesReferences = $sitesCategorie !== []
-            ? array_values(array_unique(array_merge($sitesCategorie, array_filter([$defaultPdvId]))))
-            : array_filter([$defaultPdvId]);
+        // Un article stockable n'est référencé que sur le site où on le crée
+        // (14/12/2026, propriétaire : « une entrée dans un point de vente reste
+        // dans ce point de vente »). Les sites de sa catégorie le référençaient
+        // tous : créé à Abengourou dans « POISSON », partagée avec Mbatto, il
+        // apparaissait au stock, à l'inventaire et en caisse de Mbatto. Il
+        // gagne un autre site par un mouvement (transfert, achat, entrée).
+        $sitesReferences = $defaultPdvId ? [(int) $defaultPdvId] : $sitesCategorie;
+        if ($categorieId && $sitesCategorie === [] && $defaultPdvId) {
+            \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->find($categorieId)?->pointsDeVente()->sync([(int) $defaultPdvId]);
+        }
+        if ($categorieId && $sitesCategorie === [] && $defaultPdvId) {
+            \App\Modules\Admin\Modeles\Categorie::where('entreprise_id', $entreprise->id)
+                ->find($categorieId)?->pointsDeVente()->syncWithoutDetaching([(int) $defaultPdvId]);
+        }
 
         /*
          * La fiche s'ouvre à zéro partout, et la quantité de départ entre par
@@ -559,6 +568,11 @@ class ProduitControleur
     public function fiche(Produit $produit): View
     {
         abort_unless($produit->entreprise_id === Auth::user()->entreprise_id, 404);
+
+        // Un membre affecté n'ouvre que les articles de son site (audit du 23/11/2026).
+        if ($site = \App\Modules\Admin\Services\SiteAutorise::siteImpose()) {
+            abort_unless(Produit::whereKey($produit->id)->visiblesAuSite($site)->exists(), 404);
+        }
 
         $produit->load(['category', 'sousCategorieRelation', 'stocks.pointDeVente', 'detailsLibres']);
 

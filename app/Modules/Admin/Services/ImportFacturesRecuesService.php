@@ -174,6 +174,9 @@ class ImportFacturesRecuesService
 
         foreach ($fichiers as $chemin) {
             $resultat = $this->importerFichier($chemin);
+            // Quand le fichier a été déposé : chaque dépôt notifie, même identique (23/11/2026).
+            $resultat['chemin'] = $chemin;
+            $resultat['depose_le'] = @filemtime($chemin) ?: null;
 
             $rapport['details'][] = $resultat;
             $cle = match ($resultat['statut']) {
@@ -532,6 +535,14 @@ class ImportFacturesRecuesService
 
         $valeurs['est_rne'] = (bool) ($brute['isRne'] ?? false);
 
+        // La liste du portail (15/12/2026) : « Factures FNE à intégrer » et
+        // l'écran des achats ne retiennent que `received`. Laissée vide, aucune
+        // facture d'achat relevée n'y apparaissait — seules les ventes, dont
+        // l'import écrit `issued`, arrivaient.
+        if (\App\Support\Structure::aColonne('portail_fne_factures_recues', 'liste_portail')) {
+            $valeurs['liste_portail'] = 'received';
+        }
+
         $valeurs['date_facture'] = $this->lireHorodatage($brute['date'] ?? null);
 
         // L'émetteur : `company` pour un relevé de factures reçues. Le NCC est
@@ -821,10 +832,7 @@ class ImportFacturesRecuesService
             return null;
         }
 
-        return Entreprise::query()
-            ->whereNotNull('ncc')
-            ->get()
-            ->first(fn (Entreprise $e) => PortailFneFactureRecue::nccComparable($e->ncc) === $recherche);
+        return EntreprisePortailFne::pour($login);
     }
 
     /**

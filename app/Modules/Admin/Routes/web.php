@@ -23,9 +23,12 @@ use App\Modules\Admin\Controleurs\SuperadminNettoyageControleur;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('admin')
-    ->middleware(['auth', 'role:admin', 'habilitation', 'apercu.readonly', 'periode', 'abonnement.actif', 'piece.unique'])
+    ->middleware(['auth', 'role:admin', 'habilitation', 'apercu.readonly', 'periode', 'abonnement.actif', 'piece.unique', 'piece.du_site'])
     ->name('admin.')
     ->group(function () {
+        // Changer d'entreprise dans un groupe activé (23/11/2026).
+        Route::post('/entreprise/changer/{entreprise}', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'changer'])->name('entreprise.changer');
+
 
         // Tableau de bord
         Route::get('/', [AdminControleur::class, 'tableauDeBord'])->name('tableau_de_bord');
@@ -34,10 +37,33 @@ Route::prefix('admin')
         // ── Ventes ──
         Route::prefix('ventes')->name('ventes.')->middleware(['modules:ventes', 'inscription.complete'])->group(function () {
             Route::get('/nouvelle', [VenteControleur::class, 'nouvelle'])->name('nouvelle');
+            // Les brouillons de vente (24/11/2026).
+            Route::get('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'index'])->name('brouillons');
+            Route::post('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'enregistrer'])->name('brouillons.enregistrer');
+            Route::delete('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'supprimer'])->name('brouillons.supprimer');
+            Route::get('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'voir'])->name('brouillons.voir');
+            Route::post('/brouillons/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturerLot'])->name('brouillons.facturer_lot');
+            Route::post('/brouillons/{brouillon}/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturer'])->name('brouillons.facturer');
+            Route::post('/{vente}/dupliquer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'dupliquer'])->name('dupliquer');
+            // Les récurrences (30/11/2026).
+            Route::get('/recurrences', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'index'])->name('recurrences');
+            Route::post('/recurrences', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'enregistrer'])->name('recurrences.enregistrer');
+            Route::put('/recurrences/{recurrence}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'modifier'])->name('recurrences.modifier');
+            Route::delete('/recurrences/{recurrence}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'supprimer'])->name('recurrences.supprimer');
+            Route::post('/duplication-lot', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'dupliquerLot'])->name('duplication_lot');
+            Route::put('/duplication-lot/{lot}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'modifierLot'])->name('duplication_lot.modifier');
+            Route::delete('/duplication-lot/{lot}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'supprimerLot'])->name('duplication_lot.supprimer');
             // La dernière facture du vendeur, pour qui n'a pas la liste (20/10/2026).
             Route::get('/derniere-facture', [VenteControleur::class, 'derniereFacture'])->name('derniere');
             Route::post('/enregistrer', [VenteControleur::class, 'enregistrer'])->name('enregistrer');
             Route::get('/factures', [VenteControleur::class, 'factures'])->name('factures');
+            // Les factures émises sur le portail FNE, hors de Selflow (23/11/2026).
+            Route::get('/portail-fne', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'index'])->name('portail_fne.index');
+            Route::post('/portail-fne/integrer-pretes', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'integrerPretes'])->name('portail_fne.integrer_pretes');
+            Route::post('/portail-fne/integrer-en-arriere-plan', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'lancerEnArrierePlan'])->name('portail_fne.arriere_plan');
+            Route::get('/portail-fne/integration-etat', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'etatArrierePlan'])->name('portail_fne.etat');
+            Route::post('/portail-fne/{facture}/integrer', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'integrer'])->name('portail_fne.integrer');
+            Route::post('/portail-fne/{facture}/ignorer', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'ignorer'])->name('portail_fne.ignorer');
             Route::get('/factures/rechercher', [VenteControleur::class, 'rechercherFacturesPourAvoir'])->name('factures.rechercher');
             Route::post('/factures/fne/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserVentes'])->name('factures.fne.actualiser');
             Route::get('/factures/fne/actualiser/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationVentes'])->name('factures.fne.actualiser.statut');
@@ -63,12 +89,17 @@ Route::prefix('admin')
             Route::post('/{vente}/normaliser', [VenteControleur::class, 'normaliser'])->name('normaliser');
             // Workflow Devis → Commande → Facture
             Route::post('/{vente}/envoyer', [VenteControleur::class, 'envoyer'])->name('envoyer');
+            // La facture envoyée au client par e-mail, en PDF (23/11/2026).
+            Route::post('/{vente}/envoyer-par-email', [VenteControleur::class, 'envoyerParEmail'])->middleware('throttle:10,1')->name('envoyer_email');
             Route::post('/{vente}/convertir-commande', [VenteControleur::class, 'convertirEnCommande'])->name('convertir.commande');
             Route::post('/{vente}/convertir-facture', [VenteControleur::class, 'convertirEnFacture'])->name('convertir.facture');
             // Ce qui rend un devis opposable : son terme, et l'accord du client
             Route::post('/{vente}/accepter', [VenteControleur::class, 'accepterOffre'])->name('accepter');
             Route::post('/{vente}/prolonger', [VenteControleur::class, 'prolongerOffre'])->name('prolonger');
             Route::delete('/{vente}/supprimer', [VenteControleur::class, 'supprimer'])->name('supprimer');
+            // Supprimer une facture saisie par erreur, administrateur seulement (30/11/2026).
+            Route::delete('/{vente}/supprimer-facture', [VenteControleur::class, 'supprimerFacture'])->name('supprimer_facture');
+            Route::post('/{vente}/normaliser-robot', [\App\Modules\Admin\Controleurs\NormalisationRobotControleur::class, 'demander'])->name('normaliser_robot');
             // Bon de Livraison
             Route::get('/{vente}/livraison/creer', [BonLivraisonControleur::class, 'creerDepuisBC'])->name('livraison.creer');
             Route::post('/{vente}/livraison/enregistrer', [BonLivraisonControleur::class, 'enregistrer'])->name('livraison.enregistrer');
@@ -82,6 +113,20 @@ Route::prefix('admin')
         Route::prefix('achats')->name('achats.')->middleware(['modules:achats', 'inscription.complete'])->group(function () {
 
             Route::get('/nouveau', [AchatControleur::class, 'nouveau'])->name('nouveau');
+            // Les brouillons d'achat et le duplicata (30/11/2026).
+            Route::get('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonAchatControleur::class, 'index'])->name('brouillons');
+            Route::post('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonAchatControleur::class, 'enregistrer'])->name('brouillons.enregistrer');
+            Route::delete('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonAchatControleur::class, 'supprimer'])->name('brouillons.supprimer');
+            Route::get('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonAchatControleur::class, 'voir'])->name('brouillons.voir');
+            Route::post('/{achat}/dupliquer', [\App\Modules\Admin\Controleurs\BrouillonAchatControleur::class, 'dupliquer'])->name('dupliquer');
+            // Les récurrences (30/11/2026).
+            Route::get('/recurrences', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'index'])->name('recurrences');
+            Route::post('/recurrences', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'enregistrer'])->name('recurrences.enregistrer');
+            Route::put('/recurrences/{recurrence}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'modifier'])->name('recurrences.modifier');
+            Route::delete('/recurrences/{recurrence}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'supprimer'])->name('recurrences.supprimer');
+            Route::post('/duplication-lot', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'dupliquerLot'])->name('duplication_lot');
+            Route::put('/duplication-lot/{lot}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'modifierLot'])->name('duplication_lot.modifier');
+            Route::delete('/duplication-lot/{lot}', [\App\Modules\Admin\Controleurs\RecurrenceFactureControleur::class, 'supprimerLot'])->name('duplication_lot.supprimer');
             Route::post('/enregistrer', [AchatControleur::class, 'enregistrer'])->name('enregistrer');
             Route::get('/factures', [AchatControleur::class, 'factures'])->name('factures');
             Route::post('/factures/fne/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserAchats'])->name('factures.fne.actualiser');
@@ -100,6 +145,7 @@ Route::prefix('admin')
             Route::get('/facture/{achat}/bapa', [AchatControleur::class, 'imprimerBapa'])->name('bapa');
             Route::post('/{achat}/confirmer', [AchatControleur::class, 'confirmerCommande'])->name('confirmer');
             Route::post('/{achat}/annuler-commande', [AchatControleur::class, 'annulerCommande'])->name('annuler_commande');
+            Route::delete('/{achat}/supprimer-facture', [AchatControleur::class, 'supprimerFacture'])->name('supprimer_facture');
             Route::post('/{achat}/facturer', [AchatControleur::class, 'facturer'])->name('facturer');
             Route::post('/{achat}/normaliser', [AchatControleur::class, 'normaliser'])->name('normaliser');
             Route::post('/{achat}/fne', [\App\Modules\Admin\Controleurs\FneControleur::class, 'attacherFneAchat'])->name('fne.attacher');
@@ -150,6 +196,10 @@ Route::prefix('admin')
         Route::prefix('stock')->name('stock.')->middleware('modules:stock')->group(function () {
             Route::get('/', [StockControleur::class, 'index'])->name('index');
             Route::get('/mouvements', [StockControleur::class, 'mouvements'])->name('mouvements');
+            // Les mouvements qu'appellent les factures reprises du portail FNE.
+            Route::get('/propositions', [\App\Modules\Admin\Controleurs\PropositionStockControleur::class, 'index'])->name('propositions');
+            Route::post('/propositions/{proposition}/valider', [\App\Modules\Admin\Controleurs\PropositionStockControleur::class, 'valider'])->name('propositions.valider');
+            Route::post('/propositions/{proposition}/refuser', [\App\Modules\Admin\Controleurs\PropositionStockControleur::class, 'refuser'])->name('propositions.refuser');
             Route::get('/rebut', [StockControleur::class, 'rebut'])->name('rebut');
 
             // Inventaire physique : le comptage, et l'ecart qu'il produit.
@@ -317,6 +367,8 @@ Route::prefix('admin')
             Route::get('/factures', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'factures'])->name('factures');
             Route::get('/factures/donnees', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'facturesJson'])->name('factures.donnees');
             Route::post('/avoirs/actualiser', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserAvoirs'])->name('avoirs.actualiser');
+            Route::post('/actualiser-tout', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'actualiserTout'])->name('actualiser_tout');
+            Route::get('/actualiser-tout/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationTout'])->name('actualiser_tout.statut');
             Route::get('/avoirs/actualiser/statut', [\App\Modules\Admin\Controleurs\FneDashboardControleur::class, 'statutActualisationAvoirs'])->name('avoirs.actualiser.statut');
             // L'ecran des stickers a ete retire le 25/09/2026, a la demande du
             // proprietaire : « Gestion FNE » porte deja le solde, la provision
@@ -516,8 +568,32 @@ Route::prefix('admin')
             });
         });
 
+        // Prestataires externes d'un laboratoire (24/11/2026).
+        Route::get('/prestataires-externes', [\App\Modules\Admin\Controleurs\PrestataireExterneControleur::class, 'index'])->name('prestataires_externes.index');
+
+        // Les passages en salon (30/11/2026, FOR MEN, module sur mesure « passages »).
+        Route::prefix('passages')->name('passages.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'index'])->name('index');
+            Route::post('/', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'creer'])->name('creer');
+            Route::get('/regler', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'regler'])->name('regler');
+            Route::post('/encaisser', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'encaisser'])->name('encaisser');
+            Route::get('/{passage}', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'voir'])->whereNumber('passage')->name('voir');
+            Route::post('/{passage}/lignes', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'ajouterLigne'])->name('lignes.ajouter');
+            Route::put('/{passage}/lignes/{ligne}', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'modifierLigne'])->name('lignes.modifier');
+            Route::delete('/{passage}/lignes/{ligne}', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'supprimerLigne'])->name('lignes.supprimer');
+            Route::post('/{passage}/annuler', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'annuler'])->name('annuler');
+        });
+
+        // Les prestataires d'une entreprise de service (23/11/2026, module sur mesure).
+        Route::prefix('prestataires')->name('intervenants.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\IntervenantControleur::class, 'index'])->name('index');
+            Route::post('/', [\App\Modules\Admin\Controleurs\IntervenantControleur::class, 'creer'])->name('creer');
+            Route::post('/{intervenant}/basculer', [\App\Modules\Admin\Controleurs\IntervenantControleur::class, 'basculer'])->name('basculer');
+        });
+
         Route::prefix('clients')->name('clients.')->group(function () {
             Route::get('/', [ClientControleur::class, 'index'])->name('index');
+            Route::get('/divers/noms', [ClientControleur::class, 'nomsDivers'])->name('noms_divers');
             Route::post('/', [ClientControleur::class, 'creer'])->name('creer');
             Route::put('/{client}', [ClientControleur::class, 'modifier'])->name('modifier');
             Route::delete('/{client}', [ClientControleur::class, 'supprimer'])->name('supprimer');
@@ -541,6 +617,7 @@ Route::prefix('admin')
         // ── Paramètres entreprise ──
         Route::get('/entreprise/parametres', [EntrepriseControleur::class, 'parametres'])->name('entreprise.parametres');
         Route::put('/entreprise/parametres', [EntrepriseControleur::class, 'enregistrerParametres'])->name('entreprise.parametres.enregistrer');
+        Route::post('/entreprise/parametres/relever-fiche', [EntrepriseControleur::class, 'releverFicheFne'])->name('entreprise.parametres.relever-fiche');
         Route::put('/entreprise/categories/{categorie}', [EntrepriseControleur::class, 'modifierCategorieProduit'])->name('entreprise.categories.modifier');
         Route::delete('/entreprise/categories/{categorie}', [EntrepriseControleur::class, 'supprimerCategorieProduit'])->name('entreprise.categories.supprimer');
         // Ces trois boutons appellent un service extérieur — la plateforme de
@@ -573,9 +650,20 @@ Route::prefix('admin')
         // ── Rapports ──
         Route::prefix('rapports')->name('rapports.')->group(function () {
             Route::get('/analyse-activite', [RapportControleur::class, 'analyseActivite'])->name('analyse_activite');
+            Route::get('/analyse-activite/pdf', [RapportControleur::class, 'exporterActivite'])->name('analyse_activite.pdf');
             Route::get('/analyse-prix', [RapportControleur::class, 'analysePrix'])->name('analyse_prix');
         });
     });
+
+// ── Temps d'affichage mesuré par le navigateur (24/11/2026) ──
+// Sans limiteur de débit (SF-261125-66BC70, 25/11/2026) : la mesure part de
+// chaque page, et le compteur du limiteur, rangé dans la table `cache`,
+// s'interbloquait sous MySQL (« Deadlock found when trying to get lock »).
+// La route ne fait qu'incrémenter un compteur pour l'utilisateur connecté.
+Route::post('/mesure-affichage', [\App\Modules\Admin\Controleurs\TempsAffichageControleur::class, 'noter'])
+    ->middleware(['auth'])
+    ->withoutMiddleware([\Illuminate\Routing\Middleware\ThrottleRequests::class])
+    ->name('mesure.affichage');
 
 // ── Visite guidee de premiere utilisation ──
 Route::prefix('admin/visite')
@@ -636,6 +724,8 @@ Route::prefix('superadmin')
     ->group(function () {
         Route::get('/', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'tableauDeBord'])->name('tableau_de_bord');
         Route::get('/entreprises', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'entreprises'])->name('entreprises');
+        Route::get('/entreprises/export/{format}', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'exporterEntreprises'])
+            ->whereIn('format', ['pdf', 'excel'])->name('entreprises.exporter');
         Route::get('/entreprises/creer', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'creerFormulaire'])->name('entreprises.creer');
         Route::post('/entreprises/creer', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'creer'])->name('entreprises.creer.enregistrer');
         Route::get('/entreprises/{entreprise}/modifier', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'modifierFormulaire'])->name('entreprises.modifier');
@@ -645,6 +735,7 @@ Route::prefix('superadmin')
         Route::get('/entreprises/{entreprise}/parcours', [\App\Modules\Admin\Controleurs\SouscriptionControleur::class, 'indexPour'])->name('entreprises.parcours');
         Route::post('/entreprises/{entreprise}/parcours/{etape}', [\App\Modules\Admin\Controleurs\SouscriptionControleur::class, 'enregistrerPour'])
             ->whereNumber('etape')->name('entreprises.parcours.enregistrer');
+        Route::post('/entreprises/valider-inscriptions', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'validerInscriptions'])->name('entreprises.valider_inscriptions');
         Route::post('/entreprises/{entreprise}/valider-inscription', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'validerInscription'])->name('entreprises.valider_inscription');
         Route::post('/entreprises/{entreprise}/refuser-inscription', [\App\Modules\Admin\Controleurs\SuperadminControleur::class, 'refuserInscription'])->name('entreprises.refuser_inscription');
         Route::post('/entreprises/{entreprise}/reactiver-abonnement', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'reactiver'])->name('entreprises.reactiver_abonnement');
@@ -689,6 +780,10 @@ Route::prefix('superadmin')
         });
 
         // ── Referentiel de preparametrage (consultation seule) ──
+        // Mots et libellés qui classent les articles (30/11/2026).
+        Route::get('/mots-cles', [\App\Modules\Admin\Controleurs\SuperadminMotsClesControleur::class, 'index'])->name('mots_cles.index');
+        Route::post('/mots-cles', [\App\Modules\Admin\Controleurs\SuperadminMotsClesControleur::class, 'ajouter'])->name('mots_cles.ajouter');
+        Route::delete('/mots-cles/{motCle}', [\App\Modules\Admin\Controleurs\SuperadminMotsClesControleur::class, 'retirer'])->name('mots_cles.retirer');
         Route::prefix('referentiel')->name('referentiel.')->group(function () {
             Route::get('/', [\App\Modules\Admin\Controleurs\SuperadminReferentielControleur::class, 'index'])->name('index');
             Route::get('/{code}', [\App\Modules\Admin\Controleurs\SuperadminReferentielControleur::class, 'profil'])->name('profil');
@@ -736,6 +831,8 @@ Route::prefix('superadmin')
             Route::post('/{entreprise}/renouveler-cle', [SuperadminLiaisonControleur::class, 'renouvelerLaCle'])->middleware('throttle:plateforme')->name('renouveler_cle');
             Route::delete('/{entreprise}/delierEntreprise', [SuperadminLiaisonControleur::class, 'delierEntreprise'])->name('delierEntreprise');
             Route::post('/{entreprise}/verifier', [SuperadminLiaisonControleur::class, 'verifierLiaison'])->middleware('throttle:plateforme')->name('verifier');
+            // Affecter le dossier Comptaflow à un cabinet, ou à un membre du cabinet (24/11/2026).
+            Route::post('/{entreprise}/cabinet', [SuperadminLiaisonControleur::class, 'affecterAuCabinet'])->middleware('throttle:plateforme')->name('affecter_cabinet');
         });
 
         // ── Gestion des clés FNE (DGI) ──
@@ -758,12 +855,16 @@ Route::prefix('superadmin')
             // choix de l'entreprise : il se reporte ici, avec les clés.
             Route::post('/{entreprise}/timbre', [\App\Modules\Admin\Controleurs\SuperadminFneControleur::class, 'basculerTimbre'])->name('timbre');
             Route::post('/{entreprise}/telechargement', [\App\Modules\Admin\Controleurs\SuperadminFneControleur::class, 'basculerTelechargement'])->name('telechargement');
+            Route::post('/{entreprise}/portail', [\App\Modules\Admin\Controleurs\SuperadminFneControleur::class, 'choisirPortail'])->name('portail');
+            Route::post('/{entreprise}/route-normalisation', [\App\Modules\Admin\Controleurs\SuperadminFneControleur::class, 'choisirRouteNormalisation'])->name('route_normalisation');
         });
 
         // ── Paiements d'abonnement déclarés par référence (16/10/2026) ──
         Route::prefix('paiements')->name('paiements.')->group(function () {
             Route::get('/', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'index'])->name('index');
             Route::put('/{paiement}', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'traiter'])->name('traiter');
+            Route::post('/entreprises/{entreprise}/prolonger', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'prolonger'])->name('prolonger');
+            Route::post('/entreprises/{entreprise}/message', [\App\Modules\Admin\Controleurs\SuperadminPaiementControleur::class, 'message'])->name('message');
         });
 
         // ── Configuration des passerelles de paiement ──
@@ -778,6 +879,46 @@ Route::prefix('superadmin')
             Route::post('/assistance', [\App\Modules\Admin\Controleurs\SuperadminPanneControleur::class, 'assistance'])->name('assistance');
             Route::post('/hors-ligne', [\App\Modules\Admin\Controleurs\SuperadminPanneControleur::class, 'horsLigne'])->name('hors_ligne');
             Route::post('/{panne}/corriger', [\App\Modules\Admin\Controleurs\SuperadminPanneControleur::class, 'corriger'])->name('corriger');
+        });
+
+        // ── Le robot du portail FNE, en direct (23/11/2026) ──
+        Route::get('/robot', [\App\Modules\Admin\Controleurs\SuperadminRobotControleur::class, 'index'])->name('robot.index');
+        Route::get('/robot/donnees', [\App\Modules\Admin\Controleurs\SuperadminRobotControleur::class, 'donnees'])->name('robot.donnees');
+        Route::get('/robot/retours', [\App\Modules\Admin\Controleurs\SuperadminRobotControleur::class, 'retours'])->name('robot.retours');
+        Route::get('/temps-affichage', [\App\Modules\Admin\Controleurs\TempsAffichageControleur::class, 'index'])->name('temps_affichage');
+
+        // ── Groupes d'entreprises (23/11/2026) ──
+        Route::prefix('groupes')->name('groupes.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'index'])->name('index');
+            Route::post('/', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'creer'])->name('creer');
+            Route::post('/{groupe}', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'enregistrer'])->name('enregistrer');
+            Route::post('/{groupe}/basculer', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'basculer'])->name('basculer');
+            Route::delete('/{groupe}', [\App\Modules\Admin\Controleurs\GroupeEntreprisesControleur::class, 'supprimer'])->name('supprimer');
+        });
+
+        // ── Identité des entreprises, pour le support (24/11/2026) ──
+        Route::get('/identites', [\App\Modules\Admin\Controleurs\IdentiteEntrepriseControleur::class, 'index'])->name('identites.index');
+        Route::post('/identites/{entreprise}', [\App\Modules\Admin\Controleurs\IdentiteEntrepriseControleur::class, 'enregistrer'])->name('identites.enregistrer');
+
+        // ── Selflow sur mesure (23/11/2026) ──
+        Route::prefix('sur-mesure')->name('sur_mesure.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'index'])->name('index');
+            Route::get('/procedure', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'procedure'])->name('procedure');
+            Route::get('/{entreprise}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'modifier'])->name('modifier');
+            Route::post('/{entreprise}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'enregistrer'])->name('enregistrer');
+            Route::post('/{entreprise}/verifier', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'verifier'])->name('verifier');
+            Route::post('/{entreprise}/serveur/{action}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'serveur'])
+                ->whereIn('action', ['sous_domaine', 'domaine', 'ssl'])->name('serveur');
+            Route::get('/{entreprise}/apercu/{page}', [\App\Modules\Admin\Controleurs\EspaceSurMesureControleur::class, 'apercu'])
+                ->whereIn('page', ['accueil', 'connexion'])->name('apercu');
+        });
+
+        // ── Demandes de démo de la page d'accueil (23/11/2026) ──
+        Route::prefix('demos')->name('demos.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'index'])->name('index');
+            Route::post('/deposer', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'deposer'])->name('deposer');
+            Route::post('/appel', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'reglerAppel'])->name('appel');
+            Route::post('/{demande}/transmettre', [\App\Modules\Admin\Controleurs\DemoControleur::class, 'transmettre'])->name('transmettre');
         });
 
         // ── Vitrine publique (contenu de la page de presentation) ──
@@ -806,14 +947,35 @@ Route::prefix('superadmin')
 // Routes pour l'interface Caissier (Point de Vente)
 // ───────────────────────────────────────────────────────────────────────
 Route::prefix('caissier')
-    ->middleware(['auth', 'role:admin,caissier', 'caissier.acces', 'habilitation', 'apercu.readonly', 'periode', 'abonnement.actif', 'piece.unique'])
+    ->middleware(['auth', 'role:admin,caissier', 'caissier.acces', 'habilitation', 'apercu.readonly', 'periode', 'abonnement.actif', 'piece.unique', 'piece.du_site'])
     ->name('caissier.')
     ->group(function () {
         // Le tableau de bord du caissier est l'écran de caisse/nouvelle vente
         Route::get('/', [VenteControleur::class, 'nouvelle'])->name('tableau_de_bord');
 
+        // Les passages en salon pour le caissier du salon (01/12/2026, FOR MEN).
+        Route::prefix('passages')->name('passages.')->group(function () {
+            Route::get('/', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'index'])->name('index');
+            Route::post('/', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'creer'])->name('creer');
+            Route::get('/regler', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'regler'])->name('regler');
+            Route::post('/encaisser', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'encaisser'])->name('encaisser');
+            Route::get('/{passage}', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'voir'])->whereNumber('passage')->name('voir');
+            Route::post('/{passage}/lignes', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'ajouterLigne'])->name('lignes.ajouter');
+            Route::put('/{passage}/lignes/{ligne}', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'modifierLigne'])->name('lignes.modifier');
+            Route::delete('/{passage}/lignes/{ligne}', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'supprimerLigne'])->name('lignes.supprimer');
+            Route::post('/{passage}/annuler', [\App\Modules\Admin\Controleurs\PassageControleur::class, 'annuler'])->name('annuler');
+        });
+
         Route::prefix('ventes')->name('ventes.')->group(function () {
             Route::get('/nouvelle', [VenteControleur::class, 'nouvelle'])->name('nouvelle');
+            // Les brouillons de vente (24/11/2026).
+            Route::get('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'index'])->name('brouillons');
+            Route::post('/brouillons', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'enregistrer'])->name('brouillons.enregistrer');
+            Route::delete('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'supprimer'])->name('brouillons.supprimer');
+            Route::get('/brouillons/{brouillon}', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'voir'])->name('brouillons.voir');
+            Route::post('/brouillons/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturerLot'])->name('brouillons.facturer_lot');
+            Route::post('/brouillons/{brouillon}/facturer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'facturer'])->name('brouillons.facturer');
+            Route::post('/{vente}/dupliquer', [\App\Modules\Admin\Controleurs\BrouillonVenteControleur::class, 'dupliquer'])->name('dupliquer');
             // La dernière facture du vendeur, pour qui n'a pas la liste (20/10/2026).
             Route::get('/derniere-facture', [VenteControleur::class, 'derniereFacture'])->name('derniere');
             Route::post('/enregistrer', [VenteControleur::class, 'enregistrer'])->name('enregistrer');
@@ -894,6 +1056,10 @@ Route::get('/assistance/quitter', [\App\Modules\Admin\Controleurs\SuperadminSwit
 Route::post('/assistance/quitter', [\App\Modules\Admin\Controleurs\SuperadminSwitchControleur::class, 'quitter'])
     ->middleware('auth')
     ->name('assistance.quitter');
+
+Route::post('/notifications/tout-lire', [\App\Modules\Admin\Controleurs\NotificationControleur::class, 'toutLire'])
+    ->middleware('auth')
+    ->name('notifications.tout_lire');
 
 Route::post('/notifications/{notification}/lire', [\App\Modules\Admin\Controleurs\NotificationControleur::class, 'marquerLue'])
     ->middleware('auth')

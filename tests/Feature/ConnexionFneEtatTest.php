@@ -156,13 +156,34 @@ class ConnexionFneEtatTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/name="adresse" data-champ-portail\s+readonly/', $avant);
         $this->assertStringContainsString("Votre espace FNE n'a pas encore été relevé", $avant);
 
-        $this->releve(['email' => 'portail@dck.ci']);
+        $this->releve(['email' => 'portail@dck.ci', 'commune' => 'Cocody']);
         $page = $this->parametres();
-        foreach (Entreprise::CHAMPS_REPRIS_DU_PORTAIL_FNE as $champ) {
-            $this->assertMatchesRegularExpression('/name="' . $champ . '" data-champ-portail\s+readonly/', $page, "« {$champ} » n'est pas grisé.");
+        // Ce que le portail renseigne se grise…
+        foreach (['email', 'commune'] as $champ) {
+            $this->assertMatchesRegularExpression('/name="' . $champ . '" data-champ-portail="1"\s+readonly/', $page, "« {$champ} » n'est pas grisé.");
         }
+        // … ce qu'il laisse vide reste à saisir (24/11/2026, SAS'T : IDU,
+        // quartier, mentions… restaient vides ET verrouillés).
+        foreach (['idu', 'quartier', 'reference_cadastrale', 'proprietaire_local', 'pied_de_page_facture', 'facture_autres_mentions'] as $champ) {
+            $this->assertDoesNotMatchRegularExpression('/name="' . $champ . '" data-champ-portail="[01]"\s+readonly/', $page, "« {$champ} » est grisé alors que le portail ne le renseigne pas.");
+        }
+        $this->assertStringContainsString('Votre espace FNE ne renseigne pas : Quartier, IDU', $page);
+        $this->assertStringContainsString('Relever maintenant', $page);
         // Le RCCM, que le portail ne rend pas, reste à saisir.
         $this->assertDoesNotMatchRegularExpression('/name="rccm"[^>]*readonly/', $page);
+    }
+
+    public function test_relever_maintenant_dit_pourquoi_le_robot_ne_part_pas(): void
+    {
+        $this->entreprise->update(['possede_compte_fne' => true]);
+        $url = route('admin.entreprise.parametres.relever-fiche');
+
+        $this->actingAs($this->admin)->postJson($url)->assertStatus(422)
+            ->assertJson(['ok' => false])->assertJsonFragment(['message' => "Le mot de passe de votre espace FNE n'est pas encore enregistré chez nous : contactez l'assistance."]);
+
+        $this->acces(['ncc_associe' => '1864699A', 'acces_mot_de_passe' => 'mdp-espace', 'telechargement_actif' => false]);
+        $this->actingAs($this->admin)->postJson($url)->assertStatus(422)
+            ->assertJsonFragment(['message' => "Le relevé automatique de votre espace FNE n'est pas encore activé par l'assistance."]);
     }
 
     // ── La reprise du portail ────────────────────────────────────────
@@ -197,8 +218,18 @@ class ConnexionFneEtatTest extends TestCase
 
         $this->admin->unsetRelation('entreprise');
         $page = $this->parametres();
-        $this->assertStringContainsString('Le timbre de quittance est coché sur votre espace FNE.', $page);
+        $this->assertStringContainsString('>appliqué</span>', $page);
         $this->assertStringContainsString('Option BAPA de votre espace FNE : <strong>cochée</strong>', $page);
+    }
+
+    public function test_un_seuil_de_stickers_a_zero_au_portail_devient_5(): void
+    {
+        $this->entreprise->update(['possede_compte_fne' => true, 'sticker_solde_alerte' => 12]);
+        $this->releve(['sticker_solde_alerte' => 0]);
+
+        SynchronisationPortailFneService::reprendre($this->entreprise->fresh());
+
+        $this->assertSame(5, (int) $this->entreprise->fresh()->sticker_solde_alerte);
     }
 
     public function test_un_releve_muet_sur_le_timbre_ne_change_rien(): void
@@ -215,6 +246,8 @@ class ConnexionFneEtatTest extends TestCase
     public function test_decoche_sur_le_portail_decoche_dans_selflow_et_l_ecran_previent(): void
     {
         // Propriétaire, 08/10/2026 : coché → coché, décoché → décoché.
+        // Le timbre ne reste forcé que si la normalisation FNE est activée
+        // (30/11/2026) : ce n'est pas le cas ici.
         $this->entreprise->update(['possede_compte_fne' => true, 'timbre_quittance' => true, 'bapa' => true]);
         $this->releve(['timbre_quittance' => false, 'bapa' => false]);
 
@@ -226,8 +259,7 @@ class ConnexionFneEtatTest extends TestCase
 
         $this->admin->unsetRelation('entreprise');
         $page = $this->parametres();
-        $this->assertStringContainsString('Le timbre de quittance est décoché sur votre espace FNE', $page);
-        $this->assertStringContainsString('Il est nécessaire de garder cette case', $page);
+        $this->assertStringContainsString('non appliqué', $page);
 
         // Rien du BAPA dans l'écran d'achat, et le serveur le refuse.
         $nouvelAchat = $this->actingAs($this->admin)->withSession(['point_de_vente_actif_id' => $this->site->id])
@@ -240,13 +272,14 @@ class ConnexionFneEtatTest extends TestCase
             ->assertSessionHasErrors('type_facture');
     }
 
-    public function test_sans_compte_le_releve_ne_touche_a_rien(): void
+    /** 24/11/2026, propriétaire : « le système doit mettre à jour », compte déclaré ou non. */
+    public function test_sans_compte_declare_le_releve_met_les_coordonnees_a_jour(): void
     {
         $this->entreprise->update(['possede_compte_fne' => false, 'email' => 'moi@dck.ci']);
         $this->releve(['email' => 'portail@dck.ci']);
 
-        $this->assertSame([], SynchronisationPortailFneService::reprendre($this->entreprise->fresh()));
-        $this->assertSame('moi@dck.ci', $this->entreprise->fresh()->email);
+        $this->assertArrayHasKey('email', SynchronisationPortailFneService::reprendre($this->entreprise->fresh()));
+        $this->assertSame('portail@dck.ci', $this->entreprise->fresh()->email);
     }
 
     public function test_enregistrer_les_parametres_garde_les_valeurs_du_portail(): void

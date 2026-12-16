@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Plan Comptable')
-@section('topbar_titre', 'Comptabilité — Plan Comptable')
+@section('topbar_titre', 'Comptabilité · Plan Comptable')
 
 @section('contenu')
 <div class="page-header">
@@ -91,7 +91,7 @@
                         </td>
                         <td>
                             @if(isset($compte->source) && $compte->source === 'comptaflow')
-                                <span style="display:inline-flex; align-items:center; gap:5px; background:#dbeafe; color:#1d4ed8; padding:3px 9px; border-radius:20px; font-size:11px; font-weight:700;">
+                                <span style="display:inline-flex; align-items:center; gap:5px; background:#dbeafe; color:var(--marque-700, #1d4ed8); padding:3px 9px; border-radius:20px; font-size:11px; font-weight:700;">
                                     <i class="fas fa-sync" style="font-size:9px;"></i> COMPTAFLOW
                                 </span>
                             @else
@@ -109,8 +109,7 @@
                                         data-numero="{{ $compte->numero }}" data-libelle="{{ $compte->libelle }}">
                                     <i class="fas fa-pen"></i>
                                 </button>
-                                <form method="POST" action="{{ route('admin.comptabilite.supprimer_compte_comptable', $compte) }}" style="display:inline; margin:0;"
-                                      onsubmit="return confirm('Supprimer le compte {{ $compte->numero }} ? Il ne doit être employé nulle part.');">
+                                <form method="POST" action="{{ route('admin.comptabilite.supprimer_compte_comptable', $compte) }}" style="display:inline; margin:0;">
                                     @csrf @method('DELETE')
                                     <button type="submit" class="btn btn-outline btn-sm" title="Supprimer" style="padding:4px 8px; color:var(--danger); border-color:#fecaca;">
                                         <i class="fas fa-trash"></i>

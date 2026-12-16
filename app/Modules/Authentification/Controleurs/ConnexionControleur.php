@@ -19,6 +19,12 @@ class ConnexionControleur
      */
     public function afficher(): View
     {
+        // Selflow sur mesure (23/11/2026) : la page de connexion de l'entreprise.
+        $espace = \App\Modules\Admin\Modeles\EspaceSurMesure::courant();
+        if ($espace?->moduleActif('connexion')) {
+            return view('admin::sur-mesure.connexion', ['espace' => $espace]);
+        }
+
         return view('authentification::connexion');
     }
 
@@ -74,6 +80,18 @@ class ConnexionControleur
             ]);
         }
 
+        // Selflow sur mesure (23/11/2026) : à l'adresse d'une entreprise, seuls
+        // ses utilisateurs (et le superadministrateur) entrent. Même message
+        // qu'un mot de passe faux : l'adresse ne dit pas qui a un compte ailleurs.
+        $espace = \App\Modules\Admin\Modeles\EspaceSurMesure::courant();
+        if ($espace && ! Auth::user()->estSuperAdmin() && (int) Auth::user()->entreprise_id !== (int) $espace->entreprise_id) {
+            Auth::logout();
+            RateLimiter::hit($this->cléThrottling($request));
+            throw ValidationException::withMessages([
+                'connexion_erreur' => 'Les informations de connexion saisies sont incorrectes.',
+            ]);
+        }
+
         // Vérifier que le compte est actif
         if (Auth::user()->statut !== 'actif') {
             Auth::logout();
@@ -113,7 +131,7 @@ class ConnexionControleur
         return match ($role) {
             'superadmin' => redirect()->intended(route('superadmin.tableau_de_bord')),
             'admin'      => redirect()->intended(route('admin.tableau_de_bord')),
-            'caissier'   => redirect()->intended(route('caissier.tableau_de_bord')),
+            'caissier'   => redirect()->intended(\App\Modules\Authentification\Regles\Habilitations::accueil(Auth::user())),
             default      => redirect()->route('connexion'),
         };
     }

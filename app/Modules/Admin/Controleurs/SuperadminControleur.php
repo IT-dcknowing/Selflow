@@ -102,6 +102,87 @@ class SuperadminControleur
     /**
      * Liste complète des entreprises.
      */
+    /**
+     * Les entreprises, en PDF ou en Excel (23/11/2026), avec les filtres de
+     * l'écran (état, entreprise, NCC) : on exporte ce qu'on regarde.
+     */
+    public function exporterEntreprises(Request $request, string $format, \App\Modules\Admin\Services\DocumentPdfService $pdf): \Symfony\Component\HttpFoundation\Response
+    {
+        abort_unless(in_array($format, ['pdf', 'excel'], true), 404);
+
+        $etat = (string) $request->query('etat', 'tous');
+        $ncc = trim((string) $request->query('ncc', ''));
+        $requete = Entreprise::horsCorbeille()->with('fneCredential')->withCount(['pointsDeVente', 'utilisateurs', 'produits']);
+        match ($etat) {
+            'confirme' => $requete->where('statut', 'actif'),
+            'cree' => $requete->where('statut', 'en_attente'),
+            'echeances_10' => $requete->whereNotNull('abonnement_expire_le')->whereBetween('abonnement_expire_le', [now(), now()->addDays(10)]),
+            'echus' => $requete->whereNotNull('abonnement_expire_le')->where('abonnement_expire_le', '<', now()),
+            default => null,
+        };
+        if (filled($request->query('entreprise_id'))) {
+            $requete->whereKey($request->query('entreprise_id'));
+        }
+        if ($ncc !== '') {
+            $requete->where(fn ($q) => $q->where('ncc', 'like', '%' . $ncc . '%')
+                ->orWhereHas('fneCredential', fn ($c) => $c->where('ncc_associe', 'like', '%' . $ncc . '%')));
+        }
+
+        $lignes = $requete->orderBy('nom')->get()->values()->map(fn (Entreprise $e, $i) => [
+            'n' => $i + 1,
+            'nom' => $e->nom,
+            'ncc' => $e->ncc ?: '',
+            'rccm' => $e->rccm ?: '',
+            'regime' => $e->regime_imposition ?: '',
+            'gerant' => trim(($e->gerant_prenom ?? '') . ' ' . ($e->gerant_nom ?? '')),
+            'email' => $e->email ?: '',
+            'telephone' => $e->telephone ?: '',
+            'statut' => $e->statut === 'actif' ? 'Validée' : ($e->statut === 'en_attente' ? 'À valider' : ucfirst((string) $e->statut)),
+            'offre' => \App\Modules\Admin\Regles\Abonnements::libelle($e->plan_abonnement),
+            'echeance' => $e->abonnement_expire_le?->format('d/m/Y') ?? '',
+            'sites' => (int) $e->points_de_vente_count,
+            'utilisateurs' => (int) $e->utilisateurs_count,
+            'articles' => (int) $e->produits_count,
+            'fne' => $e->fneCredential ? 'Oui' : 'Non',
+            'creee' => $e->created_at?->format('d/m/Y') ?? '',
+        ]);
+
+        $titres = ['N°', 'Entreprise', 'NCC', 'RCCM', 'Régime', 'Gérant', 'E-mail', 'Téléphone', 'Statut', 'Offre', 'Échéance', 'Sites', 'Utilisateurs', 'Articles', 'Compte FNE', 'Créée le'];
+        $nomFichier = 'Entreprises-Selflow-' . now()->format('Y-m-d');
+
+        if ($format === 'pdf') {
+            return response($pdf->listeEntreprises(['lignes' => $lignes, 'titres' => $titres, 'filtre' => $etat]), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="' . $nomFichier . '.pdf"',
+            ]);
+        }
+
+        $classeur = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $feuille = $classeur->getActiveSheet();
+        $feuille->setTitle('Entreprises');
+        $feuille->setCellValue('A1', 'ENTREPRISES SELFLOW');
+        $feuille->setCellValue('A2', 'Export du ' . now()->format('d/m/Y à H:i') . ' · ' . $lignes->count() . ' entreprise(s)');
+        $feuille->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $feuille->fromArray($titres, null, 'A4');
+        $feuille->fromArray($lignes->map(fn ($l) => array_values($l))->all(), null, 'A5');
+        $derniere = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($titres));
+        $feuille->getStyle('A4:' . $derniere . '4')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+        $feuille->getStyle('A4:' . $derniere . '4')->getFill()->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)->getStartColor()->setRGB('002B5C');
+        foreach (range(1, count($titres)) as $c) {
+            $feuille->getColumnDimension(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c))->setAutoSize(true);
+        }
+        // Le NCC et le téléphone restent du texte (zéros de tête).
+        foreach (['C', 'H'] as $col) {
+            $feuille->getStyle($col . '5:' . $col . (4 + max(1, $lignes->count())))->getNumberFormat()->setFormatCode('@');
+        }
+        $feuille->freezePane('C5');
+        $feuille->setAutoFilter('A4:' . $derniere . (4 + max(1, $lignes->count())));
+
+        return response()->streamDownload(function () use ($classeur) {
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($classeur))->save('php://output');
+        }, $nomFichier . '.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+    }
+
     public function entreprises(Request $request): View
     {
         $base = Entreprise::horsCorbeille()->whereNotNull('abonnement_expire_le');
@@ -142,13 +223,31 @@ class SuperadminControleur
             });
         }
 
+        // Par point de vente (08/12/2026).
+        $pdv = trim((string) $request->query('pdv', ''));
+        if ($pdv !== '') {
+            $requete->whereHas('pointsDeVente', fn ($p) => $p->where('nom', 'like', '%' . $pdv . '%'));
+        }
+
         $entreprises = $requete->orderByDesc('created_at')->orderByDesc('id')->paginate(15)->withQueryString();
         $entreprisesPourFiltre = Entreprise::horsCorbeille()->orderBy('nom')->get(['id', 'nom']);
         $comptesEnAttenteTotal = Entreprise::horsCorbeille()->where('statut', 'en_attente')->count();
 
+        // Ce qui attend le superadministrateur, en un seul endroit (23/11/2026).
+        $aValider = [
+            'inscriptions' => Entreprise::horsCorbeille()->where('statut', 'en_attente')
+                ->with(['utilisateurs' => fn ($q) => $q->where('role', 'admin')->select('id', 'entreprise_id', 'nom', 'prenom', 'email')])
+                ->orderBy('created_at')->limit(30)->get(),
+            'paiements' => \App\Modules\Admin\Modeles\PaiementAbonnement::with('entreprise:id,nom')
+                ->whereIn('statut', \App\Modules\Admin\Modeles\PaiementAbonnement::A_TRAITER)->orderBy('created_at')->limit(30)->get(),
+            'stickers' => \App\Modules\Admin\Modeles\DemandeSticker::whereIn('statut', \App\Modules\Admin\Modeles\DemandeSticker::A_TRAITER)->count(),
+            'liaisons' => Entreprise::horsCorbeille()->where('comptaflow_demande_statut', Entreprise::DEMANDE_EN_ATTENTE)->count(),
+            'exercices' => \App\Modules\Admin\Modeles\DemandeExercicesAnterieurs::where('statut', \App\Modules\Admin\Modeles\DemandeExercicesAnterieurs::EN_ATTENTE)->count(),
+        ];
+
         return view('admin::superadmin.entreprises.index', compact(
-            'entreprises', 'entreprisesPourFiltre', 'comptesEnAttenteTotal',
-            'etat', 'entrepriseId', 'ncc',
+            'entreprises', 'entreprisesPourFiltre', 'comptesEnAttenteTotal', 'aValider',
+            'etat', 'entrepriseId', 'ncc', 'pdv',
             'abonnementsEchus', 'abonnementsEchusTotal',
             'abonnementsProches', 'abonnementsProchesTotal'
         ));
@@ -439,7 +538,20 @@ class SuperadminControleur
             'secteur_activite'        => ['nullable', 'array'],
             'secteur_activite.*'      => ['string', Rule::in(Categorie::domaines())],
             'modules_actifs'          => ['required', 'array'],
-        ]);
+            // Les adresses e-mail (24/11/2026).
+            'email'                   => ['nullable', 'email', 'max:150'],
+            'telephone'               => ['nullable', 'string', 'max:30'],
+            'responsable_email'       => ['nullable', 'email', 'max:150', Rule::unique('utilisateurs', 'email')->ignore(
+                \App\Modules\Admin\Controleurs\IdentiteEntrepriseControleur::responsable($entreprise)?->id
+            )],
+        ], ['responsable_email.unique' => 'Cette adresse est déjà utilisée par un autre compte.']);
+
+        if ($request->has('email')) {
+            $entreprise->forceFill(['email' => $request->input('email'), 'telephone' => $request->input('telephone', $entreprise->telephone)])->save();
+        }
+        if ($request->filled('responsable_email') && ($responsable = \App\Modules\Admin\Controleurs\IdentiteEntrepriseControleur::responsable($entreprise))) {
+            $responsable->forceFill(['email' => strtolower(trim((string) $request->input('responsable_email')))])->save();
+        }
 
         // Conserver tous les modules activés par défaut même lors d'une mise à jour
         $tousModules = ['principal', 'ventes', 'achats', 'stock', 'production', 'comptabilite', 'points_de_vente', 'personnel', 'b2b', 'fne'];
@@ -516,6 +628,31 @@ class SuperadminControleur
     /**
      * Valider une inscription classique ou Google.
      */
+    /** Valider d'un coup les inscriptions cochées (23/11/2026). */
+    public function validerInscriptions(Request $request): RedirectResponse
+    {
+        $ids = collect((array) $request->input('entreprises', []))->map(fn ($id) => (int) $id)->filter();
+        $faites = [];
+        $refusees = [];
+
+        foreach (Entreprise::horsCorbeille()->whereIn('id', $ids)->where('statut', 'en_attente')->get() as $entreprise) {
+            $reponse = $this->validerInscription($entreprise);
+            if (session()->has('erreur')) {
+                $refusees[] = $entreprise->nom;
+                session()->forget('erreur');
+            } else {
+                $faites[] = $entreprise->nom;
+            }
+        }
+
+        $message = count($faites) . ' inscription(s) validée(s).';
+        if ($refusees) {
+            $message .= ' Pack à choisir avant validation : ' . implode(', ', $refusees) . '.';
+        }
+
+        return redirect()->route('superadmin.entreprises')->with($refusees && !$faites ? 'erreur' : 'succes', $message);
+    }
+
     public function validerInscription(Entreprise $entreprise): RedirectResponse
     {
         abort_if($entreprise->estEnCorbeille(), 404);
@@ -528,9 +665,12 @@ class SuperadminControleur
             return back()->with('erreur', 'Choisissez ou renseignez le pack de cette entreprise avant de valider son inscription.');
         }
 
-        DB::transaction(function () use ($entreprise) {
+        $mois = 0;
+        DB::transaction(function () use ($entreprise, &$mois) {
             $entreprise->forceFill(['statut' => 'actif'])->save();
             $entreprise->utilisateurs()->where('statut', 'en_attente')->update(['statut' => 'actif']);
+            // L'offre et l'échéance (25/11/2026) : elles n'étaient jamais posées.
+            $mois = \App\Modules\Admin\Regles\Abonnements::activerALaValidation($entreprise);
         });
 
         $entreprise->utilisateurs()->where('role', 'admin')->where('statut', 'actif')->get()
@@ -538,7 +678,8 @@ class SuperadminControleur
         $this->journaliser('validation_inscription_entreprise', 'Entreprise', $entreprise->id);
 
         return redirect()->route('superadmin.entreprises')
-            ->with('succes', "Inscription de « {$entreprise->nom} » validée. L'entreprise et son administrateur peuvent maintenant accéder à Selflow.");
+            ->with('succes', "Inscription de « {$entreprise->nom} » validée. L'entreprise et son administrateur peuvent maintenant accéder à Selflow."
+                . ($mois > 0 ? ' Abonnement ' . \App\Modules\Admin\Regles\Abonnements::libelle($entreprise->fresh()->plan_abonnement) . " : {$mois} mois, échéance le " . $entreprise->fresh()->abonnement_expire_le?->format('d/m/Y') . '.' : ''));
     }
 
     /**
@@ -604,7 +745,7 @@ class SuperadminControleur
                 'email' => sprintf('corbeille.%d.%d@selflow.invalid', $entreprise->id, $u->id),
             ])->saveQuietly());
 
-        $this->journaliser('mise_en_corbeille_entreprise', 'Entreprise', $entreprise->id);
+        $this->journaliser('mise_en_corbeille_entreprise', 'Entreprise', $entreprise->id, null, ['entreprise' => $entreprise->nom, 'ncc' => $entreprise->ncc]);
 
         return redirect()->route('superadmin.entreprises')->with('succes', sprintf(
             "« %s » est placée en corbeille. Elle y reste %d jours, restaurable à tout moment, avant son effacement définitif.",
@@ -740,12 +881,25 @@ class SuperadminControleur
         // Filtrer par nom d'entreprise
         if ($request->filled('recherche_entreprise')) {
             $search = $request->recherche_entreprise;
-            $query->whereHas('entreprise', function($q) use ($search) {
-                $q->where('nom', 'like', "%{$search}%");
+            // Le nom d'aujourd'hui, ou un ancien nom (14/12/2026).
+            $anciens = Entreprise::idsParAncienNom((string) $search);
+            $query->whereHas('entreprise', function($q) use ($search, $anciens) {
+                $q->where('nom', 'like', "%{$search}%")->orWhereIn('id', $anciens);
             });
         }
 
-        $utilisateurs = $query->orderBy('created_at', 'desc')->paginate(15);
+        // Filtrer par point de vente (08/12/2026) : le compte qui y est
+        // affecté, et les administrateurs de l'entreprise qui le porte.
+        if ($request->filled('recherche_pdv')) {
+            $pdv = $request->recherche_pdv;
+            $query->where(function ($q) use ($pdv) {
+                $q->whereHas('pointDeVente', fn ($p) => $p->where('nom', 'like', "%{$pdv}%"))
+                  ->orWhere(fn ($a) => $a->whereNull('point_de_vente_id')
+                      ->whereHas('entreprise.pointsDeVente', fn ($p) => $p->where('nom', 'like', "%{$pdv}%")));
+            });
+        }
+
+        $utilisateurs = $query->with('pointDeVente:id,nom')->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
         $entreprises = Entreprise::orderBy('nom')->get();
 
         return view('admin::superadmin.utilisateurs.index', compact('utilisateurs', 'entreprises'));
@@ -902,7 +1056,7 @@ class SuperadminControleur
             'points_de_vente'=> ['label' => 'Points de vente',      'icone' => 'fa-store',              'par_defaut' => true,  'desactivable' => true],
             'personnel'      => ['label' => 'Personnels & Accès',   'icone' => 'fa-users-gear',         'par_defaut' => true,  'desactivable' => true],
             'b2b'            => ['label' => 'Communication B2B',    'icone' => 'fa-handshake',          'par_defaut' => true,  'desactivable' => true],
-            'fne'            => ['label' => 'Fiscalité DGI',        'icone' => 'fa-file-invoice-dollar','par_defaut' => true,  'desactivable' => true],
+            'fne'            => ['label' => 'FNE DGI',              'icone' => 'fa-file-invoice-dollar','par_defaut' => true,  'desactivable' => true],
         ];
     }
 

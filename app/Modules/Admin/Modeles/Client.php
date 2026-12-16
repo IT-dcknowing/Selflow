@@ -12,9 +12,41 @@ class Client extends Model
     use IdentifiantOpaque;
 
     protected $table = 'clients';
-    protected $fillable = ['entreprise_id', 'type_facturation', 'nom', 'telephone', 'email', 'adresse', 'ncc', 'regime_imposition', 'rccm', 'compte_comptable', 'numero_tiers', 'source', 'numero_original', 'est_apporteur'];
+    protected $fillable = ['entreprise_id', 'type_facturation', 'nom', 'telephone', 'email', 'adresse', 'ncc', 'regime_imposition', 'rccm', 'compte_comptable', 'numero_tiers', 'source', 'numero_original', 'est_apporteur', 'preferences'];
 
-    protected $casts = ['est_apporteur' => 'boolean'];
+    protected $casts = ['est_apporteur' => 'boolean', 'preferences' => 'array'];
+
+    /**
+     * La fiche client enrichie d'un espace sur mesure (23/11/2026, métiers de
+     * la beauté : salon FOR MEN). Seulement quand le module « fiche_client »
+     * de l'espace de l'entreprise est actif.
+     */
+    public const PREFERENCES = [
+        'style'        => ['Style habituel', 'Ex. : dégradé américain, tresses collées, French manucure'],
+        'cheveux_peau' => ['Type de cheveux ou de peau', 'Ex. : crépus, défrisés, peau sensible'],
+        'prestataire'  => ['Prestataire préféré', 'Le coiffeur, la coiffeuse ou l\'esthéticienne qu\'il demande'],
+        'anniversaire' => ['Date d\'anniversaire', 'JJ/MM'],
+        'remarques'    => ['Remarques', 'Allergies, produits à éviter, préférences'],
+    ];
+
+    public static function fichePreferencesActive(?Entreprise $entreprise): bool
+    {
+        if (! $entreprise || ! \App\Support\Structure::aColonne('clients', 'preferences')) {
+            return false;
+        }
+
+        return (bool) EspaceSurMesure::pourEntreprise((int) $entreprise->id)?->moduleActif('fiche_client');
+    }
+
+    /** Les préférences postées, nettoyées : seulement les champs connus. */
+    public static function preferencesDepuis($valeurs): array
+    {
+        return collect((array) $valeurs)
+            ->only(array_keys(self::PREFERENCES))
+            ->map(fn ($v) => mb_substr(trim((string) $v), 0, 500))
+            ->filter(fn ($v) => $v !== '')
+            ->all();
+    }
 
     /**
      * Les types de clients dont la fiche garde un NCC : l'entreprise (B2B),
@@ -100,6 +132,30 @@ class Client extends Model
                 'source'           => 'systeme',
             ]
         );
+    }
+
+    /**
+     * Les noms réellement facturés sous « Client divers » (15/12/2026) : un
+     * client sans NCC est rangé sous la fiche commune, mais son nom reste sur
+     * la facture (`ventes.nom_client_origine`). Le plus récent d'abord.
+     *
+     * @return \Illuminate\Support\Collection<int, object{nom: string, factures: int, total: float, derniere: ?string}>
+     */
+    public static function nomsDivers(int $entrepriseId, ?string $recherche = null, int $limite = 500)
+    {
+        $divers = self::where('entreprise_id', $entrepriseId)->where('numero_tiers', self::NUMERO_DIVERS)->value('id');
+        if (! $divers || ! \App\Support\Structure::aColonne('ventes', 'nom_client_origine')) {
+            return collect();
+        }
+
+        return \Illuminate\Support\Facades\DB::table('ventes')
+            ->where('client_id', $divers)
+            ->whereNotNull('nom_client_origine')->where('nom_client_origine', '!=', '')
+            ->when(filled($recherche), fn ($q) => $q->where('nom_client_origine', 'like', '%' . trim((string) $recherche) . '%'))
+            ->groupBy('nom_client_origine')
+            ->selectRaw('nom_client_origine as nom, COUNT(*) as factures, SUM(montant_ttc) as total, MAX(date_vente) as derniere')
+            ->orderByDesc('derniere')->orderBy('nom')
+            ->limit($limite)->get();
     }
 
     public static function obtenirClientsPrioritaires($entrepriseId, ?int $pointDeVenteId = null)

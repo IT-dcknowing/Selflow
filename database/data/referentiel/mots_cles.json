@@ -1,0 +1,820 @@
+[
+ {
+  "mots": [
+   "honoraire",
+   "honoraires",
+   "avocat",
+   "conseil juridique",
+   "contentieux",
+   "procedure judiciaire"
+  ],
+  "profil": "cabinet_juridique",
+  "famille": "HON"
+ },
+ {
+  "mots": [
+   "mission comptable",
+   "tenue comptable",
+   "tenue de comptabilite",
+   "expertise comptable",
+   "etats financiers",
+   "declaration fiscale",
+   "commissariat aux comptes",
+   "liasse fiscale"
+  ],
+  "profil": "cabinet_comptable",
+  "famille": "MIS"
+ },
+ {
+  "mots": [
+   "acte notarie",
+   "emoluments",
+   "notaire"
+  ],
+  "profil": "notaire",
+  "famille": "ACT"
+ },
+ {
+  "mots": [
+   "conseil",
+   "consulting",
+   "consultance",
+   "etude",
+   "audit",
+   "expertise",
+   "accompagnement",
+   "assistance technique",
+   "diagnostic",
+   "mission"
+  ],
+  "profil": "conseil_etudes",
+  "famille": "MIS",
+  "generique": true
+ },
+ {
+  "mots": [
+   "debours",
+   "refacturation"
+  ],
+  "profil": "conseil_etudes",
+  "famille": "DEB"
+ },
+ {
+  "mots": [
+   "sst",
+   "hse",
+   "sante securite",
+   "securite au travail",
+   "evaluation des risques",
+   "document unique",
+   "qhse"
+  ],
+  "profil": "hse_sst",
+  "famille": "MIS"
+ },
+ {
+  "mots": [
+   "secourisme",
+   "sst formation",
+   "formation incendie",
+   "formation securite",
+   "sauveteur secouriste"
+  ],
+  "profil": "hse_sst",
+  "famille": "FOR"
+ },
+ {
+  "mots": [
+   "epi",
+   "casque",
+   "gilet",
+   "gants",
+   "chaussure de securite",
+   "extincteur",
+   "harnais",
+   "masque"
+  ],
+  "profil": "hse_sst",
+  "famille": "EPI"
+ },
+ {
+  "mots": [
+   "atelier de formation",
+   "renforcement de capacites",
+   "session de formation"
+  ],
+  "profil": "formation_professionnelle",
+  "famille": "FOR"
+ },
+ {
+  "mots": [
+   "formation",
+   "seminaire",
+   "coaching"
+  ],
+  "profil": "formation_professionnelle",
+  "famille": "FOR",
+  "generique": true
+ },
+ {
+  "mots": [
+   "developpement",
+   "site web",
+   "site internet",
+   "application",
+   "logiciel sur mesure",
+   "integration",
+   "parametrage",
+   "digitalisation"
+  ],
+  "profil": "informatique_services",
+  "famille": "DEV"
+ },
+ {
+  "mots": [
+   "hebergement web",
+   "nom de domaine",
+   "support technique",
+   "abonnement logiciel",
+   "licence annuelle",
+   "assistance informatique"
+  ],
+  "profil": "informatique_services",
+  "famille": "MNT"
+ },
+ {
+  "mots": [
+   "ordinateur",
+   "laptop",
+   "pc portable",
+   "imprimante",
+   "ecran",
+   "onduleur",
+   "scanner",
+   "serveur",
+   "routeur",
+   "switch",
+   "disque dur",
+   "clavier",
+   "souris",
+   "videoprojecteur",
+   "photocopieur"
+  ],
+  "profil": "informatique_bureautique",
+  "famille": "ORD"
+ },
+ {
+  "mots": [
+   "cartouche",
+   "toner",
+   "encre",
+   "rame",
+   "papier a4",
+   "cle usb",
+   "cable reseau"
+  ],
+  "profil": "informatique_bureautique",
+  "famille": "CSM"
+ },
+ {
+  "mots": [
+   "maintenance informatique",
+   "installation reseau",
+   "cablage",
+   "depannage informatique",
+   "reparation ordinateur"
+  ],
+  "profil": "informatique_bureautique",
+  "famille": "SRV"
+ },
+ {
+  "mots": [
+   "refrigerateur",
+   "congelateur",
+   "climatiseur",
+   "television",
+   "televiseur",
+   "ventilateur",
+   "micro-onde",
+   "cuisiniere",
+   "machine a laver",
+   "fer a repasser",
+   "split"
+  ],
+  "profil": "electromenager",
+  "famille": "ELM"
+ },
+ {
+  "mots": [
+   "installation climatiseur",
+   "depannage",
+   "recharge gaz climatiseur"
+  ],
+  "profil": "electromenager",
+  "famille": "SAV"
+ },
+ {
+  "mots": [
+   "nettoyage",
+   "entretien des locaux",
+   "menage",
+   "desinfection",
+   "desinsectisation",
+   "deratisation",
+   "fumigation"
+  ],
+  "profil": "nettoyage",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "gardiennage",
+   "surveillance",
+   "vigile",
+   "agent de securite",
+   "securite privee"
+  ],
+  "profil": "gardiennage",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "publicite",
+   "communication",
+   "marketing",
+   "community management",
+   "reseaux sociaux",
+   "conception graphique",
+   "infographie",
+   "campagne",
+   "evenementiel",
+   "spot"
+  ],
+  "profil": "communication_publicite",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "flyer",
+   "flyers",
+   "banderole",
+   "kakemono",
+   "affiche",
+   "carte de visite",
+   "depliant",
+   "brochure"
+  ],
+  "profil": "communication_publicite",
+  "famille": "IMP"
+ },
+ {
+  "mots": [
+   "transit",
+   "dedouanement",
+   "manutention",
+   "entreposage",
+   "fret",
+   "logistique",
+   "connaissement"
+  ],
+  "profil": "transit_logistique",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "location vehicule",
+   "location de vehicule",
+   "taxi",
+   "convoyage"
+  ],
+  "profil": "transport",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "transport",
+   "course"
+  ],
+  "profil": "transport",
+  "famille": "PRE",
+  "generique": true
+ },
+ {
+  "mots": [
+   "livraison",
+   "frais de livraison",
+   "coursier"
+  ],
+  "profil": "livraison",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "main d'oeuvre",
+   "main d oeuvre",
+   "vidange",
+   "reparation vehicule",
+   "revision",
+   "mecanique"
+  ],
+  "profil": "mecanique_auto",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "pressing",
+   "blanchisserie",
+   "lavage repassage"
+  ],
+  "profil": "pressing",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "coiffure",
+   "tresse",
+   "tissage",
+   "defrisage",
+   "brushing"
+  ],
+  "profil": "coiffure_dames",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "coupe homme",
+   "barbe",
+   "rasage",
+   "degrade"
+  ],
+  "profil": "barbershop",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "manucure",
+   "pedicure",
+   "onglerie",
+   "soin visage",
+   "maquillage",
+   "epilation"
+  ],
+  "profil": "onglerie_beaute",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "photo",
+   "video",
+   "shooting",
+   "reportage",
+   "tirage photo"
+  ],
+  "profil": "photo_video",
+  "famille": "PRE"
+ },
+ {
+  "mots": [
+   "location chaise",
+   "location bache",
+   "location tente",
+   "location sono",
+   "location materiel",
+   "sonorisation"
+  ],
+  "profil": "location_evenementiel",
+  "famille": "LOC"
+ },
+ {
+  "mots": [
+   "hebergement",
+   "nuitee",
+   "chambre",
+   "residence meublee",
+   "sejour"
+  ],
+  "profil": "residence_meublee",
+  "famille": "HEB"
+ },
+ {
+  "mots": [
+   "loyer",
+   "commission immobiliere",
+   "gestion locative",
+   "frais d agence"
+  ],
+  "profil": "agence_immobiliere",
+  "famille": "COM"
+ },
+ {
+  "mots": [
+   "scolarite",
+   "frais d inscription",
+   "frais de scolarite",
+   "inscription scolaire"
+  ],
+  "profil": "ecole_secondaire",
+  "famille": "SCO"
+ },
+ {
+  "mots": [
+   "consultation",
+   "visite medicale"
+  ],
+  "profil": "clinique",
+  "famille": "CON"
+ },
+ {
+  "mots": [
+   "soins",
+   "hospitalisation",
+   "pansement",
+   "injection",
+   "acte medical"
+  ],
+  "profil": "clinique",
+  "famille": "SOI"
+ },
+ {
+  "mots": [
+   "analyse",
+   "bilan sanguin",
+   "examen biologique",
+   "prelevement",
+   "glycemie",
+   "nfs"
+  ],
+  "profil": "laboratoire_analyses",
+  "famille": "ANA"
+ },
+ {
+  "mots": [
+   "medicament",
+   "comprime",
+   "sirop",
+   "gelule",
+   "antibiotique",
+   "paracetamol"
+  ],
+  "profil": "pharmacie",
+  "famille": "MED"
+ },
+ {
+  "mots": [
+   "parapharmacie",
+   "creme",
+   "lotion",
+   "savon medical"
+  ],
+  "profil": "pharmacie",
+  "famille": "PAR"
+ },
+ {
+  "mots": [
+   "maconnerie",
+   "gros oeuvre"
+  ],
+  "profil": "maconnerie",
+  "famille": "TRX"
+ },
+ {
+  "mots": [
+   "travaux",
+   "construction",
+   "renovation",
+   "rehabilitation",
+   "chantier"
+  ],
+  "profil": "maconnerie",
+  "famille": "TRX",
+  "generique": true
+ },
+ {
+  "mots": [
+   "plomberie",
+   "installation sanitaire"
+  ],
+  "profil": "plomberie",
+  "famille": "TRX"
+ },
+ {
+  "mots": [
+   "electricite batiment",
+   "installation electrique",
+   "cablage electrique"
+  ],
+  "profil": "electricite_batiment",
+  "famille": "TRX"
+ },
+ {
+  "mots": [
+   "peinture",
+   "decoration",
+   "enduit"
+  ],
+  "profil": "peinture_decoration",
+  "famille": "TRX"
+ },
+ {
+  "mots": [
+   "forage",
+   "puits"
+  ],
+  "profil": "forage",
+  "famille": "TRX"
+ },
+ {
+  "mots": [
+   "vetement",
+   "vetements",
+   "habit",
+   "habits",
+   "chemise",
+   "pantalon",
+   "robe",
+   "t-shirt",
+   "tee shirt",
+   "jupe",
+   "costume",
+   "pret a porter",
+   "tenue",
+   "uniforme"
+  ],
+  "profil": "pagnes_pret_a_porter",
+  "famille": "PAP"
+ },
+ {
+  "mots": [
+   "pagne",
+   "pagnes",
+   "tissu",
+   "wax",
+   "bazin"
+  ],
+  "profil": "pagnes_pret_a_porter",
+  "famille": "PAG"
+ },
+ {
+  "mots": [
+   "sac a main",
+   "ceinture",
+   "bijou",
+   "montre",
+   "chaussure",
+   "chaussures",
+   "sandale",
+   "basket"
+  ],
+  "profil": "pagnes_pret_a_porter",
+  "famille": "ACC"
+ },
+ {
+  "mots": [
+   "friperie",
+   "fripe"
+  ],
+  "profil": "friperie",
+  "famille": "PCE"
+ },
+ {
+  "mots": [
+   "ciment",
+   "fer a beton",
+   "sable",
+   "gravier",
+   "brique",
+   "parpaing",
+   "tole",
+   "contreplaque"
+  ],
+  "profil": "quincaillerie",
+  "famille": "MAT"
+ },
+ {
+  "mots": [
+   "outil",
+   "marteau",
+   "pelle",
+   "brouette",
+   "perceuse",
+   "tournevis"
+  ],
+  "profil": "quincaillerie",
+  "famille": "OUT"
+ },
+ {
+  "mots": [
+   "tuyau",
+   "robinet",
+   "pvc",
+   "raccord"
+  ],
+  "profil": "quincaillerie",
+  "famille": "PLB"
+ },
+ {
+  "mots": [
+   "cable electrique",
+   "ampoule",
+   "interrupteur",
+   "prise electrique",
+   "disjoncteur"
+  ],
+  "profil": "quincaillerie",
+  "famille": "ELE"
+ },
+ {
+  "mots": [
+   "piece auto",
+   "pneu",
+   "batterie",
+   "plaquette de frein",
+   "filtre a huile",
+   "amortisseur"
+  ],
+  "profil": "pieces_detachees",
+  "famille": "AUT"
+ },
+ {
+  "mots": [
+   "huile moteur",
+   "lubrifiant"
+  ],
+  "profil": "pieces_detachees",
+  "famille": "LUB"
+ },
+ {
+  "mots": [
+   "biere",
+   "casier"
+  ],
+  "profil": "depot_boissons",
+  "famille": "BIE"
+ },
+ {
+  "mots": [
+   "sucrerie",
+   "soda",
+   "eau minerale",
+   "jus"
+  ],
+  "profil": "depot_boissons",
+  "famille": "SUC"
+ },
+ {
+  "mots": [
+   "riz",
+   "sucre",
+   "huile",
+   "farine",
+   "lait",
+   "spaghetti",
+   "pates",
+   "conserve",
+   "tomate",
+   "sel",
+   "cube"
+  ],
+  "profil": "boutique_quartier",
+  "famille": "VIV"
+ },
+ {
+  "mots": [
+   "savon",
+   "detergent",
+   "eau de javel",
+   "dentifrice",
+   "papier hygienique",
+   "couche"
+  ],
+  "profil": "boutique_quartier",
+  "famille": "HYG"
+ },
+ {
+  "mots": [
+   "telephone",
+   "smartphone",
+   "tablette"
+  ],
+  "profil": "telephones_accessoires",
+  "famille": "TEL"
+ },
+ {
+  "mots": [
+   "chargeur",
+   "ecouteur",
+   "coque",
+   "power bank"
+  ],
+  "profil": "telephones_accessoires",
+  "famille": "ACC"
+ },
+ {
+  "mots": [
+   "cosmetique",
+   "parfum",
+   "creme de beaute",
+   "pommade"
+  ],
+  "profil": "cosmetiques_meches",
+  "famille": "COS"
+ },
+ {
+  "mots": [
+   "meche",
+   "perruque"
+  ],
+  "profil": "cosmetiques_meches",
+  "famille": "MEC"
+ },
+ {
+  "mots": [
+   "fourniture",
+   "fournitures",
+   "cahier",
+   "stylo",
+   "classeur",
+   "enveloppe",
+   "agrafeuse"
+  ],
+  "profil": "papeterie",
+  "famille": "FOU"
+ },
+ {
+  "mots": [
+   "photocopie",
+   "impression",
+   "reliure",
+   "plastification",
+   "saisie"
+  ],
+  "profil": "papeterie",
+  "famille": "SRV"
+ },
+ {
+  "mots": [
+   "gaz",
+   "bouteille de gaz",
+   "butane"
+  ],
+  "profil": "gaz_butane",
+  "famille": "GAZ"
+ },
+ {
+  "mots": [
+   "poisson",
+   "thon",
+   "sardine",
+   "carpe",
+   "capitaine"
+  ],
+  "profil": "poissonnerie",
+  "famille": "FRA"
+ },
+ {
+  "mots": [
+   "marchandise",
+   "marchandises",
+   "negoce",
+   "import",
+   "export",
+   "vente en gros",
+   "grossiste"
+  ],
+  "profil": "negoce_general",
+  "famille": "MAR",
+  "generique": true
+ },
+ {
+  "mots": [
+   "frais de transport",
+   "transport facture"
+  ],
+  "profil": "negoce_general",
+  "famille": "LIV"
+ },
+ {
+  "mots": [
+   "frais d expedition",
+   "expedition"
+  ],
+  "profil": "ecommerce_stock",
+  "famille": "LIV"
+ },
+ {
+  "mots": [
+   "repas",
+   "plat",
+   "restauration",
+   "menu",
+   "buffet",
+   "cocktail",
+   "traiteur",
+   "dejeuner",
+   "diner",
+   "petit dejeuner"
+  ],
+  "profil": "maquis",
+  "famille": "PLA"
+ }
+]

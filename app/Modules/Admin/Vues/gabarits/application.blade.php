@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('titre', 'Tableau de bord') — Selflow</title>
+    <title>@yield('titre', 'Tableau de bord') · Selflow</title>
     @include('partials.icones-selflow')
     <link rel="stylesheet" href="{{ asset('vendor/inter/inter.css') }}">
     <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
@@ -45,7 +45,7 @@
         /* ── SIDEBAR ─────────────────────────────── */
         .sidebar {
             position: fixed; top: 0; left: 0; width: var(--sidebar-w); height: 100vh;
-            background: #002B5C; border-right: none;
+            background: var(--sidebar-bg, var(--primary, #002B5C)); border-right: none;
             display: flex; flex-direction: column; z-index: 100;
             overflow-y: auto; overflow-x: hidden;
             transition: transform 0.3s ease, width 0.3s ease;
@@ -72,7 +72,7 @@
             border-radius: 10px; padding: 10px 14px; font-size: 12px;
         }
         .sidebar-pdv .pdv-label { color: rgba(255, 255, 255, 0.5); margin-bottom: 3px; text-transform: uppercase; letter-spacing:.5px; font-size: 10px; }
-        .sidebar-pdv .pdv-name  { color: #FFC107; font-weight: 600; }
+        .sidebar-pdv .pdv-name  { color: var(--sidebar-accent, #FFC107); font-weight: 600; }
 
         .sidebar-nav { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; }
 
@@ -93,7 +93,7 @@
             background: rgba(255, 255, 255, 0.15);
             color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.25);
         }
-        .nav-item.active i { color: #FFC107; }
+        .nav-item.active i { color: var(--sidebar-accent, #FFC107); }
         .nav-item i { width: 18px; text-align: center; font-size: 14px; }
 
         /* ── Sections dépliables ──────────────────────────────────────
@@ -131,7 +131,7 @@
         /* Replier la section où l'on se trouve ferait perdre de vue l'écran
            courant : seul son chevron passe alors en ambre — l'état se marque,
            le titre ne change pas de style. */
-        .js-nav .nav-section.contient-actif[aria-expanded="false"] .nav-chevron { color: #FFC107; }
+        .js-nav .nav-section.contient-actif[aria-expanded="false"] .nav-chevron { color: var(--sidebar-accent, #FFC107); }
 
         .js-nav .nav-groupe { display: flex; flex-direction: column; gap: 2px; }
         .js-nav .nav-section[aria-expanded="false"] + .nav-groupe { display: none; }
@@ -312,7 +312,7 @@
         .toast.t-succes        { border-left-color: #10b981; } .toast.t-succes .ic        { color: #10b981; } .toast.t-succes .ti        { color: #065f46; }
         .toast.t-avertissement { border-left-color: #f59e0b; } .toast.t-avertissement .ic { color: #f59e0b; } .toast.t-avertissement .ti { color: #92400e; }
         .toast.t-erreur        { border-left-color: #ef4444; } .toast.t-erreur .ic        { color: #ef4444; } .toast.t-erreur .ti        { color: #991b1b; }
-        .toast.t-info          { border-left-color: #3b82f6; } .toast.t-info .ic          { color: #3b82f6; } .toast.t-info .ti          { color: #1e3a8a; }
+        .toast.t-info          { border-left-color: #3b82f6; } .toast.t-info .ic          { color: #3b82f6; } .toast.t-info .ti          { color: var(--marque-900, #1e3a8a); }
         /* ── Liste sélective des points de vente dans le pop-up ── */
         .toast-pdv-list {
             display: flex; flex-direction: column; gap: 8px; margin-top: 14px;
@@ -335,12 +335,12 @@
             display: inline-flex; align-items: center; gap: 6px;
             padding: 6px 14px; border-radius: 8px; cursor: pointer;
             font-size: 12.5px; font-weight: 700; text-decoration: none;
-            color: #fff; background: #2563eb; border: none;
+            color: #fff; background: var(--marque-600, #2563eb); border: none;
             box-shadow: 0 2px 6px rgba(37, 99, 235, .25);
             transition: all .15s ease; flex-shrink: 0;
         }
         .toast-pdv-btn:hover {
-            background: #1d4ed8; transform: translateY(-1px);
+            background: var(--marque-700, #1d4ed8); transform: translateY(-1px);
             box-shadow: 0 4px 10px rgba(37, 99, 235, .35);
         }
         @keyframes toast-in  { from { opacity: 0; transform: scale(.90); } to { opacity: 1; transform: scale(1); } }
@@ -378,7 +378,7 @@
         .stat-icon.red    { background: rgba(239,68,68,.1);  color: var(--danger);  }
         .stat-icon.blue   { background: rgba(59,130,246,.1); color: var(--info);    }
         .stat-icon.yellow { background: rgba(245,158,11,.1); color: var(--warning); }
-        .stat-icon.purple { background: rgba(0,43,92,.1);    color: var(--primary); }
+        .stat-icon.purple { background: var(--primary-pale, rgba(0,43,92,.1));    color: var(--primary); }
         .stat-value { font-size: 22px; font-weight: 800; line-height: 1.2; color: var(--text); }
         .stat-label { font-size: 12px; color: var(--text-2); margin-top: 3px; }
         .stat-change { font-size: 11px; margin-top: 5px; }
@@ -407,8 +407,8 @@
         .badge-success { background: rgba(16,185,129,.1); color: #065f46; }
         .badge-warning { background: rgba(245,158,11,.1);  color: #92400e; }
         .badge-danger  { background: rgba(239,68,68,.1);   color: #991b1b; }
-        .badge-info    { background: rgba(59,130,246,.1);  color: #1e3a8a; }
-        .badge-purple  { background: rgba(0,43,92,.1);     color: #002b5c; }
+        .badge-info    { background: rgba(59,130,246,.1);  color: var(--marque-900, #1e3a8a); }
+        .badge-purple  { background: var(--primary-pale, rgba(0,43,92,.1));     color: var(--primary, #002B5C); }
         .badge-gray    { background: rgba(100,116,139,.1); color: #475569; }
 
         /* ── BUTTONS ─────────────────────────────── */
@@ -439,7 +439,7 @@
             font-size: 13px; font-family: 'Inter', sans-serif;
             transition: border-color .15s, box-shadow .15s; outline: none;
         }
-        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(0, 43, 92, 0.15); }
+        .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-halo, rgba(0, 43, 92, 0.15)); }
         .form-control::placeholder { color: var(--text-3); }
         .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
         .form-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
@@ -542,6 +542,40 @@
             .stats-grid { grid-template-columns: 1fr; }
         }
 
+        /* ── Taille d'affichage et écrans de toutes tailles (24/11/2026) ──
+           Sur un portable (1280 à 1600 px), les pages se lisaient comme
+           zoomées : il fallait réduire le navigateur à 90 %. Le contenu prend
+           maintenant cette échelle de lui-même ; le menu ne bouge pas. */
+        @media (min-width: 769px) and (max-width: 1600px) {
+            .main-content { zoom: .9; padding: 22px 24px; }
+        }
+        @media (max-width: 1024px) {
+            .main-content [style*="grid-template-columns:repeat(4"], .main-content [style*="grid-template-columns: repeat(4"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+        @media (max-width: 768px) {
+            .main-content { padding: 14px 12px; }
+            .page-header { flex-direction: column; align-items: stretch !important; gap: 10px; }
+            .page-header h1 { font-size: 20px; }
+            .main-content .card { max-width: 100%; overflow-x: auto; }
+            .main-content [style*="display:grid"], .main-content [style*="display: grid"] { grid-template-columns: minmax(0, 1fr) !important; }
+            .main-content [style*="display:flex"], .main-content [style*="display: flex"] { flex-wrap: wrap; }
+            .main-content input, .main-content select, .main-content textarea { max-width: 100%; }
+            .main-content img { max-width: 100%; height: auto; }
+            .modal { width: calc(100vw - 20px) !important; max-width: calc(100vw - 20px) !important; max-height: 92vh; overflow-y: auto; }
+            .topbar-clock { display: none; }
+            /* Le titre tient sur une ligne : la barre ne grandit plus et ne
+               recouvre plus le haut de la page. */
+            .topbar-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+            .topbar-title span { display: none; }
+            /* Les grilles de cartes des écrans (déclarées en classe) : 2 colonnes. */
+            .main-content .kpi-grid, .main-content .stats-grid, .main-content [class*="grid"]:not(table) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+        @media (max-width: 480px) {
+            .main-content .kpi-grid, .main-content .stats-grid { grid-template-columns: minmax(0, 1fr) !important; }
+            .main-content { padding: 12px 8px; }
+            .main-content .btn { padding-left: 10px; padding-right: 10px; }
+        }
+
         /* ── Alerte de stickers ──
            Deployable, presente sur toutes les pages tant que le stock est bas.
            Elle n'est pas refermable definitivement : un stock epuise arrete la
@@ -579,6 +613,10 @@
             line-height: 1.7;
         }
         .alerte-stickers .detail strong { font-weight: 700; }
+        /* 24/11/2026 : la sensation du clic, partout. */
+        .btn { transition: transform .08s ease, opacity .15s ease; }
+        .btn:active:not(:disabled) { transform: scale(.96); }
+        .btn:disabled, .btn[disabled] { opacity: .6; }
     </style>
     @yield('styles')
 </head>
@@ -596,6 +634,11 @@
         ? \App\Modules\Admin\Regles\Abonnements::confirmationAAnnoncer(auth()->user()->entreprise)
         : null;
     $__bloque = $__aTerme || $__suspens;
+    // Le message du superadministrateur à l'entreprise (25/11/2026).
+    $__messageAbonnement = auth()->check() && !auth()->user()->estSuperAdmin() && !request()->routeIs('superadmin.*')
+        && \App\Support\Structure::aColonne('entreprises', 'message_abonnement')
+        ? \App\Modules\Admin\Regles\Abonnements::messageDe(auth()->user()->entreprise)
+        : null;
     $__surFacturation = request()->routeIs('admin.entreprise.parametres');
 @endphp
 <body class="{{ $__bloque ? 'abonnement-a-terme' : '' }} {{ $__bloque && $__surFacturation ? 'sur-facturation' : '' }}{{ request()->boolean('integre') ? ' integre' : '' }}">
@@ -649,14 +692,63 @@
 </div>
 @endif
 
+@php
+    // Selflow sur mesure (23/11/2026) : une entreprise dont l'espace est actif
+    // avec le module « couleurs » voit l'application à ses couleurs, qu'elle
+    // arrive par son adresse ou par celle de Selflow. Tout ce qui porte la
+    // marque passe par ces variables (voir JOURNAL, lot 151) : menu latéral,
+    // boutons, liens, onglets, en-têtes, focus, pastilles, titres des pages.
+    $__espaceHabille = \App\Modules\Admin\Modeles\EspaceSurMesure::habillagePour(
+        (isset($espaceSurMesure) ? $espaceSurMesure : null),
+        auth()->user()
+    );
+@endphp
+@if($__espaceHabille)
+@php
+    $__p = $__espaceHabille->couleur_principale;
+    $__s = $__espaceHabille->couleur_secondaire;
+@endphp
+<style>
+    :root {
+        --primary: {{ $__p }};
+        --primary-d: {{ $__espaceHabille->ombre($__p, .22) }};
+        --primary-pale: {{ $__espaceHabille->teinte($__p, .88) }};
+        --primary-halo: {{ $__espaceHabille->teinte($__p, .75) }};
+        --bg3: {{ $__espaceHabille->teinte($__p, .92) }};
+        --info: {{ $__p }};
+        --marque-600: {{ $__p }};
+        --marque-700: {{ $__espaceHabille->ombre($__p, .12) }};
+        --marque-800: {{ $__espaceHabille->ombre($__p, .25) }};
+        --marque-900: {{ $__espaceHabille->ombre($__p, .38) }};
+        --sidebar-bg: {{ $__espaceHabille->couleurMenu() }};
+        --sidebar-accent: {{ $__espaceHabille->couleurMenuAccent() }};
+        --titre-page: {{ $__s }};
+    }
+    .page-header h1 { color: var(--titre-page); }
+    .page-header h1 i { color: var(--primary); }
+    .table thead th { background: var(--bg3); }
+    .nav-item.active { box-shadow: inset 3px 0 0 var(--sidebar-accent); }
+    .pagination .active > *, .page-item.active .page-link { background: var(--primary) !important; border-color: var(--primary) !important; }
+    input[type=checkbox], input[type=radio], progress { accent-color: var(--primary); }
+</style>
+@endif
+
 <!-- ────────────────── SIDEBAR ────────────────── -->
 <aside class="sidebar">
     <div class="sidebar-logo">
+        @if($__espaceHabille)
+            <div class="logo-icon"><img src="{{ $__espaceHabille->media('logo_blanc') ?: ($__espaceHabille->media('icone') ?: asset('images/selflow/logo-blanc.png')) }}" alt="" style="width:30px;height:30px;object-fit:contain;"></div>
+            <div style="min-width:0;">
+                <div class="logo-text" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ $__espaceHabille->entreprise?->nom }}</div>
+                <div class="logo-sub">Propulsé par DC-KNOWING</div>
+            </div>
+        @else
         <div class="logo-icon"><img src="{{ asset('images/selflow/logo-blanc.png') }}" alt="" style="width:30px;height:30px;object-fit:contain;"></div>
         <div>
             <div class="logo-text">Selflow</div>
             <div class="logo-sub">Gestion commerciale</div>
         </div>
+        @endif
     </div>
 
     @php
@@ -701,9 +793,9 @@
             $__peutGerer = \App\Modules\Authentification\Regles\Habilitations::ouvre(auth()->user(), 'admin.pdv.index');
         @endphp
         @if($__peutGerer)
-        <a href="{{ route('admin.pdv.index', $__aDesSites ? [] : ['nouveau' => 1]) }}" class="sidebar-pdv sidebar-pdv-vide" style="display:block; text-decoration:none; border:1px dashed #FFC107;">
+        <a href="{{ route('admin.pdv.index', $__aDesSites ? [] : ['nouveau' => 1]) }}" class="sidebar-pdv sidebar-pdv-vide" style="display:block; text-decoration:none; border:1px dashed var(--sidebar-accent, #FFC107);">
         @else
-        <div class="sidebar-pdv sidebar-pdv-vide" style="border:1px dashed #FFC107;">
+        <div class="sidebar-pdv sidebar-pdv-vide" style="border:1px dashed var(--sidebar-accent, #FFC107);">
         @endif
             <div class="pdv-label"><i class="fas fa-store-slash"></i> Aucun point de vente actif</div>
             <div class="pdv-name">
@@ -756,7 +848,7 @@
     <!-- Sélecteur d'exercice/période -->
     <div class="sidebar-periode" style="margin: 10px 12px 0; position: relative;">
         <button onclick="togglePeriodeDropdown(event)" style="width: 100%; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 10px 14px; color: #ffffff; cursor: pointer; text-align: left; transition: all 0.2s; outline: none;">
-            <i class="far fa-calendar-alt" style="font-size: 16px; color: #FFC107;"></i>
+            <i class="far fa-calendar-alt" style="font-size: 16px; color: var(--sidebar-accent, #FFC107);"></i>
             <div style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                 <div style="font-size: 10px; color: rgba(255,255,255,0.5); text-transform: uppercase; letter-spacing: 0.5px;">Période en cours</div>
                 <div style="font-size: 13px; font-weight: 600;">{{ session('active_periode_nom', 'Non défini') }}</div>
@@ -823,14 +915,14 @@
             <a href="{{ route('superadmin.switch.index') }}" class="nav-item {{ request()->routeIs('superadmin.switch*') ? 'active' : '' }}">
                 <i class="fas fa-right-left"></i> Switch entreprise
             </a>
-            @php $__enCorbeille = \App\Modules\Admin\Modeles\Entreprise::enCorbeille()->count(); @endphp
-            <a href="{{ route('superadmin.corbeille') }}" class="nav-item {{ request()->routeIs('superadmin.corbeille*') ? 'active' : '' }}">
-                <i class="fas fa-trash-can"></i> Corbeille
-                @if($__enCorbeille)<span style="margin-left:auto; background:#64748b; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__enCorbeille }}</span>@endif
+            <a href="{{ route('superadmin.groupes.index') }}" class="nav-item {{ request()->routeIs('superadmin.groupes*') ? 'active' : '' }}">
+                <i class="fas fa-diagram-project"></i> Groupes d'entreprises
             </a>
-            <a href="{{ route('superadmin.nettoyage.index') }}" class="nav-item {{ request()->routeIs('superadmin.nettoyage*') ? 'active' : '' }}">
-                <i class="fas fa-broom"></i> Nettoyage des données
+            @if(in_array('identite_entreprises', (array) (auth()->user()->habilitations ?? []), true))
+            <a href="{{ route('superadmin.identites.index') }}" class="nav-item {{ request()->routeIs('superadmin.identites*') ? 'active' : '' }}">
+                <i class="fas fa-id-badge"></i> Identité des entreprises
             </a>
+            @endif
             <a href="{{ route('superadmin.utilisateurs') }}" class="nav-item {{ request()->routeIs('superadmin.utilisateurs*') ? 'active' : '' }}">
                 <i class="fas fa-users-gear"></i> Habilitations &amp; Accès
             </a>
@@ -857,11 +949,24 @@
             @if(auth()->user()->aHabilitation('gestion_entreprises'))
             @php $__paiementsOuverts = \App\Modules\Admin\Modeles\PaiementAbonnement::whereIn('statut', \App\Modules\Admin\Modeles\PaiementAbonnement::A_TRAITER)->count(); @endphp
             <a href="{{ route('superadmin.paiements.index') }}" class="nav-item {{ request()->routeIs('superadmin.paiements*') ? 'active' : '' }}">
-                <i class="fas fa-money-check-dollar"></i> Paiements d'abonnement
+                <i class="fas fa-money-check-dollar"></i> Abonnement / réabonnement
                 @if($__paiementsOuverts)<span style="margin-left:auto; background:#ef4444; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__paiementsOuverts }}</span>@endif
             </a>
             @endif
+
+            {{-- 24/11/2026 : le robot et la maintenance ont chacun leur section. --}}
+            <div class="nav-section"><span>ROBOT</span></div>
             @php $__pannesOuvertes = \App\Modules\Admin\Modeles\PanneConsignee::ouvertes()->count(); @endphp
+            <a href="{{ route('superadmin.robot.index') }}" class="nav-item {{ request()->routeIs('superadmin.robot.index') ? 'active' : '' }}">
+                <i class="fas fa-robot"></i> Robot FNE en direct
+            </a>
+            @php $__retoursRobot = count(\App\Modules\Admin\Services\ScraperPortailFneService::retoursDuRobot()); @endphp
+            <a href="{{ route('superadmin.robot.retours') }}" class="nav-item {{ request()->routeIs('superadmin.robot.retours') ? 'active' : '' }}">
+                <i class="fas fa-reply"></i> Retour robot
+                @if($__retoursRobot)<span style="margin-left:auto; background:#ef4444; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__retoursRobot }}</span>@endif
+            </a>
+
+            <div class="nav-section"><span>MAINTENANCE</span></div>
             <a href="{{ route('superadmin.pannes.index') }}" class="nav-item {{ request()->routeIs('superadmin.pannes*') ? 'active' : '' }}">
                 <i class="fas fa-bug"></i> Pannes &amp; assistance
                 @if($__pannesOuvertes)<span style="margin-left:auto; background:#ef4444; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__pannesOuvertes }}</span>@endif
@@ -870,7 +975,20 @@
             <a href="{{ route('superadmin.tracabilite.index') }}" class="nav-item {{ request()->routeIs('superadmin.tracabilite*') ? 'active' : '' }}">
                 <i class="fas fa-chart-line"></i> Maintenance &amp; traçabilité
             </a>
+            @if(\Illuminate\Support\Facades\Route::has('superadmin.temps_affichage'))
+            <a href="{{ route('superadmin.temps_affichage') }}" class="nav-item {{ request()->routeIs('superadmin.temps_affichage') ? 'active' : '' }}">
+                <i class="fas fa-stopwatch"></i> Temps d'affichage
+            </a>
             @endif
+            @endif
+            @php $__enCorbeille = \App\Modules\Admin\Modeles\Entreprise::enCorbeille()->count(); @endphp
+            <a href="{{ route('superadmin.corbeille') }}" class="nav-item {{ request()->routeIs('superadmin.corbeille*') ? 'active' : '' }}">
+                <i class="fas fa-trash-can"></i> Corbeille
+                @if($__enCorbeille)<span style="margin-left:auto; background:#64748b; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__enCorbeille }}</span>@endif
+            </a>
+            <a href="{{ route('superadmin.nettoyage.index') }}" class="nav-item {{ request()->routeIs('superadmin.nettoyage*') ? 'active' : '' }}">
+                <i class="fas fa-broom"></i> Nettoyage des données
+            </a>
 
             <div class="nav-section"><span>INTÉGRATIONS</span></div>
             <a href="{{ route('superadmin.liaisons.index') }}" class="nav-item {{ request()->routeIs('superadmin.liaisons*') ? 'active' : '' }}">
@@ -898,11 +1016,29 @@
             <a href="{{ route('superadmin.referentiel.index') }}" class="nav-item {{ request()->routeIs('superadmin.referentiel*') ? 'active' : '' }}">
                 <i class="fas fa-book-open"></i> Référentiel d'activités
             </a>
+            @if(\Illuminate\Support\Facades\Route::has('superadmin.mots_cles.index'))
+            <a href="{{ route('superadmin.mots_cles.index') }}" class="nav-item {{ request()->routeIs('superadmin.mots_cles*') ? 'active' : '' }}">
+                <i class="fas fa-tags"></i> Mots-clés des articles
+            </a>
+            @endif
             @endif
 
             @if(auth()->user()->aHabilitation('gestion_vitrine'))
-            <a href="{{ route('superadmin.vitrine.index') }}" class="nav-item {{ request()->routeIs('superadmin.vitrine*') ? 'active' : '' }}">
-                <i class="fas fa-window-maximize"></i> Vitrine publique
+            {{-- La page d'accueil n'est plus composée depuis cet écran (23/11/2026) :
+                 elle est fixe. Le superadmin y gère les demandes de démo. --}}
+            <a href="{{ route('superadmin.demos.index') }}" class="nav-item {{ request()->routeIs('superadmin.demos*') ? 'active' : '' }}">
+                <i class="fas fa-circle-play"></i> Demandes de démo
+            </a>
+            @endif
+
+            @if(auth()->user()->aHabilitation('gestion_entreprises'))
+            {{-- Selflow sur mesure : sa propre section (23/11/2026). --}}
+            <div class="nav-section"><span>SUR MESURE</span></div>
+            <a href="{{ route('superadmin.sur_mesure.index') }}" class="nav-item {{ request()->routeIs('superadmin.sur_mesure.index', 'superadmin.sur_mesure.modifier', 'superadmin.sur_mesure.apercu') ? 'active' : '' }}">
+                <i class="fas fa-wand-magic-sparkles"></i> Espaces sur mesure
+            </a>
+            <a href="{{ route('superadmin.sur_mesure.procedure') }}" class="nav-item {{ request()->routeIs('superadmin.sur_mesure.procedure') ? 'active' : '' }}">
+                <i class="fas fa-list-check"></i> Mise en ligne : procédure
             </a>
             @endif
         @elseif(request()->routeIs('caissier.*'))
@@ -913,6 +1049,17 @@
             @if($ouvre('caissier.ventes.nouvelle') || $ouvre('caissier.ventes.factures'))
             {{-- « Ventes », et non « Caisse » (20/10/2026). --}}
             <div class="nav-section"><span>Ventes</span></div>
+            @endif
+            @if($ouvre('caissier.ventes.nouvelle') && \App\Modules\Admin\Modeles\Passage::moduleActif(auth()->user()->entreprise) && Route::has('caissier.passages.index'))
+            {{-- Les passages en salon, pour le caissier aussi (01/12/2026, FOR MEN). --}}
+            <a href="{{ route('caissier.passages.index') }}" class="nav-item {{ request()->routeIs('caissier.passages.index', 'caissier.passages.voir') ? 'active' : '' }}">
+                <i class="fas fa-chair"></i> Passages en cours
+                @php $__nbPassages = \App\Modules\Admin\Modeles\Passage::where('entreprise_id', auth()->user()->entreprise_id)->where('statut', 'ouvert')->count(); @endphp
+                @if($__nbPassages)<span style="margin-left:auto; background:#f59e0b; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__nbPassages }}</span>@endif
+            </a>
+            <a href="{{ route('caissier.passages.regler') }}" class="nav-item {{ request()->routeIs('caissier.passages.regler') ? 'active' : '' }}">
+                <i class="fas fa-hand-holding-dollar"></i> Régler un client
+            </a>
             @endif
             @if($ouvre('caissier.ventes.nouvelle'))
             <a href="{{ route('caissier.ventes.nouvelle') }}" class="nav-item {{ request()->routeIs('caissier.ventes.nouvelle') ? 'active' : '' }}">
@@ -990,8 +1137,32 @@
             <div class="nav-famille" aria-hidden="true">Commerce</div>
 
             <!-- 2. Ventes -->
+            @php
+                // Factures FNE à intégrer (15/12/2026) : la pastille du menu et
+                // le bandeau des autres pages. Une erreur ici ne doit jamais
+                // empêcher une page de s'afficher.
+                $__fneAIntegrer = 0;
+                try {
+                    if (in_array('ventes', $modulesActifs ?? [], true) && auth()->user()->aHabilitation('factures_vente') && auth()->user()->entreprise) {
+                        $__fneAIntegrer = \App\Modules\Admin\Services\IntegrationFacturePortailService::nombreEnAttente(auth()->user()->entreprise);
+                    }
+                } catch (\Throwable $e) {
+                    $__fneAIntegrer = 0;
+                }
+            @endphp
             @if(in_array('ventes', $modulesActifs) && (auth()->user()->aHabilitation('nouvelle_vente') || auth()->user()->aHabilitation('factures_vente') || auth()->user()->aHabilitation('historique_ventes')))
-            <div class="nav-section"><i class="fas fa-cart-shopping nav-section-icone" aria-hidden="true"></i><span>Ventes</span></div>
+            <div class="nav-section"><i class="fas fa-cart-shopping nav-section-icone" aria-hidden="true"></i><span>Ventes</span>@if(($__fneAIntegrer ?? 0) > 0)<span class="nav-badge" style="margin-left:6px;" title="{{ $__fneAIntegrer }} facture(s) FNE à intégrer">{{ $__fneAIntegrer > 999 ? '999+' : $__fneAIntegrer }}</span>@endif</div>
+            @if(auth()->user()->aHabilitation('nouvelle_vente') && \App\Modules\Admin\Modeles\Passage::moduleActif(auth()->user()->entreprise) && Route::has('admin.passages.index'))
+            {{-- Les passages en salon (30/11/2026, module sur mesure). --}}
+            <a href="{{ route('admin.passages.index') }}" class="nav-item {{ request()->routeIs('admin.passages.index', 'admin.passages.voir') ? 'active' : '' }}">
+                <i class="fas fa-chair"></i> Passages en cours
+                @php $__nbPassages = \App\Modules\Admin\Modeles\Passage::where('entreprise_id', auth()->user()->entreprise_id)->where('statut', 'ouvert')->count(); @endphp
+                @if($__nbPassages)<span style="margin-left:auto; background:#f59e0b; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__nbPassages }}</span>@endif
+            </a>
+            <a href="{{ route('admin.passages.regler') }}" class="nav-item {{ request()->routeIs('admin.passages.regler') ? 'active' : '' }}">
+                <i class="fas fa-hand-holding-dollar"></i> Régler un client
+            </a>
+            @endif
             @if(auth()->user()->aHabilitation('nouvelle_vente'))
             <a href="{{ route('admin.ventes.nouvelle') }}" data-visite="nouvelle-vente" class="nav-item {{ request()->routeIs('admin.ventes.nouvelle') ? 'active' : '' }}">
                 <i class="fas fa-cash-register"></i> Nouvelle vente
@@ -1004,6 +1175,17 @@
             <a href="{{ route('admin.ventes.factures', ['type' => 'avoir']) }}" class="nav-item {{ request()->routeIs('admin.ventes.factures') && request('type') === 'avoir' ? 'active' : '' }}">
                 <i class="fas fa-file-circle-minus" style="color:#e17055;"></i> Avoirs clients
             </a>
+            <a href="{{ route('admin.ventes.portail_fne.index') }}" class="nav-item {{ request()->routeIs('admin.ventes.portail_fne.*') ? 'active' : '' }}">
+                <i class="fas fa-file-import"></i> Factures FNE à intégrer
+                {{-- Le décompte en rouge dès qu'une facture arrive (15/12/2026). --}}
+                @if(($__fneAIntegrer ?? 0) > 0)<span class="nav-badge" title="{{ $__fneAIntegrer }} facture(s) reçue(s) à intégrer">{{ $__fneAIntegrer > 999 ? '999+' : $__fneAIntegrer }}</span>@endif
+            </a>
+            @if(\App\Modules\Admin\Modeles\Intervenant::moduleActif(auth()->user()->entreprise))
+            {{-- Les prestataires (« Réalisé par »), module sur mesure (23/11/2026). --}}
+            <a href="{{ route('admin.intervenants.index') }}" class="nav-item {{ request()->routeIs('admin.intervenants.*') ? 'active' : '' }}">
+                <i class="fas fa-scissors"></i> Prestataires
+            </a>
+            @endif
             {{-- Les stickers certifient les factures : la demande vit avec elles.
                  DC-Knowing les achète pour l'entreprise (retest d'octobre 2026). --}}
             @endif
@@ -1017,7 +1199,7 @@
             <a href="{{ route('admin.b2b.negociations.fournisseur') }}" class="nav-item {{ request()->routeIs('admin.b2b.negociations.fournisseur*', 'admin.b2b.fournisseur.*') ? 'active' : '' }}">
                 <i class="fas fa-handshake"></i> Demandes B2B reçues
                 @php $__b2b = \App\Modules\Admin\Modeles\B2bNegotiation::nonLuesPour((int) auth()->user()->entreprise_id, 'fournisseur')->count(); @endphp
-                @if($__b2b)<span title="Réponses ou commandes à voir" style="margin-left:auto; background:#2563eb; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__b2b }}</span>@endif
+                @if($__b2b)<span title="Réponses ou commandes à voir" style="margin-left:auto; background:var(--marque-600, #2563eb); color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__b2b }}</span>@endif
             </a>
             @endif
             @endif
@@ -1049,7 +1231,7 @@
             <a href="{{ route('admin.b2b.negociations.client') }}" class="nav-item {{ request()->routeIs('admin.b2b.negociations.client*', 'admin.b2b.client.*') ? 'active' : '' }}">
                 <i class="fas fa-comments-dollar"></i> Négociations B2B (Achats)
                 @php $__b2b = \App\Modules\Admin\Modeles\B2bNegotiation::nonLuesPour((int) auth()->user()->entreprise_id, 'client')->count(); @endphp
-                @if($__b2b)<span title="Réponses ou commandes à voir" style="margin-left:auto; background:#2563eb; color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__b2b }}</span>@endif
+                @if($__b2b)<span title="Réponses ou commandes à voir" style="margin-left:auto; background:var(--marque-600, #2563eb); color:#fff; border-radius:10px; padding:1px 7px; font-size:11px; font-weight:700;">{{ $__b2b }}</span>@endif
             </a>
             @endif
             @endif
@@ -1090,6 +1272,9 @@
             @if(auth()->user()->aHabilitation('stock_mouvements'))
             <a href="{{ route('admin.stock.mouvements') }}" class="nav-item {{ request()->routeIs('admin.stock.mouvements') ? 'active' : '' }}">
                 <i class="fas fa-arrows-up-down"></i> Mouvements
+            </a>
+            <a href="{{ route('admin.stock.propositions') }}" class="nav-item {{ request()->routeIs('admin.stock.propositions*') ? 'active' : '' }}">
+                <i class="fas fa-right-left"></i> Proposition entrée/sortie
             </a>
             <a href="{{ route('admin.stock.inventaire') }}" class="nav-item {{ request()->routeIs('admin.stock.inventaire*') ? 'active' : '' }}">
                 <i class="fas fa-clipboard-check"></i> Inventaire physique
@@ -1142,7 +1327,7 @@
             @endif
             @endif
 
-            <div class="nav-famille" aria-hidden="true">Finance &amp; fiscalité</div>
+            <div class="nav-famille" aria-hidden="true">Finance &amp; FNE</div>
 
             <!-- 6. Comptabilité (Inclus Trésorerie) -->
             {{-- Le droit aux créances suffit à ouvrir la section (20/10/2026) :
@@ -1269,7 +1454,7 @@
 
             <!-- Fiscalité & DGI (Module FNE) -->
             @if(in_array('comptabilite', $modulesActifs) && auth()->user()->aHabilitation('fne_gestion'))
-            <div class="nav-section"><i class="fas fa-receipt nav-section-icone" aria-hidden="true"></i><span>Fiscalité &amp; DGI</span></div>
+            <div class="nav-section"><i class="fas fa-receipt nav-section-icone" aria-hidden="true"></i><span>FNE DGI</span></div>
             <a href="{{ route('admin.fne.gestion') }}" data-visite="fne" class="nav-item {{ request()->routeIs('admin.fne.gestion') ? 'active' : '' }}">
                 <i class="fas fa-calculator"></i> Gestion FNE
             </a>
@@ -1365,7 +1550,10 @@
             }
             menu.insertBefore(groupe, noeud.nextSibling);
 
-            var titre = (noeud.textContent || '').trim();
+            // Le titre seul, sans la pastille d'un décompte : la mémoire des
+            // sections ouvertes ne doit pas changer avec le nombre affiché.
+            var libelle = noeud.querySelector('span');
+            var titre = ((libelle ? libelle.textContent : noeud.textContent) || '').trim();
             var porteLActif = !!groupe.querySelector('.nav-item.active');
 
             if (!groupe.children.length) {
@@ -1449,7 +1637,7 @@
     </button>
     <div class="topbar-title">
         @yield('topbar_titre', 'Tableau de bord')
-        <span>/ {{ auth()->user()->entreprise->nom ?? 'Selflow' }} — {{ session('apercu_pdv_nom') ?? session('point_de_vente_actif_nom') ?? (auth()->user()->estSuperAdmin() ? 'Siège' : 'aucun point de vente actif') }}</span>
+        <span>/ {{ auth()->user()->entreprise->nom ?? 'Selflow' }} · {{ session('apercu_pdv_nom') ?? session('point_de_vente_actif_nom') ?? (auth()->user()->estSuperAdmin() ? 'Siège' : 'aucun point de vente actif') }}</span>
     </div>
 
     <div style="display:flex; align-items:center; gap:16px;">
@@ -1459,7 +1647,7 @@
             $__notificationsFne = auth()->user()->notifications()->latest()->limit(6)->get();
             $__notificationsFneNonLues = auth()->user()->unreadNotifications()->count();
         @endphp
-        <details style="position:relative;">
+        <details style="position:relative;" id="panneau-notifications">
             <summary style="list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--text-2);">
                 <i class="fas fa-bell"></i>
                 @if($__notificationsFneNonLues > 0)
@@ -1467,7 +1655,19 @@
                 @endif
             </summary>
             <div style="position:absolute;right:0;top:calc(100% + 9px);width:min(380px,88vw);max-height:430px;overflow:auto;padding:12px;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.16);z-index:1200;">
-                <div style="font-weight:800;margin:2px 4px 10px;color:var(--text);">Notifications</div>
+                {{-- 23/11/2026 : tout marquer comme lu, et fermer. --}}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 4px 10px;">
+                    <span style="font-weight:800;color:var(--text);">Notifications</span>
+                    <span style="display:flex;align-items:center;gap:6px;">
+                        @if($__notificationsFneNonLues > 0)
+                            <form method="POST" action="{{ route('notifications.tout_lire') }}" style="margin:0;">
+                                @csrf
+                                <button type="submit" style="border:1px solid var(--border);background:#fff;color:var(--primary);font-size:11px;font-weight:700;cursor:pointer;border-radius:7px;padding:4px 8px;"><i class="fas fa-check-double"></i> Tout marquer comme lu</button>
+                            </form>
+                        @endif
+                        <button type="button" aria-label="Fermer" onclick="this.closest('details').removeAttribute('open')" style="border:0;background:none;color:var(--text-3);font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>
+                    </span>
+                </div>
                 @forelse($__notificationsFne as $__notification)
                     @php $__donneesNotification = $__notification->data ?? []; @endphp
                     <div style="padding:10px;margin-bottom:7px;border:1px solid var(--border);border-radius:9px;background:{{ $__notification->read_at ? '#fff' : '#eff6ff' }};">
@@ -1500,6 +1700,15 @@
                 @endforelse
             </div>
         </details>
+        <script>
+        // Un clic à côté, ou la touche Échap, referme le panneau (23/11/2026).
+        (function () {
+            var panneau = document.getElementById('panneau-notifications');
+            if (!panneau) return;
+            document.addEventListener('click', function (e) { if (panneau.open && !panneau.contains(e.target)) panneau.removeAttribute('open'); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') panneau.removeAttribute('open'); });
+        })();
+        </script>
 
         @php
             $__utilisateurAlerteAbonnement = auth()->user();
@@ -1567,6 +1776,26 @@
                     <i class="fas fa-gear" style="width:14px; color:var(--text-2);"></i> Paramètres
                 </a>
                 @endif
+                {{-- Changer d'entreprise : groupes activés par le superadmin (23/11/2026). --}}
+                @php
+                    $__autres = \App\Modules\Admin\Modeles\GroupeEntreprises::entreprisesAccessibles(auth()->user())
+                        ->where('id', '!=', auth()->user()->entreprise_id);
+                @endphp
+                @if(empty($__espaceHabille) && !(isset($espaceSurMesure) && $espaceSurMesure) && $__autres->isNotEmpty() && \Illuminate\Support\Facades\Route::has('admin.entreprise.changer'))
+                    <div style="padding:6px 14px 2px; font-size:11px; font-weight:700; color:var(--text-3); text-transform:uppercase; letter-spacing:.4px;">Changer d'entreprise</div>
+                    @foreach($__autres as $__e)
+                        <form method="POST" action="{{ route('admin.entreprise.changer', $__e) }}" style="margin:0;">
+                            @csrf
+                            <button type="submit" style="width:100%; display:flex; align-items:center; gap:8px; padding:7px 14px; font-size:12.5px; color:var(--text); border:none; background:none; cursor:pointer; text-align:left; font-family:inherit;" onmouseover="this.style.background='#F1F5F9'" onmouseout="this.style.background='none'">
+                                <i class="fas fa-building" style="width:14px; color:var(--text-2);"></i> {{ $__e->nom }}
+                            </button>
+                        </form>
+                    @endforeach
+                    <div style="border-top:1px solid var(--border); margin:4px 0;"></div>
+                @endif
+                <a href="{{ route('vitrine.guide') }}" target="_blank" rel="noopener" style="display:flex; align-items:center; gap:8px; padding:8px 14px; font-size:12.5px; color:var(--text); text-decoration:none;" onmouseover="this.style.background='#F1F5F9'" onmouseout="this.style.background='none'">
+                    <i class="fas fa-book-open" style="width:14px; color:var(--text-2);"></i> Guide d'utilisation
+                </a>
                 {{-- Revoir la visite guidée : un formulaire, pas un script, pour
                      qu'elle se relance même quand le JavaScript a échoué. --}}
                 <form method="POST" action="{{ route('admin.visite.rejouer') }}" style="margin:0;">
@@ -1821,30 +2050,45 @@
         @if(auth()->check() && auth()->user()->entreprise
             && !auth()->user()->entreprise->souscription_terminee_le
             && auth()->user()->role === 'admin'
-            && !request()->routeIs('admin.souscription.*'))
-            <div data-visite-banniere
-                 style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;
-                        background:#EFF6FF; border:1px solid #BFDBFE; border-radius:12px;
-                        padding:16px 20px; margin-bottom:20px;">
-                <div style="flex:1; min-width:260px;">
-                    <div style="font-weight:700; font-size:14px; color:#1E3A8A; margin-bottom:3px;">
-                        Configurez votre métier en cinq minutes
-                    </div>
-                    <div style="font-size:13px; color:#1D4ED8; line-height:1.55;">
-                        Selflow remplira votre catalogue, votre plan comptable et vos journaux
-                        à partir de votre activité. Il vous restera à saisir vos prix &mdash;
-                        eux seuls varient selon la zone et la période, nous ne pouvons pas les deviner.
-                    </div>
-                </div>
+            && !request()->routeIs('admin.souscription.*')
+            && !auth()->user()->entreprise->dejaEnActivite())
+            {{-- 24/11/2026 : une ligne, et masquable (le choix est retenu par le navigateur). --}}
+            <div data-visite-banniere id="banniere-configurer-metier"
+                 style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+                        background:var(--bg3, #EFF6FF); border:1px solid var(--primary-halo, #BFDBFE); border-radius:10px;
+                        padding:8px 12px; margin-bottom:14px; font-size:13px;">
+                <i class="fas fa-wand-magic-sparkles" style="color:var(--marque-700, #1d4ed8);"></i>
+                <span style="flex:1; min-width:200px; color:var(--marque-900, #1e3a8a);">
+                    <strong>Configurez votre métier en cinq minutes</strong>
+                    <span style="color:var(--marque-700, #1d4ed8);"> · catalogue, plan comptable et journaux remplis d'après votre activité ; il vous restera à saisir vos prix.</span>
+                </span>
                 <a href="{{ route('admin.souscription.index') }}"
-                   style="white-space:nowrap; background:#1D4ED8; color:#fff; padding:9px 16px;
-                          border-radius:8px; font-weight:600; font-size:13px; text-decoration:none;">
+                   style="white-space:nowrap; background:var(--marque-700, #1d4ed8); color:#fff; padding:6px 12px;
+                          border-radius:7px; font-weight:600; font-size:12.5px; text-decoration:none;">
                     Commencer
+                </a>
+                <button type="button" aria-label="Masquer" title="Masquer" onclick="try{localStorage.setItem('selflow_banniere_metier','0')}catch(e){} this.parentElement.remove();"
+                        style="border:0; background:none; color:var(--text-3); cursor:pointer; font-size:15px; padding:0 4px;">✕</button>
+            </div>
+            <script>try { if (localStorage.getItem('selflow_banniere_metier') === '0') { var __b = document.getElementById('banniere-configurer-metier'); if (__b) __b.remove(); } } catch (e) {}</script>
+        @endif
+
+        {{-- Des factures FNE attendent (15/12/2026) : un bandeau sur toutes
+             les pages, sauf la leur, avec un bouton qui y mène. --}}
+        @if(($__fneAIntegrer ?? 0) > 0 && !request()->routeIs('admin.ventes.portail_fne.*') && !request()->routeIs('superadmin.*'))
+            <div id="bandeau-fne-a-integrer" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:8px 12px; margin-bottom:14px; font-size:13px;">
+                <span style="background:#dc2626; color:#fff; border-radius:20px; padding:1px 8px; font-weight:800; font-size:12px;">{{ $__fneAIntegrer }}</span>
+                <span style="flex:1; min-width:200px; color:#991b1b;">
+                    <strong>{{ $__fneAIntegrer > 1 ? 'Des factures FNE ont été reçues' : 'Une facture FNE a été reçue' }}</strong> et {{ $__fneAIntegrer > 1 ? 'attendent' : 'attend' }} d'être intégrée{{ $__fneAIntegrer > 1 ? 's' : '' }} dans Selflow.
+                </span>
+                <a href="{{ route('admin.ventes.portail_fne.index') }}" style="white-space:nowrap; background:#dc2626; color:#fff; padding:6px 14px; border-radius:7px; font-weight:700; font-size:12.5px; text-decoration:none;">
+                    <i class="fas fa-file-import"></i> Intégrer
                 </a>
             </div>
         @endif
 
         @unless(request()->routeIs('superadmin.*'))
+            @include('admin::partials.message-abonnement', ['texte' => $__messageAbonnement])
             @include('admin::partials.avis-stickers')
             @include('admin::partials.avis-activation')
         @endunless
@@ -1853,7 +2097,7 @@
         @if($__suspens && !$__surFacturation)
             @include('admin::partials.abonnement-en-attente', ['paiement' => $__suspens])
         @elseif($__suspens)
-            <div id="bandeau-a-terme" style="{{ $__suspens->statut === 'echec' ? '' : 'background:#1E40AF;' }}">
+            <div id="bandeau-a-terme" style="{{ $__suspens->statut === 'echec' ? '' : 'background:var(--marque-800, #1e40af);' }}">
                 <i class="fas {{ $__suspens->statut === 'echec' ? 'fa-circle-exclamation' : 'fa-hourglass-half' }}"></i>
                 {{ $__suspens->statut === 'echec' ? 'Paiement non confirmé — saisissez une nouvelle référence dans la section Facturation.' : 'En attente de confirmation de l\'abonnement — seule la section Facturation est disponible.' }}
             </div>
@@ -1867,6 +2111,7 @@
                         <i class="fas fa-hourglass-end"></i>
                     </div>
                     <h2 id="titre-a-terme" style="font-size:20px; font-weight:800; color:#1E293B; margin-bottom:8px;">Abonnement à terme</h2>
+                    @include('admin::partials.message-abonnement', ['texte' => $__messageAbonnement, 'dansLaFenetre' => true])
                     <p style="color:#64748B; font-size:14px; line-height:1.6; margin-bottom:22px;">
                         Votre abonnement est arrivé à échéance le {{ auth()->user()->entreprise->abonnement_expire_le->format('d/m/Y') }}.
                         Renouvelez-le, ou passez à une offre supérieure, pour continuer à travailler.
@@ -1874,7 +2119,7 @@
                     </p>
                     @if(auth()->user()->role === 'admin')
                         <a href="{{ route('admin.entreprise.parametres') }}#facturation" id="btn-continuer-a-terme"
-                           style="display:flex; justify-content:center; align-items:center; gap:8px; padding:13px; background:#002B5C; color:#fff; border-radius:10px; font-weight:700; text-decoration:none;">
+                           style="display:flex; justify-content:center; align-items:center; gap:8px; padding:13px; background:var(--primary, #002B5C); color:#fff; border-radius:10px; font-weight:700; text-decoration:none;">
                             Continuer <i class="fas fa-arrow-right"></i>
                         </a>
                     @else
@@ -2022,7 +2267,7 @@
 @if(Auth::check() && Auth::user()->entreprise && Auth::user()->entreprise->nom === '[PENDING_ONBOARDING]')
 <div id="onboarding-nom-modal" style="position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.5); backdrop-filter:blur(10px); z-index:99999; display:flex; align-items:center; justify-content:center; padding:20px;">
     <div style="background:#ffffff; border-radius:16px; width:100%; max-width:480px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); padding:36px; border:1px solid rgba(226,232,240,0.8); text-align:center; animation: onboardingScaleUp 0.3s ease-out;">
-        <div style="width:60px; height:60px; border-radius:14px; background:#EFF6FF; color:#1D4ED8; display:inline-flex; align-items:center; justify-content:center; font-size:26px; margin-bottom:20px; box-shadow:0 4px 10px rgba(29,78,216,0.15);">
+        <div style="width:60px; height:60px; border-radius:14px; background:#EFF6FF; color:var(--marque-700, #1d4ed8); display:inline-flex; align-items:center; justify-content:center; font-size:26px; margin-bottom:20px; box-shadow:0 4px 10px rgba(29,78,216,0.15);">
             <i class="fas fa-building"></i>
         </div>
         <h2 style="font-size:22px; font-weight:800; color:#1E293B; margin-bottom:8px; font-family:'Inter', sans-serif;">Bienvenue sur Selflow 👋</h2>
@@ -2034,7 +2279,7 @@
                 <label style="display:block; font-size:11px; font-weight:700; color:#64748B; text-transform:uppercase; margin-bottom:8px; letter-spacing:0.8px; font-family:'Inter', sans-serif;">Nom de votre entreprise</label>
                 <input type="text" name="nom_entreprise" required placeholder="Ex: Commerce Général Ivoirien SARL" style="width:100%; padding:12px 16px; border:1.5px solid #E2E8F0; border-radius:10px; font-size:14px; font-family:inherit; color:#1E293B; outline:none; transition:all 0.2s;" onfocus="this.style.borderColor='#1D4ED8'; this.style.boxShadow='0 0 0 3px rgba(29,78,216,0.1)'" onblur="this.style.borderColor='#E2E8F0'; this.style.boxShadow='none'">
             </div>
-            <button type="submit" style="width:100%; padding:13px; background:#002B5C; color:#ffffff; font-weight:600; border:none; border-radius:10px; font-size:14px; cursor:pointer; transition:all 0.2s; font-family:'Inter', sans-serif; display:flex; align-items:center; justify-content:center; gap:8px;" onmouseover="this.style.background='#001F42'" onmouseout="this.style.background='#002B5C'">
+            <button type="submit" style="width:100%; padding:13px; background:var(--primary, #002B5C); color:#ffffff; font-weight:600; border:none; border-radius:10px; font-size:14px; cursor:pointer; transition:all 0.2s; font-family:'Inter', sans-serif; display:flex; align-items:center; justify-content:center; gap:8px;" onmouseover="this.style.background='#001F42'" onmouseout="this.style.background='#002B5C'">
                 Accéder à l'application <i class="fas fa-arrow-right"></i>
             </button>
         </form>
@@ -2095,7 +2340,7 @@
                     default           => route('admin.entreprise.parametres') . '#' . $premier,
                 };
             @endphp
-            <a href="{{ $destination }}" style="flex:1; padding:12px; background:#002B5C; color:#ffffff; font-weight:600; border:none; border-radius:10px; font-size:14px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; transition:all 0.15s; font-family:'Inter', sans-serif;" onmouseover="this.style.background='#001F42'" onmouseout="this.style.background='#002B5C'">
+            <a href="{{ $destination }}" style="flex:1; padding:12px; background:var(--primary, #002B5C); color:#ffffff; font-weight:600; border:none; border-radius:10px; font-size:14px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; transition:all 0.15s; font-family:'Inter', sans-serif;" onmouseover="this.style.background='#001F42'" onmouseout="this.style.background='#002B5C'">
                 {{ ($manquants[0]['ou'] ?? '') === 'points_de_vente' ? 'Créer mon point de vente' : 'Compléter' }}
             </a>
         </div>
@@ -2138,7 +2383,7 @@ window.afficherNormalisationImpossible = function (manquants, piece) {
       + '<ul style="text-align:left;margin:0 0 22px;padding:12px 16px 12px 34px;background:#FEF3C7;border:1px solid #FCD34D;border-radius:10px;color:#92400E;font-size:13.5px;line-height:1.8;">' + liste + '</ul>'
       + '<div style="display:flex;gap:12px;">'
       + '<button type="button" id="btn-fermer-normalisation-impossible" style="flex:1;padding:12px;background:#F1F5F9;color:#475569;font-weight:600;border:none;border-radius:10px;font-size:14px;cursor:pointer;">Fermer</button>'
-      + '<a href="' + lien + '" id="btn-remplir-normalisation-impossible" style="flex:1;padding:12px;background:#002B5C;color:#fff;font-weight:600;border-radius:10px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;"><i class="fas fa-pen"></i> Remplir</a>'
+      + '<a href="' + lien + '" id="btn-remplir-normalisation-impossible" style="flex:1;padding:12px;background:var(--primary, #002B5C);color:#fff;font-weight:600;border-radius:10px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;"><i class="fas fa-pen"></i> Remplir</a>'
       + '</div></div>';
     document.body.appendChild(fond);
     fond.querySelector('#btn-fermer-normalisation-impossible').onclick = function () { fond.remove(); };
@@ -2207,6 +2452,32 @@ document.addEventListener('DOMContentLoaded', () => {
 @endif
 </script>
 
+@auth
+{{-- Route::has : un cache de routes antérieur à la mise à jour ne doit pas
+     faire tomber toutes les pages (SF-261125-3EF038). --}}
+@if(!auth()->user()->estSuperAdmin() && \Illuminate\Support\Facades\Route::has('mesure.affichage'))
+<script>
+// Temps d'affichage de la page (24/11/2026, Maintenance › Temps d'affichage) :
+// mesuré par le navigateur, envoyé une fois, sans rien retarder.
+(function () {
+    var route = @json(\Illuminate\Support\Facades\Route::currentRouteName());
+    if (!route || !window.performance || !navigator.sendBeacon) return;
+    window.addEventListener('load', function () {
+        setTimeout(function () {
+            var nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || null;
+            var ms = nav ? Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd) : Math.round(performance.now());
+            if (!ms || ms < 0) return;
+            var d = new FormData();
+            d.append('_token', document.querySelector('meta[name=csrf-token]').content);
+            d.append('route', route);
+            d.append('ms', Math.min(ms, 120000));
+            navigator.sendBeacon(@json(route('mesure.affichage')), d);
+        }, 0);
+    });
+})();
+</script>
+@endif
+@endauth
 @yield('scripts')
 
 @unless(request()->boolean('integre'))
@@ -2227,6 +2498,47 @@ window.__csrf = '{{ csrf_token() }}';
     var persistants = { avertissement:true, erreur:true };
 
     flashs.forEach(function (f, i) { setTimeout(function () { afficher(f); }, i * 160); });
+
+    // Pour les écrans qui ont besoin d'un pop-up sans recharger la page.
+    window.selflowToast = afficher;
+
+    /*
+     * L'échec d'une tâche de fond — relevé du portail FNE… — ne montre jamais
+     * son détail technique à l'utilisateur (23/11/2026, propriétaire du
+     * projet) : un message, le numéro de l'assistance, et le pop-up s'efface
+     * seul. Le détail est au journal du serveur.
+     */
+    /*
+     * Cinq minutes entre deux actualisations du portail FNE (23/11/2026) : un
+     * second clic trop tôt affiche le temps qui reste, décompté seconde par
+     * seconde, et le message s'efface seul après 3 s.
+     */
+    window.selflowPatienter = function (secondes) {
+        var reste = Math.max(1, parseInt(secondes, 10) || 1);
+        var texte = function () {
+            var m = Math.floor(reste / 60), s = reste % 60;
+            return 'Une actualisation vient d’être lancée. Nouvel essai possible dans '
+                + (m > 0 ? m + ' min ' : '') + s + ' s.';
+        };
+        afficher({ type: 'avertissement', titre: 'Veuillez patienter', message: texte(), duree: 3000 });
+        var toasts = zone.querySelectorAll('.toast');
+        var dernier = toasts[toasts.length - 1];
+        var ms = dernier ? dernier.querySelector('.ms') : null;
+        var minuterie = setInterval(function () {
+            reste = Math.max(0, reste - 1);
+            if (!ms || !document.body.contains(ms) || reste <= 0) { clearInterval(minuterie); return; }
+            ms.textContent = texte();
+        }, 1000);
+    };
+
+    window.selflowErreurTache = function () {
+        afficher({
+            type: 'erreur',
+            titre: 'Une erreur s’est produite',
+            message: @json('Veuillez réessayer plus tard ou contacter le service assistance au ' . config('selflow.assistance_telephone') . '.'),
+            duree: 3000
+        });
+    };
 
     function afficher(f) {
         var el = document.createElement('div');
@@ -2327,6 +2639,169 @@ window.__csrf = '{{ csrf_token() }}';
 })();
 </script>
 
+<script>
+/*
+ * Les filtres s'appliquent d'eux-mêmes (24/11/2026) : dans un formulaire de
+ * recherche (méthode GET) de la page, taper filtre après une courte pause,
+ * changer une liste ou une date filtre aussitôt. Les boutons « Filtrer »,
+ * « Chercher » deviennent inutiles et sont retirés. La saisie garde le
+ * curseur après le rechargement. Un formulaire marqué data-filtre-manuel
+ * garde son bouton.
+ */
+(function () {
+    var CLE = 'selflow_filtre_focus';
+    function brancher() {
+        document.querySelectorAll('.main-content form').forEach(function (f) {
+            if ((f.getAttribute('method') || 'get').toLowerCase() !== 'get' || f.hasAttribute('data-filtre-manuel')) return;
+            var champsTexte = f.querySelectorAll('input[type="search"], input[type="text"], input:not([type])');
+            var listes = f.querySelectorAll('select, input[type="date"], input[type="month"]');
+            if (!champsTexte.length && !listes.length) return;
+            var minuterie = null;
+            var envoyer = function (champ) {
+                try { if (champ && champ.name) sessionStorage.setItem(CLE, JSON.stringify({ chemin: location.pathname, nom: champ.name, pos: (champ.value || '').length })); } catch (e) {}
+                if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.submit();
+            };
+            champsTexte.forEach(function (c) {
+                if (!c.name) return;
+                c.addEventListener('input', function () { clearTimeout(minuterie); minuterie = setTimeout(function () { envoyer(c); }, 600); });
+            });
+            listes.forEach(function (c) { if (c.name && !c.hasAttribute('onchange')) c.addEventListener('change', function () { envoyer(c); }); });
+            f.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach(function (b) {
+                var t = (b.textContent || b.value || '').trim().toLowerCase();
+                var loupe = b.querySelector('.fa-magnifying-glass, .fa-search, .fa-filter');
+                if (/^(filtrer|chercher|rechercher|appliquer|afficher)$/.test(t) || (!t && loupe)) b.style.display = 'none';
+            });
+        });
+        try {
+            var v = JSON.parse(sessionStorage.getItem(CLE) || 'null');
+            sessionStorage.removeItem(CLE);
+            if (v && v.chemin === location.pathname) {
+                var champ = document.querySelector('.main-content form [name="' + v.nom + '"]');
+                if (champ && champ.focus) { champ.focus(); try { champ.setSelectionRange(v.pos, v.pos); } catch (e) {} }
+            }
+        } catch (e) {}
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', brancher); else brancher();
+})();
+
+/*
+ * Après un enregistrement, la page revient là où l'on était (24/11/2026).
+ * Chaque envoi de formulaire note la position ; la page qui suit, si c'est la
+ * même adresse et dans les 30 secondes, y retourne sans saut vers le haut.
+ */
+(function () {
+    var CLE = 'selflow_position_apres_envoi';
+    document.addEventListener('submit', function (e) {
+        var f = e.target;
+        if (!f || (f.method || '').toLowerCase() !== 'post' || f.target === '_blank') return;
+        try { sessionStorage.setItem(CLE, JSON.stringify({ chemin: location.pathname, y: window.scrollY, t: Date.now() })); } catch (err) {}
+    }, true);
+    try {
+        var v = JSON.parse(sessionStorage.getItem(CLE) || 'null');
+        sessionStorage.removeItem(CLE);
+        if (v && v.chemin === location.pathname && (Date.now() - v.t) < 30000 && !location.hash) {
+            if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+            var aller = function () { window.scrollTo(0, v.y); };
+            document.addEventListener('DOMContentLoaded', aller);
+            window.addEventListener('load', aller);
+        }
+    } catch (err) {}
+})();
+</script>
+
+@if(\Illuminate\Support\Facades\Route::has('admin.fne.actualiser_tout'))
+<script>
+/*
+ * « Actualiser » des écrans FNE : relève tout le portail — ventes, achats,
+ * avoirs —, attend la fin, range, puis rafraîchit l'écran (23/11/2026).
+ */
+// 24/11/2026 : le suivi survit au changement de page. Le départ est noté
+// dans le navigateur ; chaque page reprend le suivi et affiche un badge
+// flottant avec le temps écoulé, jusqu'au résultat.
+var CLE_RELEVE_FNE = 'selflow_releve_fne_' + @json((string) (auth()->user()?->entreprise_id ?? ''));
+function lireReleveFne() { try { var v = JSON.parse(localStorage.getItem(CLE_RELEVE_FNE) || 'null'); return v && (Date.now() - v.debut) < 40 * 60000 ? v : null; } catch (e) { return null; } }
+function noterReleveFne(v) { try { v ? localStorage.setItem(CLE_RELEVE_FNE, JSON.stringify(v)) : localStorage.removeItem(CLE_RELEVE_FNE); } catch (e) {} }
+
+function badgeReleveFne() {
+    var b = document.getElementById('badge-releve-fne');
+    if (!b) {
+        b = document.createElement('div');
+        b.id = 'badge-releve-fne';
+        b.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:99990;background:#0f172a;color:#fff;border-radius:12px;padding:10px 14px;font:600 12.5px Inter,sans-serif;box-shadow:0 12px 30px rgba(2,6,23,.35);display:flex;gap:10px;align-items:center;font-variant-numeric:tabular-nums;';
+        document.body.appendChild(b);
+    }
+    return b;
+}
+var __tickReleveFne = null;
+function afficherBadgeReleveFne(debut) {
+    var b = badgeReleveFne();
+    var dessiner = function () {
+        var s = Math.max(0, Math.round((Date.now() - debut) / 1000));
+        b.innerHTML = '<i class="fas fa-rotate fa-spin"></i> Relevé du portail FNE en cours · ' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
+            + '<span style="font-weight:500;opacity:.7;">(ventes, achats, avoirs)</span>';
+    };
+    dessiner();
+    clearInterval(__tickReleveFne);
+    __tickReleveFne = setInterval(dessiner, 1000);
+}
+function fermerBadgeReleveFne() { clearInterval(__tickReleveFne); var b = document.getElementById('badge-releve-fne'); if (b) b.remove(); }
+
+function suivreReleveFne(finir) {
+    var v = lireReleveFne();
+    if (!v) { if (finir) finir(); return; }
+    afficherBadgeReleveFne(v.debut);
+    fetch(@json(route('admin.fne.actualiser_tout.statut')), { headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (x) {
+            if (!x.ok || x.d.status !== 'success') throw new Error('echec');
+            if (!x.d.termine) { setTimeout(function () { suivreReleveFne(finir); }, 5000); return; }
+            noterReleveFne(null);
+            fermerBadgeReleveFne();
+            var n = x.d.import || {};
+            var total = ['ventes', 'achats', 'avoirs'].reduce(function (t, k) { return t + ((n[k] || {}).importes || 0); }, 0);
+            var duree = Math.round((Date.now() - v.debut) / 1000);
+            if (window.selflowToast) {
+                window.selflowToast({
+                    type: 'succes', titre: 'Portail FNE actualisé en ' + Math.floor(duree / 60) + ' min ' + (duree % 60) + ' s',
+                    message: total + ' relevé(s) nouveau(x).' + (x.d.a_integrer ? ' ' + x.d.a_integrer + ' facture(s) du portail attendent dans « Factures FNE à intégrer ».' : ''),
+                    actions: x.d.a_integrer && x.d.lien_integration ? [{ url: x.d.lien_integration, label: 'Voir les factures à intégrer' }] : undefined,
+                    duree: 8000
+                });
+            }
+            if (finir) finir();
+        })
+        .catch(function () { noterReleveFne(null); fermerBadgeReleveFne(); if (window.selflowErreurTache) window.selflowErreurTache(); if (finir) finir(); });
+}
+
+window.actualiserToutFne = function (bouton, apres) {
+    if (bouton && bouton.disabled) return;
+    var libelle = bouton ? bouton.innerHTML : '';
+    var finir = function () {
+        if (bouton) { bouton.disabled = false; bouton.innerHTML = libelle; }
+        if (typeof apres === 'function') apres();
+    };
+    if (bouton) { bouton.disabled = true; bouton.innerHTML = '<i class="fas fa-rotate fa-spin"></i> Relevé du portail…'; }
+
+    fetch(@json(route('admin.fne.actualiser_tout')), {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': window.__csrf || '' }
+    })
+        .then(function (r) { return r.json().then(function (d) { return { statut: r.status, ok: r.ok, d: d }; }); })
+        .then(function (x) {
+            if (x.statut === 429) { if (window.selflowPatienter) window.selflowPatienter(x.d.attendre_secondes); finir(); return; }
+            if (!x.ok || x.d.status !== 'success') throw new Error('echec');
+            noterReleveFne({ debut: Date.now() });
+            setTimeout(function () { suivreReleveFne(finir); }, 3000);
+            afficherBadgeReleveFne(Date.now());
+        })
+        .catch(function () { if (window.selflowErreurTache) window.selflowErreurTache(); finir(); });
+};
+
+// Une page ouverte pendant un relevé reprend son suivi.
+document.addEventListener('DOMContentLoaded', function () { if (lireReleveFne()) suivreReleveFne(null); });
+</script>
+@endif
+
 {{-- Polling automatique : quand le scraper est lancé après un échec de normalisation,
      le pop-up interroge le serveur et se met à jour automatiquement avec les points
      de vente récupérés du portail FNE. --}}
@@ -2376,9 +2851,7 @@ window.__csrf = '{{ csrf_token() }}';
     // tournait pas.
     function abandonner() {
         if (zone) { zone.innerHTML = ''; }
-        afficherToast('erreur', 'Relevé non reçu',
-            "Les points de vente du portail FNE ne sont pas arrivés après deux minutes. "
-            + "Le scraper ne tourne peut-être pas sur ce serveur : consultez l'écran des rejets FNE.");
+        if (window.selflowErreurTache) { window.selflowErreurTache(); }
     }
 
     function afficherToast(type, titre, message) {
@@ -2523,6 +2996,52 @@ window.__csrf = '{{ csrf_token() }}';
     });
 })();
 </script>
+{{-- Les conditions d'utilisation mises à jour (30/11/2026, propriétaire) :
+     un message à chaque utilisateur, dans l'application, au lieu d'une page à
+     part. Il confirme en avoir pris connaissance ; « Plus tard » le masque
+     jusqu'à la prochaine session. --}}
+@php
+    $__u = auth()->user();
+    $__conditions = $__u && $__u->role !== 'superadmin' && !session()->has('incarnation')
+        && \App\Support\Conditions::obligatoires() && !\App\Support\Conditions::acceptees($__u);
+@endphp
+@if($__conditions)
+<div id="voile-conditions" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div role="dialog" aria-modal="true" aria-labelledby="titre-conditions" style="background:#fff; border-radius:16px; max-width:520px; width:100%; padding:24px; box-shadow:0 30px 60px -20px rgba(0,0,0,.45);">
+        <div style="font-size:12px; font-weight:800; color:#1d4ed8; text-transform:uppercase; letter-spacing:.04em;"><i class="fas fa-bell"></i> Mise à jour</div>
+        <h3 id="titre-conditions" style="margin:6px 0 10px; font-size:19px;">Nos conditions d'utilisation ont été mises à jour</h3>
+        <p style="font-size:14px; color:#334155; line-height:1.6; margin:0 0 10px;">
+            Les conditions d'utilisation et la politique de confidentialité de Selflow ont été revues le
+            {{ \Illuminate\Support\Carbon::parse(\App\Support\Conditions::VERSION)->translatedFormat('j F Y') }}. Elles précisent notamment :
+        </p>
+        <ul style="font-size:13.5px; color:#334155; line-height:1.6; margin:0 0 14px; padding-left:18px;">
+            <li>le timbre de quittance, appliqué aux factures lorsque la normalisation FNE est activée, et sa transmission à la DGI ;</li>
+            <li>la traçabilité des créations, modifications et suppressions faites dans votre espace.</li>
+        </ul>
+        <form method="POST" action="{{ route('conditions.accepter') }}" data-envoi-libre>
+            @csrf
+            <input type="hidden" name="accepte" value="1">
+            <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+                <a href="{{ route('vitrine.politique') }}" target="_blank" class="btn btn-outline btn-sm">Lire les conditions</a>
+                <button type="button" class="btn btn-outline btn-sm" onclick="plusTardConditions()">Plus tard</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-check"></i> J'ai pris connaissance</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(function () {
+    var cle = 'selflow_conditions_plus_tard_{{ \App\Support\Conditions::VERSION }}';
+    var masque = false;
+    try { masque = sessionStorage.getItem(cle) === '1'; } catch (e) {}
+    if (!masque) document.getElementById('voile-conditions').style.display = 'flex';
+    window.plusTardConditions = function () {
+        try { sessionStorage.setItem(cle, '1'); } catch (e) {}
+        document.getElementById('voile-conditions').style.display = 'none';
+    };
+})();
+</script>
+@endif
 </body>
 </html>
 

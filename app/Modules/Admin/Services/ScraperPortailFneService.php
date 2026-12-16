@@ -70,9 +70,145 @@ class ScraperPortailFneService
         $fichierEtat = $dossier . DIRECTORY_SEPARATOR . $type . '_' . $identifiant . '_' . bin2hex(random_bytes(6)) . '.json';
         $ttl = max(self::DUREE_MAX_PROCESSUS_MINUTES, $minutes);
 
-        return Cache::add($verrou, ['fichier_etat' => $fichierEtat], now()->addMinutes($ttl))
+        $expire = now()->addMinutes($ttl);
+
+        return Cache::add($verrou, [
+            'fichier_etat' => $fichierEtat,
+            'lance_a'      => now()->getTimestamp(),
+            'expire_a'     => $expire->getTimestamp(),
+        ], $expire)
             ? $fichierEtat
             : null;
+    }
+
+    /**
+     * Noter dans le suivi le numéro du processus détaché.
+     *
+     * Sans lui, un scraper qui meurt avant d'écrire son marqueur de fin — un
+     * module Node manquant, Chromium tué par l'hébergeur faute de mémoire —
+     * restait « en cours » pendant les vingt minutes du verrou, et le journal
+     * ne disait que « un relevé est déjà en route » toutes les cinq minutes.
+     * Constaté en production le 23/11/2026 : aucun fichier de ventes déposé,
+     * et rien dans laravel.log pour dire pourquoi.
+     */
+    private static function retenirProcessus(string $verrou, ?int $pid): void
+    {
+        $suivi = Cache::get($verrou);
+
+        if ($pid === null || !is_array($suivi) || empty($suivi['expire_a'])) {
+            return;
+        }
+
+        $suivi['pid'] = $pid;
+        Cache::put($verrou, $suivi, CarbonImmutable::createFromTimestamp((int) $suivi['expire_a']));
+    }
+
+    /**
+     * Vrai si le processus vit, faux s'il est mort, null si on ne sait pas
+     * le dire (Windows, ou ni posix ni /proc).
+     */
+    private static function processusVivant(int $pid): ?bool
+    {
+        if ($pid <= 0) {
+            return null;
+        }
+
+        if (is_dir('/proc/self')) {
+            return is_dir('/proc/' . $pid);
+        }
+
+        if (function_exists('posix_kill')) {
+            return @posix_kill($pid, 0);
+        }
+
+        return null;
+    }
+
+    /**
+     * Libérer le verrou d'un relevé terminé, et dire comment il s'est terminé.
+     *
+     * Le verrou n'était rendu que par l'écran qui interroge le statut : un
+     * relevé lancé par le planificateur gardait donc son verrou jusqu'au bout
+     * des vingt minutes, même fini depuis longtemps, et ses échecs n'étaient
+     * écrits nulle part ailleurs que dans la sortie brute de Node.
+     *
+     * - **Réussi** : le verrou est rendu tout de suite, le relevé suivant part
+     *   au pas prévu.
+     * - **Échoué** : l'échec est écrit une fois, avec le fichier où lire la
+     *   sortie du scraper, et le verrou est **gardé jusqu'à son terme**. Relancer
+     *   toutes les cinq minutes un relevé qui échoue présenterait le mot de
+     *   passe du client au portail de la DGI douze fois par heure.
+     */
+    private static function libererSiTermine(string $verrou, string $type, string $cible): void
+    {
+        $suivi = Cache::get($verrou);
+
+        if (!is_array($suivi) || empty($suivi['fichier_etat'])) {
+            return;
+        }
+
+        $etat = self::etatProcessus($verrou);
+
+        if (!is_array($etat) || !array_key_exists('exit_code', $etat)) {
+            return;
+        }
+
+        $code = (int) $etat['exit_code'];
+
+        if ($code === 0) {
+            Cache::forget($verrou);
+            @unlink((string) $suivi['fichier_etat']);
+            self::tracer('info', "{$type}[{$cible}] : relevé précédent terminé, verrou rendu.");
+
+            return;
+        }
+
+        if (!empty($suivi['echec_signale'])) {
+            return;
+        }
+
+        $suivi['echec_signale'] = true;
+        Cache::put($verrou, $suivi, CarbonImmutable::createFromTimestamp((int) ($suivi['expire_a'] ?? now()->addMinutes(self::DUREE_MAX_PROCESSUS_MINUTES)->getTimestamp())));
+
+        $cause = !empty($etat['interrompu'])
+            ? "le processus s'est arrêté sans écrire son marqueur de fin (plantage au démarrage, module Node manquant, ou navigateur tué par l'hébergeur)"
+            : "le scraper s'est terminé en erreur (code {$code})";
+
+        self::tracer('error', "{$type}[{$cible}] : relevé échoué — {$cause}. Sortie du scraper : " . self::sorties($type) . '. Nouvel essai après ' . self::heureLibre($suivi) . '.');
+    }
+
+    /** L'heure à laquelle le verrou tombe, pour le journal. */
+    private static function heureLibre(array $suivi): string
+    {
+        return empty($suivi['expire_a'])
+            ? 'expiration du verrou'
+            : CarbonImmutable::createFromTimestamp((int) $suivi['expire_a'])->setTimezone(config('app.timezone'))->format('H:i');
+    }
+
+    /** « un relevé est déjà en route », avec depuis quand, ou la pause après échec. */
+    private static function motifVerrou(string $verrou): string
+    {
+        $suivi = Cache::get($verrou);
+
+        if (!is_array($suivi)) {
+            return 'un relevé est déjà en route.';
+        }
+
+        if (!empty($suivi['echec_signale'])) {
+            return 'le relevé précédent a échoué, pause jusqu\'à ' . self::heureLibre($suivi) . '.';
+        }
+
+        if (!empty($suivi['import_en_cours'])) {
+            return 'un relevé est déjà en route (import en cours).';
+        }
+
+        if (empty($suivi['lance_a'])) {
+            return 'un relevé est déjà en route.';
+        }
+
+        $minutes = intdiv(max(0, now()->getTimestamp() - (int) $suivi['lance_a']), 60);
+
+        return "un relevé est déjà en route (lancé il y a {$minutes} min).";
     }
 
     /**
@@ -96,7 +232,17 @@ class ScraperPortailFneService
         $fichierEtat = (string) $suivi['fichier_etat'];
 
         if (!is_file($fichierEtat)) {
-            return ['en_cours' => true];
+            // Mort sans marqueur : on relit le fichier après avoir constaté la
+            // mort, car le scraper peut l'écrire puis sortir entre les deux.
+            if (!empty($suivi['pid']) && self::processusVivant((int) $suivi['pid']) === false) {
+                clearstatcache(true, $fichierEtat);
+
+                if (!is_file($fichierEtat)) {
+                    return ['exit_code' => -1, 'interrompu' => true];
+                }
+            } else {
+                return ['en_cours' => true];
+            }
         }
 
         $etat = json_decode((string) @file_get_contents($fichierEtat), true);
@@ -148,21 +294,23 @@ class ScraperPortailFneService
      */
     public static function sorties(?string $type = null): string
     {
+        // Un dossier par type, un fichier par jour (24/11/2026) :
+        // logs/achat/241126-portail-fne-achat.log, etc.
         $fichiers = [
-            'achats' => storage_path('logs/portail-fne-achat.log'),
-            'ventes' => storage_path('logs/portail-fne-vente.log'),
-            'avoirs' => storage_path('logs/portail-fne-avoir.log'),
+            'achats' => \App\Support\Journaux::chemin('achat'),
+            'ventes' => \App\Support\Journaux::chemin('vente'),
+            'avoirs' => \App\Support\Journaux::chemin('avoir'),
         ];
 
         if ($type !== null) {
-            return $fichiers[$type] ?? storage_path('logs/portail-fne-sorties.log');
+            return $fichiers[$type] ?? \App\Support\Journaux::chemin('sorties');
         }
 
         // Sur le serveur Linux, les sorties générales rejoignent laravel.log.
         // Sous Windows, garder un fichier distinct évite le verrouillage du
         // fichier par appendOutputTo pendant que Monolog écrit dedans.
         return PHP_OS_FAMILY === 'Windows'
-            ? (string) config('selflow.portail_fne.sorties', storage_path('logs/portail-fne-sorties.log'))
+            ? (string) config('selflow.portail_fne.sorties', \App\Support\Journaux::chemin('sorties'))
             : storage_path('logs/laravel.log');
     }
 
@@ -202,6 +350,55 @@ class ScraperPortailFneService
     }
 
     /** NCC autorisés par le superadministrateur et disposant d'un mot de passe. */
+    /**
+     * La dernière connexion du robot au portail pour ce login (23/11/2026),
+     * écrite par fne.js : statut ok | identifiants | portail | mot_de_passe |
+     * autre, message, date, adresse du portail.
+     */
+    public static function etatConnexion(?string $login): ?array
+    {
+        $login = preg_replace('/[^A-Za-z0-9]/', '', (string) $login);
+        if ($login === '') {
+            return null;
+        }
+        $fichier = base_path('SCRAPER-PORTAIL-FNE/etat-connexion/' . $login . '.json');
+        if (! is_file($fichier)) {
+            return null;
+        }
+        $etat = json_decode((string) @file_get_contents($fichier), true);
+
+        return is_array($etat) ? $etat + ['login' => $login] : null;
+    }
+
+    /**
+     * Les connexions du robot qui ont échoué, toutes entreprises (24/11/2026,
+     * « Retour robot » du superadmin), la plus récente d'abord.
+     *
+     * @return array<int, array>
+     */
+    public static function retoursDuRobot(): array
+    {
+        $retours = [];
+        foreach (glob(base_path('SCRAPER-PORTAIL-FNE/etat-connexion/*.json')) ?: [] as $fichier) {
+            $etat = self::etatConnexion(pathinfo($fichier, PATHINFO_FILENAME));
+            if ($etat && ($etat['statut'] ?? 'ok') !== 'ok') {
+                $acces = \App\Modules\Admin\Services\AdressePortailFne::pourLogin($etat['login'])
+                    ?? \App\Modules\Admin\Modeles\FneCredential::where('ncc_associe', $etat['login'])->first();
+                $etat['entreprise'] = $acces?->entreprise_id ? \App\Modules\Admin\Modeles\Entreprise::find($acces->entreprise_id) : null;
+                $retours[] = $etat;
+            }
+        }
+        usort($retours, fn ($a, $b) => strcmp((string) ($b['quand'] ?? ''), (string) ($a['quand'] ?? '')));
+
+        return $retours;
+    }
+
+    /** Les logins que le passage met en file. */
+    public static function loginsPourLaFile(): array
+    {
+        return self::loginsAutorises();
+    }
+
     private static function loginsAutorises(): array
     {
         return FneCredential::query()
@@ -227,6 +424,69 @@ class ScraperPortailFneService
             ->exists();
     }
 
+    /**
+     * Tous les relevés d'un login : fiche (dédiée), ventes, achats, avoirs
+     * (25/11/2026, propriétaire : « dès que le téléchargement est coché, les
+     * factures doivent être lancées »).
+     *
+     * @return array<string, bool>
+     */
+    public static function lancerTout(string $login): array
+    {
+        $login = strtoupper(trim($login));
+
+        // En file (08/12/2026) : lancés d'un coup, les quatre relevés se
+        // disputaient le navigateur et les factures renonçaient au bout de
+        // 12 minutes. La fiche part tout de suite si le navigateur est libre,
+        // le reste suit, un par un.
+        if (! self::loginAutorise($login)) {
+            return ['fiche' => false, 'ventes' => false, 'achats' => false, 'avoirs' => false];
+        }
+        FileDuRobotService::ajouter($login);
+        FileDuRobotService::avancer();
+
+        return ['fiche' => true, 'ventes' => true, 'achats' => true, 'avoirs' => true];
+    }
+
+    /**
+     * Relancer, sans attendre le passage suivant, les relevés dont la dernière
+     * connexion a échoué pour une raison passagère (25/11/2026, propriétaire :
+     * « même s'il y a un échec, relancer après, de façon automatique »).
+     *
+     * - portail injoignable, robot interrompu, ou jamais lancé : relancé,
+     *   au plus une fois toutes les 30 minutes ;
+     * - identifiants refusés : NON relancé. Répéter un mot de passe faux
+     *   ferait bloquer le compte de l'entreprise par la DGI ; il repart dès
+     *   que les accès sont corrigés, et « Retour robot » le signale.
+     *
+     * @return array<int, string> les logins relancés
+     */
+    public static function relancerLesEchecs(): array
+    {
+        $relances = [];
+        foreach (self::loginsAutorises() as $login) {
+            $etat = self::etatConnexion($login);
+            $statut = $etat['statut'] ?? null;
+            $quand = isset($etat['quand']) ? \Illuminate\Support\Carbon::parse($etat['quand']) : null;
+
+            if (in_array($statut, ['ok', 'identifiants', 'mot_de_passe'], true)) {
+                continue;
+            }
+            if ($quand && $quand->gt(now()->subMinutes(30))) {
+                continue;
+            }
+            if (!\Illuminate\Support\Facades\Cache::add('portail-fne:relance:' . $login, true, now()->addMinutes(30))) {
+                continue;
+            }
+
+            self::tracer('notice', "fne[{$login}] : relance automatique (" . ($statut ?? 'jamais relevé') . ').');
+            self::lancerTout($login);
+            $relances[] = $login;
+        }
+
+        return $relances;
+    }
+
     /** Lancer le relevé de la fiche FNE uniquement pour les comptes autorisés. */
     public static function lancerPourTousLesLoginsAutorises(): bool
     {
@@ -249,12 +509,9 @@ class ScraperPortailFneService
      * Le fichier JSON n'est qu'un cache d'exécution : il ne doit jamais être
      * l'unique copie des identifiants. Chaque lancement le réconcilie avec la DB.
      */
-    private static function synchroniserIdentifiants(string $login): bool
+    private static function synchroniserIdentifiants(string $login, ?FneCredential $credential = null): bool
     {
-        $credential = FneCredential::with('entreprise')
-            ->where('telechargement_actif', true)
-            ->whereRaw('UPPER(ncc_associe) = ?', [strtoupper(trim($login))])
-            ->first();
+        $credential ??= AdressePortailFne::pourLogin($login);
 
         if (!$credential || blank($credential->acces_mot_de_passe)) {
             self::tracer('error', "fne[{$login}] : accès absent de la base chiffrée.");
@@ -264,7 +521,8 @@ class ScraperPortailFneService
         $ok = IdentifiantsScraperService::inscrire(
             $login,
             $credential->acces_mot_de_passe,
-            $credential->entreprise?->nom
+            $credential->entreprise?->nom,
+            $credential->estConfiguree()
         );
 
         if (!$ok) {
@@ -274,7 +532,82 @@ class ScraperPortailFneService
         return $ok;
     }
 
-    public static function lancerPourLogin(?string $login): bool
+    /**
+     * Lancer le robot de normalisation pour ce login (30/11/2026) : il saisit
+     * sur le portail les factures déposées dans `normalisations/demandes`.
+     */
+    /** Pourquoi le dernier lancement du robot de normalisation n'a pas eu lieu. */
+    public static ?string $raisonNonLancement = null;
+
+    /** Vrai quand la cause ne se lèvera pas seule (login, mot de passe) : la pièce échoue aussitôt. */
+    public static bool $nonLancementDefinitif = false;
+
+    public static function lancerNormalisation(string $login, ?string $portailDemande = null, ?int $entrepriseId = null): bool
+    {
+        $login = strtoupper(trim($login));
+        // Les accès de l'entreprise de la demande (02/12/2026) : un même NCC
+        // peut porter une entreprise de test et une de production, chacune
+        // avec son portail et son mot de passe.
+        $acces = $entrepriseId
+            ? FneCredential::with('entreprise')->where('entreprise_id', $entrepriseId)->first()
+            : AdressePortailFne::pourLogin($login);
+        self::$raisonNonLancement = null;
+        self::$nonLancementDefinitif = false;
+        // Un refus silencieux laissait la pièce « En attente du robot » des
+        // dizaines de minutes (02/12/2026) : chaque refus dit sa raison.
+        if ($login === '' || ! self::loginAutorise($login)) {
+            self::$raisonNonLancement = "le login {$login} n'est pas un NCC autorisé pour le robot";
+            self::$nonLancementDefinitif = true;
+
+            return false;
+        }
+        if (! config('selflow.portail_fne.scraper.actif')) {
+            self::$raisonNonLancement = 'le robot du portail est désactivé sur ce serveur (selflow.portail_fne.scraper.actif)';
+
+            return false;
+        }
+        if (! \App\Modules\Admin\Services\NormalisationParRobotService::actif()) {
+            self::$raisonNonLancement = 'la normalisation par le robot est désactivée sur ce serveur';
+
+            return false;
+        }
+        if (! self::synchroniserIdentifiants($login, $acces)) {
+            self::$raisonNonLancement = "l'accès au portail (mot de passe) de {$login} est absent ou illisible";
+            self::$nonLancementDefinitif = true;
+
+            return false;
+        }
+        $node = (string) config('selflow.portail_fne.scraper.node');
+        $script = (string) config('selflow.portail_fne.normalisation_robot.script');
+        try {
+            // Le portail de la normalisation (01/12/2026) : le TEST tant que la
+            // production n'est pas allumée, quel que soit celui des relevés.
+            // Le dernier `env FNE_URL=…` l'emporte sur celui que `detacher` pose.
+            $arguments = [$node, $script, $login];
+            $portail = $portailDemande === 'production' || $portailDemande === 'test'
+                ? $portailDemande
+                : \App\Modules\Admin\Services\NormalisationParRobotService::portail($acces);
+            if ($portail === 'test') {
+                $test = rtrim(preg_replace('#/ws/?$#', '', (string) config('selflow.fne_api_url_sandbox', 'http://54.247.95.108/ws')), '/');
+                $url = $test . '/fr/login';
+            } else {
+                $url = AdressePortailFne::connexion((new FneCredential())->forceFill(['portail_releve' => 'production']));
+            }
+            $arguments = array_merge(['env', 'FNE_URL=' . $url,
+                'FNE_DOSSIER_DEMANDES=' . \App\Modules\Admin\Services\NormalisationParRobotService::file($login, $portail)], $arguments);
+            self::detacher($arguments, self::sorties(), $login);
+            self::tracer('info', "fne[{$login}] : normalisation par le robot lancée sur le portail {$portail}.", ['script' => $script]);
+
+            return true;
+        } catch (\Throwable $e) {
+            self::tracer('error', "fne[{$login}] : normalisation par le robot impossible — " . $e->getMessage());
+            self::$raisonNonLancement = 'le robot n\'a pas pu démarrer : ' . $e->getMessage();
+
+            return false;
+        }
+    }
+
+    public static function lancerPourLogin(?string $login, bool $ficheSeule = false): bool
     {
         $login = trim((string) $login);
 
@@ -307,7 +640,9 @@ class ScraperPortailFneService
         $script = (string) config('selflow.portail_fne.scraper.script');
 
         try {
-            self::detacher([$node, $script, $login], self::sorties());
+            // `--fiche-seule` (24/11/2026) : un relevé dédié à la fiche, prioritaire
+            // sur le navigateur, sans les factures reçues qu'achats.js relève.
+            self::detacher(array_merge([$node, $script, $login], $ficheSeule ? ['--fiche-seule'] : []), self::sorties(), $login);
 
             self::tracer('info', "fne[{$login}] : relève lancée en arrière-plan.", [
                 'node'   => $node,
@@ -480,6 +815,7 @@ class ScraperPortailFneService
         // Le verrou d'abord, et par écriture atomique : deux appels simultanés
         // ne doivent pas ouvrir deux navigateurs sur le même portail.
         $verrou = self::verrouAchats($login);
+        self::libererSiTermine($verrou, 'achats', $cible);
         try {
             $fichierEtat = self::preparerSuivi($verrou, 'achats', $login, $minutes);
         } catch (\Throwable $e) {
@@ -487,7 +823,7 @@ class ScraperPortailFneService
             return false;
         }
         if ($fichierEtat === null) {
-            self::tracer('info', "achats[{$cible}] : rien lancé — un relevé est déjà en route.");
+            self::tracer('info', "achats[{$cible}] : rien lancé — " . self::motifVerrou($verrou));
             return false;
         }
 
@@ -495,7 +831,7 @@ class ScraperPortailFneService
         $script = (string) config('selflow.portail_fne.scraper.script_achats');
 
         try {
-            self::detacher([$node, $script, $login, '--status-file=' . $fichierEtat], self::sorties('achats'));
+            self::retenirProcessus($verrou, self::detacher([$node, $script, $login, '--status-file=' . $fichierEtat], self::sorties('achats'), $login));
 
             // Le chemin de Node et celui du script sont dans le message, et non
             // seulement dans la configuration : les deux pannes les plus
@@ -571,6 +907,7 @@ class ScraperPortailFneService
         $minutes = max(1, (int) config('selflow.portail_fne.scraper.avoirs_minutes', 5));
 
         $verrou = self::verrouAvoirs($login);
+        self::libererSiTermine($verrou, 'avoirs', $cible);
         try {
             $fichierEtat = self::preparerSuivi($verrou, 'avoirs', $login, $minutes);
         } catch (\Throwable $e) {
@@ -578,7 +915,7 @@ class ScraperPortailFneService
             return false;
         }
         if ($fichierEtat === null) {
-            self::tracer('info', "avoirs[{$cible}] : rien lancé — un relevé est déjà en route.");
+            self::tracer('info', "avoirs[{$cible}] : rien lancé — " . self::motifVerrou($verrou));
             return false;
         }
 
@@ -591,7 +928,7 @@ class ScraperPortailFneService
                 $arguments[] = '--listing=' . $listing;
             }
             $arguments[] = '--status-file=' . $fichierEtat;
-            self::detacher($arguments, self::sorties('avoirs'));
+            self::retenirProcessus($verrou, self::detacher($arguments, self::sorties('avoirs'), $login));
 
             self::tracer('info', "avoirs[{$cible}] : relevé lancé en arrière-plan.", [
                 'node'           => $node,
@@ -646,6 +983,7 @@ class ScraperPortailFneService
 
         $minutes = max(1, (int) config('selflow.portail_fne.scraper.ventes_minutes', 5));
         $verrou = self::verrouVentes($login);
+        self::libererSiTermine($verrou, 'ventes', $cible);
         try {
             $fichierEtat = self::preparerSuivi($verrou, 'ventes', $login, $minutes);
         } catch (\Throwable $e) {
@@ -653,7 +991,7 @@ class ScraperPortailFneService
             return false;
         }
         if ($fichierEtat === null) {
-            self::tracer('info', "ventes[{$cible}] : rien lancé — un relevé est déjà en route.");
+            self::tracer('info', "ventes[{$cible}] : rien lancé — " . self::motifVerrou($verrou));
             return false;
         }
 
@@ -665,7 +1003,7 @@ class ScraperPortailFneService
             // VENTES_DEPUIS ne doit jamais réduire le relevé demandé à l'année
             // civile en cours.
             $depuis = now()->startOfYear()->toDateString();
-            self::detacher([$node, $script, $login, '--depuis=' . $depuis, '--status-file=' . $fichierEtat], self::sorties('ventes'));
+            self::retenirProcessus($verrou, self::detacher([$node, $script, $login, '--depuis=' . $depuis, '--status-file=' . $fichierEtat], self::sorties('ventes'), $login));
             self::tracer('info', "ventes[{$cible}] : relevé FNE lancé en arrière-plan.", [
                 'node' => $node,
                 'script' => $script,
@@ -687,16 +1025,29 @@ class ScraperPortailFneService
      * Lancer une commande en processus détaché, sa sortie versée au journal.
      *
      * @param  array<int, string>  $arguments  programme puis arguments
+     * @return int|null  le numéro du processus sous Unix, null sous Windows
      */
-    private static function detacher(array $arguments, string $journal): void
+    private static function detacher(array $arguments, string $journal, ?string $login = null): ?int
     {
+        // L'adresse du portail suit l'accès FNE de l'entreprise : production
+        // si validé, test sinon (23/11/2026). Elle passe par l'environnement
+        // du processus, que `dotenv` ne réécrit pas.
+        if ($login !== null && \PHP_OS_FAMILY !== 'Windows') {
+            $adresse = AdressePortailFne::connexion(AdressePortailFne::pourLogin($login));
+            if ($adresse !== '') {
+                $arguments = array_merge(['env', 'FNE_URL=' . $adresse], $arguments);
+            }
+        }
+
         // Le programme doit exister AVANT d'être lancé. Sous Windows, `start`
         // sur un programme introuvable ouvre une fenêtre d'erreur système qui
         // attend un clic — et `pclose()` attend avec elle : la requête, ou la
         // suite d'épreuves, restait figée sans fin. C'est ce qui a bloqué la
         // suite deux fois le 15/09/2026. L'exception est rattrapée par
         // `lancerPourLogin()`, qui la journalise : la demande reste en file.
-        $programme = (string) ($arguments[0] ?? '');
+        // Derrière un éventuel `env FNE_URL=…`, c'est Node qui doit exister.
+        $programme = (string) (collect($arguments)
+            ->first(fn ($a, $i) => !($i === 0 && $a === 'env') && !preg_match('/^[A-Z_]+=/', (string) $a)) ?? '');
         $trouve = $programme !== ''
             && (is_file($programme) || (new \Symfony\Component\Process\ExecutableFinder())->find($programme) !== null);
 
@@ -734,8 +1085,10 @@ class ScraperPortailFneService
         } else {
             // `nohup … &` détache sous Unix : le processus survit à la fin de
             // la requête, sa sortie va au journal.
+            // `echo $!` rend le numéro du processus : c'est lui qui permet de
+            // voir qu'un scraper est mort sans écrire son marqueur de fin.
             $commande = 'nohup ' . self::composer($arguments)
-                . ' >> ' . self::citer($journal) . ' 2>&1 &';
+                . ' >> ' . self::citer($journal) . ' 2>&1 & echo $!';
 
             $tube = popen($commande, 'r');
         }
@@ -744,7 +1097,10 @@ class ScraperPortailFneService
             throw new \RuntimeException('popen a échoué.');
         }
 
+        $sortie = \PHP_OS_FAMILY === 'Windows' ? '' : trim((string) fgets($tube));
         pclose($tube);
+
+        return ctype_digit($sortie) ? (int) $sortie : null;
     }
 
     /**

@@ -202,6 +202,16 @@ class AdminControleur
         $candidatPdv    = ($pdvFiltre && $pdvFiltre !== 'tous') ? (int) $pdvFiltre : null;
         $pointDeVenteId = ($candidatPdv && $pdvIds->contains($candidatPdv)) ? $candidatPdv : null;
 
+        // Un membre affecté ne voit que son site, quoi que dise `pdv_id`, que
+        // le middleware ne réécrivait pas (audit du 23/11/2026). Le filtre
+        // d'un administrateur reste borné aux sites de son entreprise.
+        if ($site = \App\Modules\Admin\Services\SiteAutorise::siteImpose()) {
+            $pointDeVenteId = $site;
+            $pdvIds = collect([$site]);
+        } elseif ($pointDeVenteId && !$pdvIds->contains($pointDeVenteId)) {
+            $pointDeVenteId = null;
+        }
+
         // ── CA global ─────────────────────────────────────────────────
         // `sansDoublonRecu` ecarte les recus deja remplaces par leur facture, et
         // `etape = Facture` ecarte devis et bons de commande : sans ces deux
@@ -287,18 +297,31 @@ class AdminControleur
 
         $nbProduitsEnAlerte = (clone $requeteAlertes)->count();
 
-        $produitsEnAlerte = $requeteAlertes->with(['stocks'])->limit(8)->get()
-            ->each(function ($produit) use ($pointDeVenteId) {
-                $fiches = $produit->stocks->where('reference', true);
-                if ($pointDeVenteId) {
-                    $fiche = $fiches->firstWhere('point_de_vente_id', $pointDeVenteId);
-                    $produit->setAttribute('stock_actuel', (float) ($fiche->quantite_disponible ?? 0));
-                    $produit->setAttribute('stock_minimum', (float) ($fiche->stock_minimum ?? 5));
-                } else {
-                    $produit->setAttribute('stock_actuel', (float) $fiches->sum('quantite_disponible'));
-                    $produit->setAttribute('stock_minimum', (float) $fiches->sum('stock_minimum'));
-                }
-            });
+        $produitsEnAlerte = $requeteAlertes->with(['stocks.pointDeVente'])->limit(8)->get();
+
+        // Tableau de bord d'un site : quantité et minimum du site filtré, ou
+        // cumul des sites (10/12/2026). Tableau de bord général : la quantité
+        // du site où l'alerte se déclenche (audit du 23/11/2026).
+        $produitsEnAlerte->each(function (Produit $p) use ($pointDeVenteId) {
+            $fiches = $p->stocks->where('reference', true);
+            if ($pointDeVenteId) {
+                $fiche = $fiches->firstWhere('point_de_vente_id', $pointDeVenteId);
+                $p->setAttribute('stock_actuel', (float) ($fiche->quantite_disponible ?? 0));
+                $p->setAttribute('stock_minimum', (float) ($fiche->stock_minimum ?? 5));
+            } else {
+                $p->setAttribute('stock_actuel', (float) $fiches->sum('quantite_disponible'));
+                $p->setAttribute('stock_minimum', (float) $fiches->sum('stock_minimum'));
+            }
+
+            $alerte = $p->stocks
+                ->when($pointDeVenteId, fn ($c) => $c->where('point_de_vente_id', $pointDeVenteId))
+                ->filter(fn ($st) => $st->reference && $st->quantite_disponible <= $st->stock_minimum)
+                ->sortBy('quantite_disponible')
+                ->first();
+            $p->setAttribute('alerte_quantite', $alerte?->quantite_disponible ?? 0);
+            $p->setAttribute('alerte_minimum', $alerte?->stock_minimum ?? 0);
+            $p->setAttribute('alerte_site', $alerte?->pointDeVente?->nom);
+        });
 
         // ── Solde trésorerie global ───────────────────────────────────────────
         // Il ignorait le filtre, la ou la Situation Generale l'applique : les

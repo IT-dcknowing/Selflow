@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Emballages consignés')
-@section('topbar_titre', 'Stock — Emballages consignés')
+@section('topbar_titre', 'Stock · Emballages consignés')
 
 @section('contenu')
 @use(App\Modules\Admin\Modeles\Consignation)
@@ -64,14 +64,14 @@
                 <label class="form-label">{{ $auClient ? 'Client' : 'Fournisseur' }}</label>
                 @if($auClient)
                     <select name="client_id" class="form-control" required>
-                        <option value="">—</option>
+                        <option value="">Choisir</option>
                         @foreach($clients as $c)
                             <option value="{{ $c->id }}">{{ $c->nom }}</option>
                         @endforeach
                     </select>
                 @else
                     <select name="fournisseur_id" class="form-control" required>
-                        <option value="">—</option>
+                        <option value="">Choisir</option>
                         @foreach($fournisseurs as $f)
                             <option value="{{ $f->id }}">{{ $f->nom }}</option>
                         @endforeach
@@ -82,7 +82,7 @@
             <div class="form-group">
                 <label class="form-label">Emballage</label>
                 <select name="produit_id" class="form-control">
-                    <option value="">— hors catalogue —</option>
+                    <option value="">hors catalogue</option>
                     @foreach($emballages as $e)
                         <option value="{{ $e->id }}" data-prix="{{ $e->prix_consignation }}">
                             {{ $e->nom }} ({{ number_format($e->prix_consignation, 0, ',', ' ') }} F)
@@ -189,8 +189,7 @@
                                     <button type="submit" class="btn" style="padding:4px 10px; font-size:12px;">Reprendre</button>
                                 </form>
                                 <form method="POST" action="{{ route('admin.consignations.non_retour', $c) }}"
-                                      style="margin-top:6px;"
-                                      onsubmit="return confirm('Constater que cet emballage ne reviendra pas ?');">
+                                      style="margin-top:6px;">
                                     @csrf
                                     <button type="submit" class="btn" style="padding:4px 10px; font-size:12px; color:var(--danger);">
                                         Non rendu

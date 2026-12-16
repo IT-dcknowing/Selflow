@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Moyens de paiement')
-@section('topbar_titre', 'Trésorerie — Moyens de paiement')
+@section('topbar_titre', 'Trésorerie · Moyens de paiement')
 
 {{--
     La même table que les codes journaux, vue sans sa colonne de compte.
@@ -60,7 +60,7 @@
                         <span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:20px;
                                      font-size:11px;font-weight:700;
                                      background:{{ $moyen->type === 'Caisse' ? '#fffbeb' : '#eff6ff' }};
-                                     color:{{ $moyen->type === 'Caisse' ? '#92400e' : '#1e40af' }};">
+                                     color:{{ $moyen->type === 'Caisse' ? '#92400e' : 'var(--marque-800, #1e40af)' }};">
                             <i class="fas {{ $moyen->type === 'Caisse' ? 'fa-cash-register' : ($moyen->estMobileMoney() ? 'fa-mobile-screen' : 'fa-building-columns') }}"></i>
                             {{ $moyen->estMobileMoney() ? 'Mobile Money' : $moyen->type }}
                         </span>
@@ -80,8 +80,7 @@
                             @if($moyen->type !== 'Caisse')
                             <form method="POST"
                                   action="{{ route('admin.tresorerie.supprimer_moyen_paiement', $moyen) }}"
-                                  style="margin:0;"
-                                  onsubmit="return confirm('Supprimer « {{ $moyen->intitule }} » ? Les règlements déjà enregistrés ne changent pas.');">
+                                  style="margin:0;">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-outline" style="color:#b91c1c;">

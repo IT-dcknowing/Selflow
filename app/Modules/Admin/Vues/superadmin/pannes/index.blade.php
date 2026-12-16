@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Pannes & assistance')
-@section('topbar_titre', 'SuperAdmin — Pannes & assistance')
+@section('topbar_titre', 'SuperAdmin · Pannes & assistance')
 
 @section('contenu')
 <div style="max-width:1200px; margin:0 auto;">
@@ -29,8 +29,7 @@
                     @endif
                 </p>
             </div>
-            <form method="POST" action="{{ route('superadmin.pannes.hors_ligne') }}" style="margin:0; display:flex; flex-direction:column; gap:8px; min-width:280px;"
-                  onsubmit="return confirm(@js($horsLigne ? 'Remettre Selflow en ligne pour tous ?' : 'Mettre Selflow hors ligne pour tous les utilisateurs ?'));">
+            <form method="POST" action="{{ route('superadmin.pannes.hors_ligne') }}" style="margin:0; display:flex; flex-direction:column; gap:8px; min-width:280px;">
                 @csrf
                 @if($horsLigne)
                     <input type="hidden" name="action" value="rallumer">

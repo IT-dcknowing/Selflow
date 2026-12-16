@@ -145,8 +145,12 @@ class Vente extends Model
 
     public function paiements(): HasMany
     {
+        // Dans l'entreprise de la pièce seulement (24/11/2026) : deux entreprises
+        // peuvent porter le même numéro de pièce. Hors chargement groupé, où
+        // la pièce n'est pas encore connue.
         return $this->hasMany(TresorerieJournal::class, 'reference_document', 'numero_facture')
-            ->where('type_operation', 'Encaissement');
+            ->where('type_operation', 'Encaissement')
+            ->when($this->point_de_vente_id, fn ($q) => $q->deLEntreprise(TresorerieJournal::entrepriseDeLaPiece($this)));
     }
 
     public function getMontantPayeAttribute()
@@ -511,6 +515,20 @@ class Vente extends Model
      * avant certification, il est établi au barème de l'article 873 du CGI.
      * Voir TimbreQuittanceService.
      */
+    /**
+     * Le nom à imprimer (15/12/2026) : sous « Client divers », le nom réel
+     * porté par la vente ; sinon le nom de la fiche client.
+     */
+    public function nomDuClient(): string
+    {
+        $nom = $this->client?->nom ?? 'Client de passage';
+        if (filled($this->nom_client_origine ?? null) && $this->client?->numero_tiers === Client::NUMERO_DIVERS) {
+            return (string) $this->nom_client_origine;
+        }
+
+        return $nom;
+    }
+
     public function getTimbreQuittanceAttribute(): float
     {
         return \App\Modules\Admin\Services\TimbreQuittanceService::pourVente($this);

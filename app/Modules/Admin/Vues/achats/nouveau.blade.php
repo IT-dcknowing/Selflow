@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Nouveau bon d\'achat')
-@section('topbar_titre', 'Achats — Nouveau')
+@section('topbar_titre', 'Achats · Nouveau')
 
 @section('styles')
 <style>
@@ -23,9 +23,9 @@
         transition: all 0.15s;
     }
     .payment-toggle-btn.active {
-        background: #002B5C !important;
+        background: var(--primary, #002B5C) !important;
         color: #ffffff !important;
-        border-color: #002B5C !important;
+        border-color: var(--primary, #002B5C) !important;
     }
 </style>
 @endsection
@@ -62,6 +62,7 @@
 @endif
 
 <form method="POST" action="{{ route('admin.achats.enregistrer') }}" id="formAchat">
+<input type="hidden" name="brouillon_id" id="brouillonAchatId" value="{{ $brouillon?->id }}">
 @csrf
 {{-- Un formulaire ne s'enregistre qu'une fois (26/10/2026) : le serveur
      ignore un second envoi qui porte le même jeton. --}}
@@ -122,7 +123,7 @@
                 <div class="form-group" id="groupeFournisseurSelect">
                     <label class="form-label">Fournisseur <span style="color:var(--danger)">*</span></label>
                     <select name="fournisseur_id" id="fournisseurSelect" class="form-control" required onchange="basculerB2b()">
-                        <option value="">— Choisir un fournisseur —</option>
+                        <option value="">Choisir un fournisseur</option>
                         @foreach($fournisseurs as $f)
                         <option value="{{ $f->id }}">{{ $f->nom }}</option>
                         @endforeach
@@ -205,7 +206,7 @@
                                 <label class="form-label" style="font-size:12px; color:var(--text-2);">Banque</label>
                                 <div style="display:flex; gap:8px;">
                                     <select name="banque_id" id="banqueSelect" class="form-control" style="flex:1;">
-                                        <option value="">— Choisir —</option>
+                                        <option value="">Choisir</option>
                                         @foreach($banques as $b)
                                         <option value="{{ $b->id }}">{{ $b->intitule }} ({{ $b->code }})</option>
                                         @endforeach
@@ -216,7 +217,7 @@
                             <div class="form-group" style="margin-bottom:8px;">
                                 <label class="form-label" style="font-size:12px; color:var(--text-2);">Moyen bancaire</label>
                                 <select name="moyen_bancaire" id="moyenBancaireSelect" class="form-control">
-                                    <option value="">— Moyen —</option>
+                                    <option value="">Moyen</option>
                                     <option value="carte">Carte bancaire</option>
                                     <option value="virement">Virement</option>
                                     <option value="cheque">Chèque</option>
@@ -237,7 +238,7 @@
                                 @php $__mobiles = \App\Modules\Admin\Modeles\CodeJournal::mobileMoney()->where('entreprise_id', auth()->user()->entreprise_id)->orderBy('intitule')->get(); @endphp
                                 <select id="mobileMoneyOperateurSelect" name="mobile_money_journal_id" class="form-control"
                                         onchange="document.getElementById('mobileMoneyOperateurInput').value = this.selectedOptions[0]?.dataset.code || ''">
-                                    <option value="">— Sélectionner l'opérateur —</option>
+                                    <option value="">Sélectionner l'opérateur</option>
                                     @foreach($__mobiles as $m)
                                     <option value="{{ $m->id }}" data-code="{{ $m->code }}">{{ $m->intitule }}</option>
                                     @endforeach
@@ -306,10 +307,18 @@
                         <span>Total HT</span><span id="totHt">0 F</span>
                     </div>
                     <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--text-2);padding:4px 0;">
+                        @if((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant')
+                        <span>Remise (F CFA)</span>
+                        <input type="number" id="remiseMontantInput" name="remise_montant" class="form-control"
+                               value="0" min="0" step="1" oninput="recalculer()"
+                               style="width:120px;height:28px;text-align:right;font-weight:700;padding:2px 8px;font-size:13px;margin:0;">
+                        <input type="hidden" id="remiseTauxInput" name="remise_taux" value="{{ old('remise_taux', 0) }}">
+                        @else
                         <span>Remise (%)</span>
                         <input type="number" id="remiseTauxInput" name="remise_taux" class="form-control"
                                value="{{ old('remise_taux', 0) }}" min="0" max="100" step="0.01" oninput="recalculer()"
                                style="width:100px;height:28px;text-align:right;font-weight:700;padding:2px 8px;font-size:13px;margin:0;">
+                        @endif
                     </div>
                     <div style="display:flex;justify-content:space-between;font-size:13px;color:#dc2626;padding:4px 0;">
                         <span>Montant de la remise sur le total HT</span><span id="totRemise">0 F</span>
@@ -344,6 +353,11 @@
                     <button type="submit" id="btnValiderAchat" class="btn btn-primary" style="width:100%;justify-content:center;" disabled>
                         <i class="fas fa-check-circle"></i> <span id="labelBtnValider">Enregistrer le bon de commande</span>
                     </button>
+                    {{-- Le brouillon (30/11/2026), comme pour les ventes. --}}
+                    <button type="button" class="btn btn-outline" id="btnBrouillonAchat" onclick="enregistrerBrouillonAchat()" style="width:100%;justify-content:center;">
+                        <i class="fas fa-file-pen"></i> Enregistrer en brouillon
+                    </button>
+                    <a href="{{ route('admin.achats.brouillons') }}" style="font-size:12px; text-align:center; color:var(--text-3);">Voir les brouillons d'achat</a>
 
                     {{-- Le B2B transmet la demande à un fournisseur : sans
                          fournisseur choisi, il n'y a personne à qui l'adresser.
@@ -439,7 +453,8 @@ function savePanier() {
                 libelle_virtuel: isLibre ? nameInp.value : '',
                 unite: isLibre ? unitInp.value : 'Unité',
                 quantite: qInp.value,
-                prix_unitaire: prInp.value
+                prix_unitaire: prInp.value,
+                remise_taux: (l.querySelector('.remise-inp') || {}).value || 0
             });
         }
     });
@@ -484,7 +499,7 @@ function ajouterLigne(prefill = null) {
             
             <div class="sel-container" style="${isLibre ? 'display:none;' : 'display:block;'}">
                 <select name="articles[${idx}][produit_id]" class="form-control produit-sel" onchange="majPrix(this, ${idx}); savePanier();" ${isLibre ? '' : 'required'}>
-                    <option value="">— Choisir —</option>${opts}
+                    <option value="">Choisir</option>${opts}
                 </select>
             </div>
             
@@ -502,8 +517,14 @@ function ajouterLigne(prefill = null) {
             <input type="number" name="articles[${idx}][prix_unitaire]" class="form-control prix-inp" min="0" step="1" value="${prefill ? prefill.prix_unitaire : 0}" oninput="recalculer(); savePanier();" required>
         </div>
         <div class="form-group" style="margin-bottom:0;">
+            ${REMISE_EN_MONTANT ? `
+            <label class="form-label">Remise (F)</label>
+            <input type="number" class="form-control remise-montant-inp" min="0" step="1" value="${prefill ? Math.round((parseFloat(prefill.remise_taux) || 0) / 100 * (parseFloat(prefill.quantite) || 0) * (parseFloat(prefill.prix_unitaire) || 0)) : 0}" oninput="recalculer(); savePanier();" style="width: 110px;">
+            <input type="hidden" name="articles[${idx}][remise_taux]" class="remise-inp" value="${prefill ? (prefill.remise_taux || 0) : 0}">
+            ` : `
             <label class="form-label">Remise (%)</label>
             <input type="number" name="articles[${idx}][remise_taux]" class="form-control remise-inp" min="0" max="100" step="0.01" value="${prefill ? (prefill.remise_taux || 0) : 0}" oninput="recalculer(); savePanier();" style="width: 90px;">
+            `}
         </div>
         <button type="button" class="btn-remove-ligne" onclick="supprimerLigne(${idx})"><i class="fas fa-trash"></i></button>
     `;
@@ -577,9 +598,28 @@ function supprimerLigne(i) {
      regle en especes, et la monnaie rendue etait fausse d'autant. --}}
 @include('admin::factures.partials.script-timbre')
 
+/**
+ * Remise en montant fixe (30/11/2026) : le montant saisi devient un taux à
+ * deux décimales, seul envoyé (la FNE et la base attendent un pourcentage).
+ */
+const REMISE_EN_MONTANT = @json((Auth::user()->entreprise->mode_remise ?? 'pourcentage') === 'montant');
+function tauxDuMontant(montant, base) {
+    const m = parseFloat(montant) || 0;
+    return base > 0 && m > 0 ? Math.min(100, Math.round(m / base * 10000) / 100) : 0;
+}
+
 function recalculer() {
     let ht  = 0;
     let tva = 0;
+
+    if (REMISE_EN_MONTANT) {
+        document.querySelectorAll('.ligne').forEach(l => {
+            const champ = l.querySelector('.remise-montant-inp');
+            if (!champ) return;
+            const base = (parseFloat(l.querySelector('.qte-inp').value) || 0) * (parseFloat(l.querySelector('.prix-inp').value) || 0);
+            l.querySelector('.remise-inp').value = tauxDuMontant(champ.value, base);
+        });
+    }
 
     document.querySelectorAll('.ligne').forEach(l => {
         const q  = parseFloat(l.querySelector('.qte-inp').value) || 0;
@@ -602,6 +642,9 @@ function recalculer() {
 
     const fmt = n => new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
 
+    if (REMISE_EN_MONTANT && document.getElementById('remiseMontantInput')) {
+        document.getElementById('remiseTauxInput').value = tauxDuMontant(document.getElementById('remiseMontantInput').value, ht);
+    }
     let remiseTaux = parseFloat(document.getElementById('remiseTauxInput')?.value) || 0;
     remiseTaux = Math.min(Math.max(remiseTaux, 0), 100);
     const montantRemise = ht * (remiseTaux / 100);
@@ -1032,6 +1075,56 @@ document.getElementById('formAchat').addEventListener('submit', function() {
         localStorage.removeItem('selflow_achat_panier');
     }, 100);
 });
+
+// ── Brouillons d'achat et duplicata (30/11/2026) ──
+@if(session('brouillon_enregistre'))
+try { localStorage.removeItem('selflow_achat_panier'); } catch (e) {}
+@endif
+@if($brouillon)
+// Le brouillon rouvert remplace l'achat en cours.
+try { localStorage.setItem('selflow_achat_panier', JSON.stringify(@json($brouillon->donnees['lignes'] ?? []))); } catch (e) {}
+document.addEventListener('DOMContentLoaded', function () {
+    var d = @json(collect($brouillon->donnees)->except('lignes'));
+    Object.keys(d).forEach(function (nom) {
+        var v = d[nom];
+        if (v === null || typeof v === 'object') return;
+        document.querySelectorAll('#formAchat [name="' + nom + '"]').forEach(function (el) {
+            if (el.type === 'hidden' && nom !== 'remise_taux') return;
+            if (el.type === 'checkbox' || el.type === 'radio') { el.checked = String(el.value) === String(v); }
+            else { el.value = v; }
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+    if (window.jQuery && jQuery.fn.select2) jQuery('#formAchat select').trigger('change.select2');
+    // Un duplicata porte le taux : en saisie par montant, on le reconvertit.
+    var rm = document.getElementById('remiseMontantInput');
+    if (rm && d.remise_montant === undefined && parseFloat(d.remise_taux) > 0) {
+        var ht = 0;
+        document.querySelectorAll('.ligne').forEach(function (l) {
+            var q = parseFloat(l.querySelector('.qte-inp').value) || 0, p = parseFloat(l.querySelector('.prix-inp').value) || 0;
+            var r = parseFloat((l.querySelector('.remise-inp') || {}).value) || 0;
+            ht += q * p * (1 - r / 100);
+        });
+        rm.value = Math.round(ht * parseFloat(d.remise_taux) / 100);
+    }
+    if (typeof recalculer === 'function') recalculer();
+    if (window.selflowToast) window.selflowToast({ type: 'info', titre: 'Brouillon rouvert', message: 'Vérifiez, modifiez si besoin, puis enregistrez.', duree: 4000 });
+});
+@endif
+function enregistrerBrouillonAchat() {
+    var source = document.getElementById('formAchat');
+    if (!source.querySelector('.produit-sel option:checked[value]:not([value=""])') && !Array.prototype.some.call(source.querySelectorAll('.name-inp'), function (i) { return i.value.trim(); })) {
+        alert('Ajoutez au moins un article avant d\'enregistrer le brouillon.'); return;
+    }
+    var f = document.createElement('form');
+    f.method = 'POST';
+    f.action = @json(route('admin.achats.brouillons.enregistrer'));
+    new FormData(source).forEach(function (valeur, nom) {
+        var i = document.createElement('input'); i.type = 'hidden'; i.name = nom; i.value = valeur; f.appendChild(i);
+    });
+    document.body.appendChild(f);
+    f.submit();
+}
 
 // Charger le panier au chargement
 loadPanier();

@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Inventaire physique')
-@section('topbar_titre', 'Stock — Inventaire physique')
+@section('topbar_titre', 'Stock · Inventaire physique')
 
 @section('contenu')
 <div class="page-header">
@@ -51,7 +51,7 @@
         </label>
         <select name="point_de_vente_id" class="form-control" style="width:auto; min-width:220px;"
                 onchange="this.form.submit()">
-            <option value="">— Choisir un site —</option>
+            <option value="">Choisir un site</option>
             @foreach($pointsDeVente as $site)
                 <option value="{{ $site->id }}" {{ (int) $pointDeVenteId === (int) $site->id ? 'selected' : '' }}>
                     {{ $site->nom }}
@@ -63,12 +63,12 @@
 </form>
 
 @if(!$pointDeVenteId)
-    <div class="alert alert-info" style="padding:14px 16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; color:#1e40af; display:flex; align-items:center; gap:10px;">
+    <div class="alert alert-info" style="padding:14px 16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; color:var(--marque-800, #1e40af); display:flex; align-items:center; gap:10px;">
         <i class="fas fa-circle-info"></i>
         <span>Choisissez le site où le comptage a lieu.</span>
     </div>
 @elseif($produits->isEmpty())
-    <div class="alert alert-info" style="padding:14px 16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; color:#1e40af; display:flex; align-items:center; gap:10px;">
+    <div class="alert alert-info" style="padding:14px 16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; color:var(--marque-800, #1e40af); display:flex; align-items:center; gap:10px;">
         <i class="fas fa-circle-info"></i>
         <span>Aucun article qui se compte dans votre catalogue. Les prestations ne s'inventorient pas.</span>
     </div>

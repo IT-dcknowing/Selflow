@@ -53,7 +53,7 @@ class SuperadminNettoyageControleur
     {
         $request->validate([
             'entreprise_id' => ['required', 'integer', 'exists:entreprises,id'],
-            'cible' => ['required', 'in:ventes,avoirs,achats,points_de_vente,tout'],
+            'cible' => ['required', 'in:ventes,avoirs,achats,produits,points_de_vente,tout'],
             'etat' => ['nullable', 'in:actifs,archives,tous,ouverts,fermes'],
             'action' => ['required', 'in:archiver,restaurer,purger,purge_total,fermer,ouvrir,supprimer'],
             'confirmation' => ['required', 'string', 'max:150'],
@@ -114,6 +114,27 @@ class SuperadminNettoyageControleur
                 return compact('traites', 'refuses');
             }
 
+            // Les produits (30/11/2026, propriétaire) : archivés, restaurés ou
+            // vidés avec leur stock, leurs mouvements et leurs taxes. Les lignes
+            // de factures qui les citent gardent leur libellé.
+            if ($cible === 'produits') {
+                $produits = \App\Modules\Admin\Modeles\Produit::withoutGlobalScopes()->where('entreprise_id', $entreprise->id)
+                    ->when($request->etat === 'actifs', fn ($q) => $q->where(fn ($p) => $p->whereNull('statut')->orWhere('statut', '!=', 'archive')))
+                    ->when($request->etat === 'archives', fn ($q) => $q->where('statut', 'archive'))
+                    ->lockForUpdate()->get();
+                if ($action === 'archiver' || $action === 'restaurer') {
+                    $ids = $produits->pluck('id');
+                    \App\Modules\Admin\Modeles\Produit::withoutGlobalScopes()->whereIn('id', $ids)->update(['statut' => $action === 'archiver' ? 'archive' : 'actif']);
+
+                    return ['traites' => $ids->count(), 'refuses' => 0];
+                }
+                foreach ($produits as $produit) {
+                    $this->purgerProduit($produit);
+                }
+
+                return ['traites' => $produits->count(), 'refuses' => 0];
+            }
+
             $requete = match ($cible) {
                 'ventes', 'avoirs' => Vente::withoutGlobalScopes()
                     ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
@@ -137,26 +158,19 @@ class SuperadminNettoyageControleur
 
             $traites = 0;
             $refuses = 0;
+            // Vider une pièce emporte tout ce qui en découle (30/11/2026,
+            // propriétaire) : écritures, mouvements (le stock est remis en
+            // place), trésorerie, avoirs et bons de livraison non certifiés.
+            // Seule une pièce certifiée par la DGI est conservée.
             foreach ($requete->get() as $piece) {
-                if (!$this->piecePeutEtrePurgee($piece)) {
+                if (!$piece->exists || $piece->fresh() === null) {
+                    continue;
+                }
+                if ($this->estCertifiee($piece)) {
                     $refuses++;
                     continue;
                 }
-
-                if ($piece instanceof Vente) {
-                    $details = VenteDetail::where('vente_id', $piece->id)->get();
-                    foreach ($details as $detail) {
-                        $detail->taxes()->delete();
-                    }
-                    $piece->details()->delete();
-                    $piece->taxesPersonnalisees()->delete();
-                    $piece->rejets()->delete();
-                } else {
-                    $piece->details()->delete();
-                }
-
-                $piece->delete();
-                $traites++;
+                $traites += $this->purgerPiece($piece, $entreprise->id);
             }
 
             return compact('traites', 'refuses');
@@ -172,7 +186,7 @@ class SuperadminNettoyageControleur
 
         $message = $resultat['traites'] . ' élément(s) traité(s).';
         if ($resultat['refuses'] > 0) {
-            $message .= ' ' . $resultat['refuses'] . ' élément(s) conservé(s) car ils portent encore des écritures, des mouvements de stock, une certification ou des dépendances.';
+            $message .= ' ' . $resultat['refuses'] . ' pièce(s) conservée(s) car certifiée(s) par la DGI (une pièce certifiée se corrige par un avoir).';
         }
 
         return redirect()->route('superadmin.nettoyage.index')->with('succes', $message);
@@ -280,6 +294,104 @@ class SuperadminNettoyageControleur
                 return $effaces;
             });
         });
+    }
+
+    private function estCertifiee(Vente|Achat $piece): bool
+    {
+        return (bool) $piece->normalise || filled($piece->numero_fne) || filled($piece->signature_dgi);
+    }
+
+    /** Une pièce et tout ce qui en découle ; rend le nombre de pièces effacées. */
+    private function purgerPiece(Vente|Achat $piece, int $entrepriseId): int
+    {
+        $effacees = 0;
+        $reference = (string) $piece->numero_facture;
+
+        // Les avoirs non certifiés de la pièce partent avec elle.
+        $enfants = $piece instanceof Vente
+            ? Vente::withoutGlobalScopes()->where('parent_id', $piece->id)->get()
+            : Achat::withoutGlobalScopes()->where('parent_id', $piece->id)->get();
+        foreach ($enfants as $enfant) {
+            if (!$this->estCertifiee($enfant)) {
+                $effacees += $this->purgerPiece($enfant, $entrepriseId);
+            }
+        }
+
+        // Le stock revient à son niveau d'avant, puis les mouvements disparaissent.
+        $morph = $piece->getMorphClass();
+        $mouvements = MouvementStock::where(fn ($q) => $q->where(fn ($m) => $m->where('piece_type', $morph)->where('piece_id', $piece->id))
+            ->orWhere(fn ($m) => $m->where('reference_document', $reference)->whereIn('point_de_vente_id', PointDeVente::where('entreprise_id', $entrepriseId)->pluck('id'))))
+            ->get();
+        foreach ($mouvements as $m) {
+            if ($m->sous_type !== MouvementStock::CONTREPASSATION && !$m->contrepassePar()->exists()) {
+                try {
+                    \App\Modules\Admin\Services\StockService::contrePasser($m, ['reference' => $reference]);
+                } catch (\Throwable) {
+                    // Un article supprimé : rien à remettre.
+                }
+            }
+        }
+        MouvementStock::where(fn ($q) => $q->whereIn('id', $mouvements->pluck('id'))->orWhereIn('contrepasse_id', $mouvements->pluck('id')))->delete();
+
+        // Les écritures et la trésorerie de la pièce.
+        $operations = Operation::withoutGlobalScopes()->where('entreprise_id', $entrepriseId)->where('reference_document', $reference)->pluck('id');
+        \App\Modules\Admin\Modeles\EcritureComptable::withoutGlobalScopes()->whereIn('operation_id', $operations)->delete();
+        Operation::withoutGlobalScopes()->whereIn('id', $operations)->delete();
+        TresorerieJournal::withoutGlobalScopes()->deLEntreprise($entrepriseId)->where('reference_document', $reference)->delete();
+
+        if ($piece instanceof Vente) {
+            foreach (VenteDetail::where('vente_id', $piece->id)->get() as $detail) {
+                $detail->taxes()->delete();
+            }
+            if (Schema::hasTable('bons_livraison')) {
+                $bl = DB::table('bons_livraison')->where('vente_id', $piece->id)->pluck('id');
+                if (Schema::hasTable('bon_livraison_details')) {
+                    DB::table('bon_livraison_details')->whereIn('bon_livraison_id', $bl)->delete();
+                }
+                DB::table('bons_livraison')->whereIn('id', $bl)->delete();
+            }
+            if (Schema::hasTable('propositions_stock') && Schema::hasColumn('propositions_stock', 'vente_id')) {
+                DB::table('propositions_stock')->where('vente_id', $piece->id)->delete();
+            }
+            // Les pièces liées ou converties perdent seulement le lien.
+            Vente::withoutGlobalScopes()->where('piece_liee_id', $piece->id)->update(['piece_liee_id' => null]);
+            Vente::withoutGlobalScopes()->where('converti_en_id', $piece->id)->update(['converti_en_id' => null]);
+            $piece->details()->delete();
+            $piece->taxesPersonnalisees()->delete();
+            $piece->rejets()->delete();
+        } else {
+            if (Schema::hasColumn('portail_fne_factures_recues', 'achat_id')) {
+                DB::table('portail_fne_factures_recues')->where('achat_id', $piece->id)
+                    ->update(['achat_id' => null, 'statut_rapprochement' => \App\Modules\Admin\Modeles\PortailFneFactureRecue::A_RAPPROCHER]);
+            }
+            $piece->details()->delete();
+        }
+
+        $piece->delete();
+
+        return $effacees + 1;
+    }
+
+    /** Un produit, son stock, ses mouvements et ses taxes ; les lignes de factures gardent son nom. */
+    private function purgerProduit(\App\Modules\Admin\Modeles\Produit $produit): void
+    {
+        foreach (['vente_details', 'achat_details'] as $table) {
+            if (Schema::hasTable($table) && Schema::hasColumn($table, 'produit_id')) {
+                DB::table($table)->where('produit_id', $produit->id)->whereNull('libelle_virtuel')->update(['libelle_virtuel' => $produit->nom]);
+                DB::table($table)->where('produit_id', $produit->id)->update(['produit_id' => null]);
+            }
+        }
+        $mouvements = MouvementStock::where('produit_id', $produit->id)->pluck('id');
+        if (Schema::hasTable('mouvement_lots')) {
+            DB::table('mouvement_lots')->whereIn('mouvement_stock_id', $mouvements)->delete();
+        }
+        MouvementStock::whereIn('id', $mouvements)->delete();
+        foreach (['stocks', 'lots', 'produit_taxes', 'propositions_stock'] as $table) {
+            if (Schema::hasTable($table) && Schema::hasColumn($table, 'produit_id')) {
+                DB::table($table)->where('produit_id', $produit->id)->delete();
+            }
+        }
+        $produit->forceDelete();
     }
 
     private function piecePeutEtrePurgee(Vente|Achat $piece): bool
