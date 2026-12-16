@@ -21,7 +21,7 @@ class TableauDeBordApiHubTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const JETON = 'jeton-du-hub-pour-les-epreuves';
+    private const JETON = 'jeton-du-hub-pour-les-epreuves-0123456789';
 
     private Entreprise $entreprise;
     private PointDeVente $site;
