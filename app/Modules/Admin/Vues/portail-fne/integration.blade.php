@@ -117,7 +117,10 @@ document.addEventListener('DOMContentLoaded', function () {
 <div style="display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap;">
 <div style="flex:1 1 640px; min-width:0; max-height:calc(100vh - 220px); overflow-y:auto; padding-right:6px; border-top:1px solid var(--border);">
 @foreach($factures->getCollection()->groupBy(fn ($f) => $propositions[$f->id]['nature']) as $nature => $groupe)
-<h2 style="font-size:16px; margin:24px 0 10px;">{{ \App\Modules\Admin\Services\IntegrationFacturePortailService::LIBELLES[$nature] ?? 'Autres pièces' }} <span style="color:var(--text-3); font-weight:400;">({{ $groupe->count() }})</span></h2>
+{{-- Le nombre du titre est celui de toutes les pages (16/12/2026) : il
+     restait figé à 25, la taille d'une page, quel que soit le total. --}}
+@php $__total = $groupes[$nature]['pieces'] ?? $groupe->count(); @endphp
+<h2 style="font-size:16px; margin:24px 0 10px;">{{ \App\Modules\Admin\Services\IntegrationFacturePortailService::LIBELLES[$nature] ?? 'Autres pièces' }} <span style="color:var(--text-3); font-weight:400;">({{ number_format($__total, 0, ',', ' ') }}{{ $__total > $groupe->count() ? ' · ' . $groupe->count() . ' sur cette page' : '' }})</span></h2>
 @foreach($groupe as $facture)
     @php
         $p = $propositions[$facture->id];
