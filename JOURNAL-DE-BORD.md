@@ -13065,3 +13065,13 @@ L'ARTISAN AUTOMOBILE (entreprise 96, un seul site, 6 556 pièces) : « 2 intégr
 - La pastille « factures FNE à intégrer » à côté de « Ventes » était étirée en longue barre rouge : la règle des titres de section (`.js-nav .nav-section span { flex: 1 }`) s'appliquait aussi à elle. Elle redevient un petit rond rouge avec le chiffre.
 - Le pop-up (toast) était au milieu de l'écran (commit 2a7dae26) : son fond blanc cachait la pièce en cours, et une erreur y restait jusqu'à ce qu'on la ferme. Il passe en haut à droite, sous la barre du haut, plus petit (400 px).
 - Test : `test_pastille_ronde_et_pop_up_dans_le_coin`. Suite complète : 2 202 tests, 215 échecs, tous antérieurs.
+
+## 16/12/2026 — Avoirs sans facture d'origine dans Selflow (branche `avoirs-sans-facture-d-origine`)
+
+L'ARTISAN AUTOMOBILE : après « Tout intégrer », 5 pièces restaient « à compléter à la main ». Toutes étaient des avoirs (émis et reçus) sur des factures de 2025, d'avant Selflow : « intégrez-la d'abord », sans moyen de le faire. Le propriétaire : avec un seul point de vente, « il n'y a rien à réfléchir ».
+
+- Si la facture d'origine attend dans le relevé du portail, elle est intégrée d'abord, et l'avoir s'y rattache.
+- Sinon, l'avoir s'intègre seul (`parent_id` vide), au point de vente de la pièce (le site unique, ou celui que donne le portail), contre le compte du client ou du fournisseur. La raison de l'avoir et la note de rapprochement gardent le numéro de la facture d'origine. La comptabilité d'un avoir ne passe que par le tiers et les comptes des lignes : rien ne dépend de la facture d'origine.
+- Une pièce intégrée comme facture d'origine en cours de lot est comptée « déjà dans Selflow », plus « à la main ».
+- Le test `test_un_avoir_sans_sa_facture_dans_selflow_attend` devient `..._s_integre_seul`. Nouveaux tests dans `IntegrationRapideSiteUniqueTest`. Suite complète : 2 205 tests, 215 échecs, tous antérieurs.
+- La ventilation des achats entre plusieurs points de vente reste en réflexion chez le propriétaire : rien n'y a été touché.

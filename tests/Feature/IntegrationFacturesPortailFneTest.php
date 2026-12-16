@@ -279,12 +279,21 @@ class IntegrationFacturesPortailFneTest extends TestCase
         $this->assertSame('AVO-1', $avoir->numero_fne);
     }
 
-    public function test_un_avoir_sans_sa_facture_dans_selflow_attend(): void
+    /**
+     * Un avoir dont la facture d'origine n'est ni dans Selflow ni dans le
+     * relevé (une facture d'avant Selflow) s'intègre seul (16/12/2026,
+     * propriétaire) : il attendait « à compléter à la main » sans issue.
+     */
+    public function test_un_avoir_sans_sa_facture_dans_selflow_s_integre_seul(): void
     {
         $avoirPortail = $this->facture('AVO-2', ['parentReference' => 'FAC-INCONNUE'], [['description' => 'X', 'quantity' => 1, 'amount' => 100]], 'Commerce', ['subtype' => 'refund']);
 
-        $this->expectException(\DomainException::class);
-        $this->service->integrer($avoirPortail, $this->entreprise, Auth::id());
+        $avoir = $this->service->integrer($avoirPortail, $this->entreprise, Auth::id());
+
+        $this->assertSame('avoir', $avoir->type_facture);
+        $this->assertNull($avoir->parent_id);
+        $this->assertSame($this->marcory->id, $avoir->point_de_vente_id, 'Le site vient de la pièce.');
+        $this->assertStringContainsString('FAC-INCONNUE', (string) $avoir->raison_avoir);
     }
 
     public function test_une_facture_recue_devient_un_achat_et_son_ecriture_n_est_pas_doublee(): void
