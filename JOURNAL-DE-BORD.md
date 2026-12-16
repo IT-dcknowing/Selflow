@@ -12960,3 +12960,32 @@ Branche `corrections-comptes-tiers-fne-et-acces` (partie de `application-sur-mes
   fonctionne sans elle).
 - Suite : 2177 tests, aucun nouvel échec par rapport à
   `corrections-comptes-tiers-fne-et-acces` (les 215 échecs existaient déjà).
+
+## 16/12/2026 — Relevés du portail FNE rangés par paquets (branche `releve-fne-par-paquets`)
+
+- **Constat** (journal du 16/12 à 04:10) : le relevé des ventes de
+  L'ARTISAN AUTOMOBILE (2197588Q, 3 680 factures) tombe avec « SQLSTATE[HY000]
+  2006 MySQL server has gone away », trace dans `ManagesTransactions.php`.
+- **Cause** : tout le fichier était rangé dans une seule transaction, et la
+  ligne du relevé recopiait le fichier entier dans `donnees_brutes` (une seule
+  requête de plusieurs mégaoctets, au-delà de ce que le MySQL de l'hébergeur
+  accepte). La connexion tombée, l'annulation échoue à son tour, d'où la trace.
+  Second défaut : la ligne d'erreur gardait l'empreinte du fichier, et le
+  passage suivant le disait « déjà importé ». Le relevé n'était plus relu.
+- **Correction** (ventes, avoirs, achats — `Concerns\RangeLeReleveParPaquets`) :
+  - `donnees_brutes` ne garde que l'enveloppe (login, source, période,
+    `nombre_pieces`) ; chaque pièce porte déjà son `contenu_brut` ;
+  - pièces rangées par paquets de 200, une transaction courte chacun ; une
+    connexion perdue est rouverte et le paquet repris une fois (codes 2006 et
+    2013 reconnus même dans un message traduit) ;
+  - la ligne du relevé est ouverte « en erreur — Lecture interrompue » et ne
+    passe « importé » qu'à la fin ; un relevé interrompu ou tombé avec la
+    connexion est relu au passage suivant, sur la même ligne ; un fichier
+    illisible reste écarté comme avant ;
+  - achats : le rapprochement et les écritures passent avant que le relevé ne
+    soit marqué importé, hors de la grande transaction.
+- Aucun réglage MySQL demandé à l'hébergeur. Aucune migration. FNE gelée :
+  rien touché (`FneService` et consorts).
+- Le relevé en erreur du 16/12 (2197588Q_20261216.json) sera relu seul au
+  prochain passage, ou tout de suite par `php artisan portail-fne:importer-ventes`.
+- Tests : `ReleveFneParPaquetsTest` (6). Suite : 2183 tests, aucun nouvel échec.

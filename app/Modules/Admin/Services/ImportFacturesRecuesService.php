@@ -55,6 +55,8 @@ use Throwable;
  */
 class ImportFacturesRecuesService
 {
+    use Concerns\RangeLeReleveParPaquets;
+
     /** Le type porté par la ligne d'import, à côté de `fiche` et `points`. */
     public const TYPE = 'achats';
 
@@ -235,7 +237,7 @@ class ImportFacturesRecuesService
         [$login, $date] = [$nomenclature['login'], $nomenclature['date']];
 
         $empreinte = hash_file('sha256', $chemin);
-        $dejaVu = PortailFneImport::where('fichier_empreinte', $empreinte)->first();
+        $dejaVu = $this->releveDejaRange($empreinte);
 
         if ($dejaVu) {
             return $this->resultat(
@@ -248,9 +250,16 @@ class ImportFacturesRecuesService
         }
 
         $entreprise = $this->resoudreEntreprise($login);
+        $ligne = [
+            'entreprise_id' => $entreprise?->id,
+            'login'         => $login,
+            'date_scraping' => $date,
+            'type'          => self::TYPE,
+            'fichier_nom'   => $nom,
+        ];
 
         try {
-            return DB::transaction(function () use ($chemin, $nom, $login, $date, $empreinte, $entreprise) {
+            return (function () use ($chemin, $nom, $login, $date, $empreinte, $entreprise, $ligne) {
                 $enveloppe = $this->lire($chemin);
                 $factures  = $enveloppe['factures'];
 
@@ -287,24 +296,17 @@ class ImportFacturesRecuesService
                     );
                 }
 
-                $import = PortailFneImport::create([
-                    'entreprise_id'     => $entreprise?->id,
-                    'login'             => $login,
-                    'date_scraping'     => $date,
-                    'type'              => self::TYPE,
-                    'fichier_nom'       => $nom,
-                    'fichier_empreinte' => $empreinte,
-                    'contenu_empreinte' => $contenu,
-                    'donnees_brutes'    => $enveloppe,
-                    'statut'            => PortailFneImport::STATUT_IMPORTE,
-                    'importe_at'        => now(),
-                    'dernier_releve_le' => $date,
-                    'releves'           => 1,
+                // Rangé par paquets, chacun dans une transaction courte : voir
+                // Concerns\RangeLeReleveParPaquets (16/12/2026).
+                $import = $this->ouvrirLeReleve($empreinte, $ligne + [
+                    'donnees_brutes' => $this->enveloppeSansLesPieces($enveloppe),
                 ]);
 
-                $compte = $this->rangerLesFactures($import, $factures);
-
-                $import->update(['lignes_importees' => $compte['total']]);
+                $compte = $this->rangerParPaquets(
+                    $factures,
+                    fn (array $paquet) => $this->rangerLesFactures($import, $paquet),
+                    ['total' => 0, 'creees' => 0, 'modifiees' => 0]
+                );
 
                 /*
                  * Et on rapproche, sans demander.
@@ -330,6 +332,16 @@ class ImportFacturesRecuesService
                     EcritureFactureRecueService::pourEntreprise($entreprise->id);
                 }
 
+                $import->update([
+                    'statut'            => PortailFneImport::STATUT_IMPORTE,
+                    'message'           => null,
+                    'contenu_empreinte' => $contenu,
+                    'importe_at'        => now(),
+                    'dernier_releve_le' => $date,
+                    'releves'           => 1,
+                    'lignes_importees'  => $compte['total'],
+                ]);
+
                 $message = sprintf(
                     '%d facture(s) : %d nouvelle(s), %d mise(s) à jour.%s%s',
                     $compte['total'],
@@ -346,21 +358,12 @@ class ImportFacturesRecuesService
                 );
 
                 return $this->resultat($nom, 'importe', $message, $import->id, $compte['total']);
-            });
+            })();
         } catch (Throwable $e) {
             // La trace du fichier fautif survit à l'échec, hors transaction :
             // sans elle, un fichier illisible se redéposerait indéfiniment sans
             // que rien n'explique pourquoi il n'arrive jamais en base.
-            $import = PortailFneImport::create([
-                'entreprise_id'     => $entreprise?->id,
-                'login'             => $login,
-                'date_scraping'     => $date,
-                'type'              => self::TYPE,
-                'fichier_nom'       => $nom,
-                'fichier_empreinte' => $empreinte,
-                'statut'            => PortailFneImport::STATUT_ERREUR,
-                'message'           => $e->getMessage(),
-            ]);
+            $import = $this->noterLEchec($empreinte, $ligne, $e);
 
             $this->tracer('error', "achats[{$nom}] : lecture impossible — " . $e->getMessage(), [
                 'login'  => $login,
