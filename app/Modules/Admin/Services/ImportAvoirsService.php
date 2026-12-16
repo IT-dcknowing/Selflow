@@ -45,6 +45,8 @@ use Throwable;
  */
 class ImportAvoirsService
 {
+    use Concerns\RangeLeReleveParPaquets;
+
     /** Le type porté par la ligne d'import, à côté de `fiche`, `points` et `achats`. */
     public const TYPE = 'avoirs';
 
@@ -196,7 +198,7 @@ class ImportAvoirsService
         [$login, $date] = [$nomenclature['login'], $nomenclature['date']];
 
         $empreinte = hash_file('sha256', $chemin);
-        $dejaVu    = PortailFneImport::where('fichier_empreinte', $empreinte)->first();
+        $dejaVu    = $this->releveDejaRange($empreinte);
 
         if ($dejaVu) {
             return $this->resultat(
@@ -209,76 +211,80 @@ class ImportAvoirsService
         }
 
         $entreprise = $this->resoudreEntreprise($login);
+        $ligne = [
+            'entreprise_id' => $entreprise?->id,
+            'login'         => $login,
+            'date_scraping' => $date,
+            'type'          => self::TYPE,
+            'fichier_nom'   => $nom,
+        ];
 
         try {
-            return DB::transaction(function () use ($chemin, $nom, $login, $date, $empreinte, $entreprise) {
-                $enveloppe = $this->lire($chemin);
-                $factures  = $enveloppe['factures'];
+            $enveloppe = $this->lire($chemin);
+            $factures  = $enveloppe['factures'];
 
-                $contenu   = $this->empreinteDuContenu($factures);
-                $precedent = $this->dernierReleveDeMemeContenu($login, $contenu);
+            $contenu   = $this->empreinteDuContenu($factures);
+            $precedent = $this->dernierReleveDeMemeContenu($login, $contenu);
 
-                if ($precedent !== null) {
-                    $this->confirmerLeReleve($precedent, $date, $entreprise?->id);
-                    // Même un relevé identique peut réparer un rattachement local
-                    // qui n'existait pas lors du premier passage.
-                    $this->rapprocherAvoirsEmis($factures);
+            if ($precedent !== null) {
+                $this->confirmerLeReleve($precedent, $date, $entreprise?->id);
+                // Même un relevé identique peut réparer un rattachement local
+                // qui n'existait pas lors du premier passage.
+                $this->rangerParPaquets($factures, function (array $paquet) {
+                    $this->rapprocherAvoirsEmis($paquet);
 
-                    return $this->resultat(
-                        $nom,
-                        'inchange',
-                        sprintf(
-                            'Identique au relevé du %s : %d avoir(s) déjà connu(s).',
-                            $precedent->date_scraping?->format('d/m/Y') ?? '?',
-                            $precedent->lignes_importees
-                        ),
-                        $precedent->id,
+                    return [];
+                }, []);
+
+                return $this->resultat(
+                    $nom,
+                    'inchange',
+                    sprintf(
+                        'Identique au relevé du %s : %d avoir(s) déjà connu(s).',
+                        $precedent->date_scraping?->format('d/m/Y') ?? '?',
                         $precedent->lignes_importees
-                    );
-                }
-
-                $import = PortailFneImport::create([
-                    'entreprise_id'     => $entreprise?->id,
-                    'login'             => $login,
-                    'date_scraping'     => $date,
-                    'type'              => self::TYPE,
-                    'fichier_nom'       => $nom,
-                    'fichier_empreinte' => $empreinte,
-                    'contenu_empreinte' => $contenu,
-                    'donnees_brutes'    => $enveloppe,
-                    'statut'            => PortailFneImport::STATUT_IMPORTE,
-                    'importe_at'        => now(),
-                    'dernier_releve_le' => $date,
-                    'releves'           => 1,
-                ]);
-
-                $compte = $this->rangerLesAvoirs($import, $factures);
-                $this->rapprocherAvoirsEmis($factures);
-                $import->update(['lignes_importees' => $compte['total']]);
-
-                $message = sprintf(
-                    '%d avoir(s) : %d nouveau(x), %d mis à jour.%s',
-                    $compte['total'],
-                    $compte['crees'],
-                    $compte['modifies'],
-                    $entreprise
-                        ? " Rattaché à {$entreprise->nom}."
-                        : " NCC {$login} inconnu : conservé sans rattachement."
+                    ),
+                    $precedent->id,
+                    $precedent->lignes_importees
                 );
+            }
 
-                return $this->resultat($nom, 'importe', $message, $import->id, $compte['total']);
-            });
-        } catch (Throwable $e) {
-            $import = PortailFneImport::create([
-                'entreprise_id'     => $entreprise?->id,
-                'login'             => $login,
-                'date_scraping'     => $date,
-                'type'              => self::TYPE,
-                'fichier_nom'       => $nom,
-                'fichier_empreinte' => $empreinte,
-                'statut'            => PortailFneImport::STATUT_ERREUR,
-                'message'           => $e->getMessage(),
+            // Rangé par paquets, chacun dans une transaction courte : voir
+            // Concerns\RangeLeReleveParPaquets (16/12/2026).
+            $import = $this->ouvrirLeReleve($empreinte, $ligne + [
+                'donnees_brutes' => $this->enveloppeSansLesPieces($enveloppe),
             ]);
+
+            $compte = $this->rangerParPaquets($factures, function (array $paquet) use ($import) {
+                $compte = $this->rangerLesAvoirs($import, $paquet);
+                $this->rapprocherAvoirsEmis($paquet);
+
+                return $compte;
+            }, ['total' => 0, 'crees' => 0, 'modifies' => 0]);
+
+            $import->update([
+                'statut'            => PortailFneImport::STATUT_IMPORTE,
+                'message'           => null,
+                'contenu_empreinte' => $contenu,
+                'importe_at'        => now(),
+                'dernier_releve_le' => $date,
+                'releves'           => 1,
+                'lignes_importees'  => $compte['total'],
+            ]);
+
+            $message = sprintf(
+                '%d avoir(s) : %d nouveau(x), %d mis à jour.%s',
+                $compte['total'],
+                $compte['crees'],
+                $compte['modifies'],
+                $entreprise
+                    ? " Rattaché à {$entreprise->nom}."
+                    : " NCC {$login} inconnu : conservé sans rattachement."
+            );
+
+            return $this->resultat($nom, 'importe', $message, $import->id, $compte['total']);
+        } catch (Throwable $e) {
+            $import = $this->noterLEchec($empreinte, $ligne, $e);
 
             $this->tracer('error', "avoirs[{$nom}] : lecture impossible — " . $e->getMessage(), [
                 'login' => $login,
@@ -616,6 +622,7 @@ class ImportAvoirsService
     {
         return PortailFneImport::where('login', $login)
             ->where('type', self::TYPE)
+            ->where('statut', PortailFneImport::STATUT_IMPORTE)
             ->where('contenu_empreinte', $empreinte)
             ->latest()
             ->first();
