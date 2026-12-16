@@ -89,12 +89,59 @@ class IntegrationFacturePortailService
      * avoirs, émis et reçus (23/11/2026, « tous les types dans le même
      * style »).
      */
-    public function enAttente(Entreprise $entreprise): Collection
+    public function enAttente(Entreprise $entreprise, bool $rapprocher = true): Collection
     {
-        $this->rapprocherCeQueSelflowConnait($entreprise);
+        if ($rapprocher) {
+            $this->rapprocherCeQueSelflowConnait($entreprise);
+        }
+
+        // Des pièces LÉGÈRES (16/12/2026) : ni leurs lignes ni leur contenu
+        // brut. Pour L'ARTISAN AUTOMOBILE (6 556 pièces), la liste chargeait
+        // toutes les lignes et faisait deux requêtes par pièce reçue, à chaque
+        // lot de « Tout intégrer » : deux pièces intégrées en dix minutes.
+        // `completes()` charge le reste, pour les seules pièces traitées.
+        return self::piecesEnAttente($entreprise, self::COLONNES_LEGERES);
+    }
+
+    /** Ce qu'il faut pour lister, compter et filtrer les pièces en attente. */
+    private const COLONNES_LEGERES = [
+        'id', 'entreprise_id', 'login', 'reference', 'liste_portail', 'subtype',
+        'emetteur_ncc', 'emetteur_nom', 'date_facture', 'statut_rapprochement', 'achat_id', 'point_de_vente_id',
+    ];
+
+    /**
+     * Les pièces données, complètes (lignes et contenu brut), dans le même
+     * ordre : celles d'une page, ou d'un lot à intégrer.
+     */
+    public function completes(Collection $pieces): Collection
+    {
+        $ids = $pieces->pluck('id')->map(fn ($id) => (int) $id)->all();
+        if ($ids === []) {
+            return collect();
+        }
+        $parId = PortailFneFactureRecue::with('lignes')->whereIn('id', $ids)->get()->keyBy('id');
+
+        return collect($ids)->map(fn (int $id) => $parId->get($id))->filter()->values();
+    }
+
+    /**
+     * La requête des pièces en attente, et l'écart de nos propres BAPA revenus
+     * par le relevé des achats, en une seule passe : un ensemble des numéros
+     * de nos achats, plutôt que deux requêtes par pièce reçue.
+     *
+     * Seule une pièce REÇUE peut être notre propre BAPA. Sur une pièce émise,
+     * l'émetteur est toujours notre NCC : le test l'écartait, et la page
+     * restait vide alors que 158 factures attendaient (23/11/2026).
+     */
+    private static function piecesEnAttente(Entreprise $entreprise, array $colonnes): Collection
+    {
+        $nccEntreprise = strtoupper(preg_replace('/\s+/', '', (string) $entreprise->ncc));
+        $nosBapa = Achat::query()
+            ->whereNotNull('numero_fne')
+            ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
+            ->pluck('numero_fne')->flip();
 
         return PortailFneFactureRecue::query()
-            ->with('lignes')
             ->where('entreprise_id', $entreprise->id)
             ->whereIn('liste_portail', [PortailFneFactureRecue::LISTE_EMISES, 'received'])
             ->whereIn('subtype', ['normal', 'refund'])
@@ -102,13 +149,12 @@ class IntegrationFacturePortailService
             ->where(fn ($q) => $q->whereNull('statut_rapprochement')
                 ->orWhereNotIn('statut_rapprochement', [PortailFneFactureRecue::RAPPROCHEE, PortailFneFactureRecue::ECARTEE]))
             ->orderBy('date_facture')
-            ->get()
-            // Seule une pièce REÇUE peut être notre propre BAPA revenu par le
-            // relevé. Sur une pièce émise, l'émetteur est toujours notre NCC :
-            // le test l'écartait, et la page restait vide alors que 158
-            // factures attendaient (23/11/2026).
-            ->reject(fn (PortailFneFactureRecue $f) => $f->liste_portail === 'received'
-                && EcritureFactureRecueService::estNotrePropreBapa($f))
+            ->orderBy('id')
+            ->get($colonnes)
+            ->reject(fn ($f) => $f->liste_portail === 'received' && (
+                ($nccEntreprise !== '' && strtoupper(preg_replace('/\s+/', '', (string) $f->emetteur_ncc)) === $nccEntreprise)
+                || ($f->reference && isset($nosBapa[$f->reference]))
+            ))
             ->values();
     }
 
@@ -128,26 +174,9 @@ class IntegrationFacturePortailService
                 return 0;
             }
 
-            $nccEntreprise = strtoupper(preg_replace('/\s+/', '', (string) $entreprise->ncc));
-            $nosBapa = Achat::query()
-                ->whereNotNull('numero_fne')
-                ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
-                ->pluck('numero_fne')->flip();
-
-            return PortailFneFactureRecue::query()
-                ->where('entreprise_id', $entreprise->id)
-                ->whereIn('liste_portail', [PortailFneFactureRecue::LISTE_EMISES, 'received'])
-                ->whereIn('subtype', ['normal', 'refund'])
-                ->whereNull('achat_id')
-                ->where(fn ($q) => $q->whereNull('statut_rapprochement')
-                    ->orWhereNotIn('statut_rapprochement', [PortailFneFactureRecue::RAPPROCHEE, PortailFneFactureRecue::ECARTEE]))
-                ->get(['id', 'reference', 'liste_portail', 'emetteur_ncc'])
-                // Notre propre BAPA revenu par le relevé des achats : écarté,
-                // comme sur la page.
-                ->reject(fn ($f) => $f->liste_portail === 'received' && (
-                    ($nccEntreprise !== '' && strtoupper(preg_replace('/\s+/', '', (string) $f->emetteur_ncc)) === $nccEntreprise)
-                    || ($f->reference && isset($nosBapa[$f->reference]))
-                ))
+            // Notre propre BAPA revenu par le relevé des achats : écarté,
+            // comme sur la page (même passe que la page).
+            return self::piecesEnAttente($entreprise, ['id', 'reference', 'liste_portail', 'emetteur_ncc', 'date_facture'])
                 ->unique(fn ($f) => $f->reference ?: '#' . $f->id)
                 ->count();
         });
@@ -169,7 +198,7 @@ class IntegrationFacturePortailService
      * 23/11/2026, douze des vingt-neuf factures relevées pour DC-KNOWING CGA
      * (n° 29) avaient été normalisées sous l'ancienne fiche (n° 10).
      */
-    public function rapprocherCeQueSelflowConnait(Entreprise $entreprise): int
+    public function rapprocherCeQueSelflowConnait(Entreprise $entreprise, ?array $seulement = null): int
     {
         $memeNcc = Entreprise::query()->whereNotNull('ncc')->get()
             ->filter(fn (Entreprise $e) => EntreprisePortailFne::comparable($e->ncc) === EntreprisePortailFne::comparable($entreprise->ncc))
@@ -177,10 +206,18 @@ class IntegrationFacturePortailService
 
         $factures = PortailFneFactureRecue::query()
             ->where('entreprise_id', $entreprise->id)
-            ->where('liste_portail', PortailFneFactureRecue::LISTE_EMISES)
+            // Les pièces reçues aussi (16/12/2026) : un achat déjà saisi dans
+            // Selflow sous le numéro du fournisseur partait « à compléter à la
+            // main » au lieu d'être rapproché. Le traitement des reçues plus
+            // bas n'était jamais atteint.
+            ->whereIn('liste_portail', [PortailFneFactureRecue::LISTE_EMISES, 'received'])
+            ->whereNull('achat_id')
+            ->when($seulement !== null, fn ($q) => $q->whereIn('id', $seulement))
             ->where(fn ($q) => $q->whereNull('statut_rapprochement')
                 ->orWhere('statut_rapprochement', '!=', PortailFneFactureRecue::RAPPROCHEE))
-            ->get();
+            // Sans le contenu brut (16/12/2026) : des milliers de pièces
+            // relues à chaque passage pour n'en comparer que le numéro.
+            ->get(['id', 'entreprise_id', 'reference', 'liste_portail', 'statut_rapprochement', 'achat_id']);
 
         if ($factures->isEmpty()) {
             return 0;
@@ -188,13 +225,14 @@ class IntegrationFacturePortailService
 
         $ventes = Vente::query()
             ->with('pointDeVente:id,entreprise_id')
-            ->whereIn('numero_fne', $factures->pluck('reference')->filter())
+            ->whereIn('numero_fne', $factures->where('liste_portail', PortailFneFactureRecue::LISTE_EMISES)->pluck('reference')->filter())
             ->whereHas('pointDeVente', fn ($q) => $q->whereIn('entreprise_id', $memeNcc))
             ->get()
             ->keyBy('numero_fne');
 
         // Les pièces reçues déjà saisies : l'achat porte le numéro du fournisseur.
         $achats = Achat::query()
+            ->with('pointDeVente:id,entreprise_id')
             ->whereIn('numero_facture_fournisseur', $factures->where('liste_portail', 'received')->pluck('reference')->filter())
             ->whereHas('pointDeVente', fn ($q) => $q->whereIn('entreprise_id', $memeNcc))
             ->get()
@@ -258,10 +296,15 @@ class IntegrationFacturePortailService
         // Une pièce reçue ne dit pas lequel de nos sites l'a reçue : à choisir,
         // sauf si l'entreprise n'en a qu'un.
         $nomSite = $estAchat ? '' : (string) ($brut['clientPointOfSale'] ?? '');
+        // Le site déjà posé sur une pièce reçue (par le relevé, quand
+        // l'entreprise n'en a qu'un, ou à la main) vaut décision (16/12/2026).
+        $siteDeLaPiece = $estAchat && $facture->point_de_vente_id
+            ? $this->sites($entreprise)->firstWhere('id', (int) $facture->point_de_vente_id)
+            : null;
 
         return [
             'nature'         => $nature,
-            'point_de_vente' => $this->pointDeVentePour($entreprise, $nomSite),
+            'point_de_vente' => $siteDeLaPiece ?? $this->pointDeVentePour($entreprise, $nomSite),
             'nom_point_de_vente' => $nomSite,
             'client'         => $estAchat ? null : (trim((string) ($brut['clientNcc'] ?? '')) === '' ? null : $this->clientPour($entreprise, $brut)),
             'client_divers'  => !$estAchat && trim((string) ($brut['clientNcc'] ?? '')) === '',
@@ -315,9 +358,34 @@ class IntegrationFacturePortailService
         }
 
         $modele = $estAchat ? \App\Modules\Admin\Modeles\Fournisseur::class : Client::class;
+        $connus = $this->memoire['ncc:' . $modele . ':' . $entreprise->id] ??= $modele::where('entreprise_id', $entreprise->id)
+            ->whereNotNull('ncc')->pluck('ncc')
+            ->mapWithKeys(fn ($n) => [EntreprisePortailFne::comparable($n) => true])->all();
 
-        return $modele::where('entreprise_id', $entreprise->id)->whereNotNull('ncc')->pluck('ncc')
-            ->contains(fn ($n) => EntreprisePortailFne::comparable($n) === $ncc);
+        return isset($connus[$ncc]);
+    }
+
+    /**
+     * Les pièces dont le client ou le fournisseur est déjà dans Selflow sous
+     * le même NCC. Le NCC du client d'une vente est dans le contenu brut, que
+     * la liste légère ne porte pas : on le lit ici, par paquets.
+     */
+    public function filtrerReconnus(Entreprise $entreprise, Collection $pieces): Collection
+    {
+        $bruts = [];
+        $ventes = $pieces->filter(fn ($f) => ! in_array(self::nature($f), [self::ACHAT, self::AVOIR_ACHAT], true))->pluck('id');
+        foreach ($ventes->chunk(500) as $paquet) {
+            PortailFneFactureRecue::whereIn('id', $paquet->all())->get(['id', 'contenu_brut'])
+                ->each(function ($f) use (&$bruts) { $bruts[$f->id] = $f->contenu_brut; });
+        }
+
+        return $pieces->filter(function ($f) use ($entreprise, $bruts) {
+            if (array_key_exists($f->id, $bruts)) {
+                $f->setAttribute('contenu_brut', $bruts[$f->id]);
+            }
+
+            return $this->tiersReconnuParNcc($entreprise, $f);
+        })->values();
     }
 
     /** Le compte d'une ligne d'achat hors catalogue : configuration globale, sinon 601000. */
@@ -367,7 +435,7 @@ class IntegrationFacturePortailService
             // pas deux ventes pour une seule pièce certifiée.
             $facture = PortailFneFactureRecue::whereKey($facture->id)->lockForUpdate()->firstOrFail();
             if (Vente::where('numero_fne', $facture->reference)->exists()) {
-                throw new \DomainException("La facture {$facture->reference} est déjà dans Selflow.");
+                throw new PieceDejaDansSelflow("La facture {$facture->reference} est déjà dans Selflow.");
             }
 
             $brut   = (array) ($facture->contenu_brut ?? []);
@@ -517,7 +585,7 @@ class IntegrationFacturePortailService
         return DB::transaction(function () use ($facture, $entreprise, $utilisateurId, $choix, $proposition, $parent) {
             $facture = $this->verrouiller($facture);
             if (Vente::where('numero_fne', $facture->reference)->exists()) {
-                throw new \DomainException("L'avoir {$facture->reference} est déjà dans Selflow.");
+                throw new PieceDejaDansSelflow("L'avoir {$facture->reference} est déjà dans Selflow.");
             }
 
             $pdvId  = (int) $parent->point_de_vente_id;
@@ -604,11 +672,13 @@ class IntegrationFacturePortailService
             throw new \DomainException("Choisissez le point de vente qui a reçu la pièce {$facture->reference}.");
         }
 
-        return DB::transaction(function () use ($facture, $entreprise, $utilisateurId, $choix, $proposition, $pdv, $parent, $estAvoir) {
+        // L'achat naît rattaché à sa pièce : pas de rapprochement de toute
+        // l'entreprise à chaque achat (16/12/2026).
+        return Achat::sansRapprochementAutomatique(fn () => DB::transaction(function () use ($facture, $entreprise, $utilisateurId, $choix, $proposition, $pdv, $parent, $estAvoir) {
             $facture = $this->verrouiller($facture);
             if (Achat::where('numero_facture_fournisseur', $facture->reference)
                 ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))->exists()) {
-                throw new \DomainException("La pièce {$facture->reference} est déjà dans Selflow.");
+                throw new PieceDejaDansSelflow("La pièce {$facture->reference} est déjà dans Selflow.");
             }
 
             $fournisseur = EcritureFactureRecueService::fournisseurDe($facture, $entreprise);
@@ -709,7 +779,7 @@ class IntegrationFacturePortailService
             EcritureFactureRecueService::synchroniser($facture->refresh());
 
             return $achat;
-        });
+        }));
     }
 
     /** Les lignes d'une vente ou d'un avoir de vente, et leurs propositions de stock. */
@@ -797,6 +867,7 @@ class IntegrationFacturePortailService
 
         $reference = trim((string) $ligne->reference_article);
         $referenceLibre = $reference !== ''
+            && ! isset($this->catalogue($entreprise)['ref'][$reference])
             && !Produit::where('entreprise_id', $entreprise->id)->where('reference', $reference)->exists();
 
         $prix = (float) $ligne->prix_unitaire;
@@ -824,6 +895,11 @@ class IntegrationFacturePortailService
             }
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning('[portail FNE] article non classé', ['produit' => $produit->id, 'erreur' => $e->getMessage()]);
+        }
+
+        // Les lignes suivantes du lot le retrouvent sans relire le catalogue.
+        if (isset($this->memoire['catalogue:' . $entreprise->id])) {
+            $this->retenirArticle($this->memoire['catalogue:' . $entreprise->id], $produit);
         }
 
         return $produit;
@@ -877,9 +953,64 @@ class IntegrationFacturePortailService
         return preg_replace('/[^a-z0-9]/', '', Str::lower(Str::ascii((string) $texte))) ?? '';
     }
 
+    /**
+     * Les sites, clients et articles de l'entreprise, lus une fois par lot
+     * (16/12/2026) et non une fois par pièce ou par ligne : chaque ligne
+     * relisait tout le catalogue, chaque pièce tous les clients.
+     *
+     * @var array<string, mixed>
+     */
+    private array $memoire = [];
+
+    /** À appeler entre deux lots : ce qui a été créé ailleurs entre-temps. */
+    public function oublierLaMemoire(): void
+    {
+        $this->memoire = [];
+    }
+
+    private function sites(Entreprise $entreprise): Collection
+    {
+        return $this->memoire['sites:' . $entreprise->id] ??= PointDeVente::where('entreprise_id', $entreprise->id)->get();
+    }
+
+    /** @return Collection<int, Client> */
+    private function clients(Entreprise $entreprise): Collection
+    {
+        return $this->memoire['clients:' . $entreprise->id] ??= Client::where('entreprise_id', $entreprise->id)->get();
+    }
+
+    /** @return array{ref: array<string, Produit>, cle: array<string, Produit>} */
+    private function catalogue(Entreprise $entreprise): array
+    {
+        if (! isset($this->memoire['catalogue:' . $entreprise->id])) {
+            $index = ['ref' => [], 'cle' => []];
+            // Les articles entiers : la vente et le stock lisent leur unité,
+            // leurs prix et leur suivi de stock.
+            foreach (Produit::where('entreprise_id', $entreprise->id)->orderBy('id')->get() as $p) {
+                $this->retenirArticle($index, $p);
+            }
+            $this->memoire['catalogue:' . $entreprise->id] = $index;
+        }
+
+        return $this->memoire['catalogue:' . $entreprise->id];
+    }
+
+    /** Le premier article d'une référence ou d'un nom l'emporte, comme `first()`. */
+    private function retenirArticle(array &$index, Produit $p): void
+    {
+        $ref = trim((string) $p->reference);
+        if ($ref !== '' && ! isset($index['ref'][$ref])) {
+            $index['ref'][$ref] = $p;
+        }
+        $cle = self::cle($p->nom);
+        if ($cle !== '' && ! isset($index['cle'][$cle])) {
+            $index['cle'][$cle] = $p;
+        }
+    }
+
     private function pointDeVentePour(Entreprise $entreprise, string $nom): ?PointDeVente
     {
-        $sites = PointDeVente::where('entreprise_id', $entreprise->id)->get();
+        $sites = $this->sites($entreprise);
         $cle = self::cle($nom);
 
         if ($cle !== '') {
@@ -904,7 +1035,7 @@ class IntegrationFacturePortailService
     private function clientPour(Entreprise $entreprise, array $brut): ?Client
     {
         $ncc = EntreprisePortailFne::comparable($brut['clientNcc'] ?? '');
-        $clients = Client::where('entreprise_id', $entreprise->id)->get();
+        $clients = $this->clients($entreprise);
 
         if ($ncc !== '') {
             $trouve = $clients->first(fn (Client $c) => EntreprisePortailFne::comparable($c->ncc) === $ncc);
@@ -939,7 +1070,7 @@ class IntegrationFacturePortailService
             $nom = 'Client NCC ' . $ncc;
         }
 
-        return Client::create(array_filter([
+        $client = Client::create(array_filter([
             'entreprise_id'    => $entreprise->id,
             'nom'              => $nom,
             'ncc'              => $ncc ?: null,
@@ -948,26 +1079,28 @@ class IntegrationFacturePortailService
             'type_facturation' => $ncc !== '' ? 'B2B' : 'B2C',
             'source'           => 'portail_fne',
         ], fn ($v) => $v !== null));
+
+        // Les pièces suivantes du lot le retrouvent sans tout relire.
+        if (isset($this->memoire['clients:' . $entreprise->id])) {
+            $this->memoire['clients:' . $entreprise->id]->push($client);
+        }
+        unset($this->memoire['ncc:' . Client::class . ':' . $entreprise->id]);
+
+        return $client;
     }
 
     private function articlePour(Entreprise $entreprise, ?string $reference, ?string $designation): ?Produit
     {
         $reference = trim((string) $reference);
+        $catalogue = $this->catalogue($entreprise);
 
-        if ($reference !== '') {
-            $parCode = Produit::where('entreprise_id', $entreprise->id)->where('reference', $reference)->first();
-            if ($parCode) {
-                return $parCode;
-            }
+        if ($reference !== '' && isset($catalogue['ref'][$reference])) {
+            return $catalogue['ref'][$reference];
         }
 
         $cle = self::cle($designation);
-        if ($cle === '') {
-            return null;
-        }
 
-        return Produit::where('entreprise_id', $entreprise->id)->get(['id', 'nom', 'reference', 'type', 'categorie_id', 'compte_vente', 'entreprise_id'])
-            ->first(fn (Produit $p) => self::cle($p->nom) === $cle);
+        return $cle === '' ? null : ($catalogue['cle'][$cle] ?? null);
     }
 
     /** Le taux de TVA d'une ligne : le portail met le taux dans `amount`. */

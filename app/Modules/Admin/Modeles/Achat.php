@@ -70,6 +70,26 @@ class Achat extends Model
 
 
 
+    /**
+     * Pendant l'intégration d'une pièce du portail (16/12/2026), l'achat créé
+     * est déjà rattaché à sa pièce : relancer le rapprochement de toute
+     * l'entreprise relisait ses 3 005 pièces reçues à chaque achat, et
+     * rattachait au nouvel achat les autres factures du même fournisseur et
+     * du même jour.
+     */
+    private static bool $sansRapprochementAutomatique = false;
+
+    public static function sansRapprochementAutomatique(callable $faire): mixed
+    {
+        $avant = self::$sansRapprochementAutomatique;
+        self::$sansRapprochementAutomatique = true;
+        try {
+            return $faire();
+        } finally {
+            self::$sansRapprochementAutomatique = $avant;
+        }
+    }
+
     protected static function booted()
     {
         static::addGlobalScope(new \App\Modules\Admin\Scopes\PeriodeScope('date_achat'));
@@ -92,6 +112,9 @@ class Achat extends Model
          * une facture rattachée à un achat qui n'existe plus.
          */
         static::created(function (self $achat) {
+            if (self::$sansRapprochementAutomatique) {
+                return;
+            }
             $entrepriseId = $achat->pointDeVente?->entreprise_id;
 
             if ($entrepriseId) {

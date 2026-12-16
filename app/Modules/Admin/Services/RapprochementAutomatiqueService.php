@@ -58,6 +58,15 @@ class RapprochementAutomatiqueService
             ->with('lignes')
             ->get();
 
+        // Les pièces au montant exact d'un achat d'abord (16/12/2026) : sinon
+        // la première pièce du jour prenait l'achat d'une autre.
+        foreach ($candidates as $facture) {
+            if (self::uneFacture($facture, true) !== null) {
+                $bilan['rapprochees']++;
+            }
+        }
+        $candidates = $candidates->reject(fn (PortailFneFactureRecue $f) => (bool) $f->achat_id)->values();
+
         foreach ($candidates as $facture) {
             $fait = self::uneFacture($facture);
 
@@ -83,7 +92,7 @@ class RapprochementAutomatiqueService
      * @return bool|null `null` si rien ne correspond ; sinon, `true` quand le
      *                   rattachement s'est fait malgré un écart de montant.
      */
-    public static function uneFacture(PortailFneFactureRecue $facture): ?bool
+    public static function uneFacture(PortailFneFactureRecue $facture, bool $montantEgalSeulement = false): ?bool
     {
         // Une facture déjà rangée — rattachée ou écartée — ne se rerange pas.
         // L'écartement surtout : c'est une décision humaine, et elle prime.
@@ -93,6 +102,9 @@ class RapprochementAutomatiqueService
 
         $propose = $facture->rapprochementPropose();
         $achat   = $propose['achat'];
+        if ($montantEgalSeulement && $achat instanceof Achat && $propose['ecart_ttc']) {
+            return null;
+        }
 
         if (!$achat instanceof Achat) {
             return null;

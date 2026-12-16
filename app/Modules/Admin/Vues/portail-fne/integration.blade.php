@@ -61,15 +61,29 @@ function afficherEtat(e) {
     const zone = document.getElementById('progression-integration');
     if (!e) return;
     zone.style.display = 'block';
-    const total = e.faites + e.restantes + e.a_la_main.length;
-    const pct = total ? Math.round(100 * (e.faites + e.a_la_main.length) / total) : 100;
+    const deja = e.deja || 0;
+    const total = e.faites + deja + e.restantes + e.a_la_main.length;
+    const pct = total ? Math.round(100 * (e.faites + deja + e.a_la_main.length) / total) : 100;
+    // Pourquoi une pièce reste à compléter à la main (16/12/2026) : les
+    // raisons, regroupées, sous la barre.
+    const raisons = {};
+    Object.values(e.motifs || {}).forEach(function (m) {
+        const cle = String(m).replace(/\S*\d{6,}\S*/g, '…');
+        raisons[cle] = (raisons[cle] || 0) + 1;
+    });
+    const echapper = function (t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+    const detail = Object.keys(raisons).length
+        ? '<div style="font-size:12px; color:var(--text-3); margin-top:6px;">À la main : ' + Object.entries(raisons).map(function (r) { return echapper(r[0]) + (r[1] > 1 ? ' (' + r[1] + ')' : ''); }).join(' · ') + '</div>'
+        : '';
+    const dejaTexte = deja ? ' ' + deja + ' déjà dans Selflow, rapprochée(s).' : '';
     if (e.etat === 'termine') {
-        zone.innerHTML = '<strong>' + e.faites + ' pièce(s) intégrée(s).</strong>' + (e.a_la_main.length ? ' ' + e.a_la_main.length + ' restent à compléter à la main ci-dessous' + (e.faites === 0 ? ' : le plus souvent, il manque le point de vente qui a reçu la pièce.' : '.') : ' Tout est dans Selflow.');
+        zone.innerHTML = '<strong>' + e.faites + ' pièce(s) intégrée(s).</strong>' + dejaTexte + (e.a_la_main.length ? ' ' + e.a_la_main.length + ' restent à compléter à la main ci-dessous.' : ' Tout est dans Selflow.') + detail;
         return;
     }
-    zone.innerHTML = '<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;"><strong><i class="fas fa-spinner fa-spin"></i> Intégration en cours sur le serveur</strong><span>' + e.faites + ' intégrée(s) · ' + (e.a_la_main.length ? e.a_la_main.length + ' à compléter à la main · ' : '') + e.restantes + ' restante(s)</span></div>'
+    zone.innerHTML = '<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;"><strong><i class="fas fa-spinner fa-spin"></i> Intégration en cours sur le serveur</strong><span>' + e.faites + ' intégrée(s) · ' + (deja ? deja + ' déjà dans Selflow · ' : '') + (e.a_la_main.length ? e.a_la_main.length + ' à compléter à la main · ' : '') + e.restantes + ' restante(s)</span></div>'
         + '<div style="height:8px; background:var(--border); border-radius:6px; margin-top:8px; overflow:hidden;"><div style="height:100%; width:' + pct + '%; background:var(--primary); transition:width .4s;"></div></div>'
-        + '<div style="font-size:12px; color:var(--text-3); margin-top:6px;">Vous pouvez quitter cette page ou changer d\'entreprise : le travail continue, et cette barre reprend à votre retour.</div>';
+        + '<div style="font-size:12px; color:var(--text-3); margin-top:6px;">Vous pouvez quitter cette page ou changer d\'entreprise : le travail continue, et cette barre reprend à votre retour.</div>'
+        + detail;
 }
 let suivi = null;
 function suivre() {
