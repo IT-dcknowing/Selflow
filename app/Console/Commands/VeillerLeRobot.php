@@ -30,7 +30,7 @@ class VeillerLeRobot extends Command
 
         while (time() < $fin) {
             FileDuRobotService::avancer();
-            foreach (['portail-fne:importer', 'portail-fne:importer-ventes', 'portail-fne:importer-achats', 'portail-fne:importer-avoirs'] as $import) {
+            foreach (['portail-fne:importer', 'portail-fne:importer-ventes', 'portail-fne:importer-achats', 'portail-fne:importer-avoirs', 'portail-fne:importer-origines'] as $import) {
                 try {
                     Artisan::call($import);
                 } catch (\Throwable $e) {

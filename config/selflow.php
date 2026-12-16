@@ -359,6 +359,17 @@ return [
             'script_ventes' => env('PORTAIL_FNE_SCRAPER_SCRIPT_VENTES', base_path('SCRAPER-PORTAIL-FNE/ventes.js')),
 
             /*
+            | La facture d'origine d'un avoir, cherchée sur le portail (16/12/2026).
+            |
+            | Un avoir s'écrit sur sa facture d'origine. Quand elle n'est ni dans
+            | Selflow ni dans le relevé de l'année, le robot va la chercher sur le
+            | portail, depuis cette date, et seulement elle.
+            */
+            'origines_actif' => filter_var(env('PORTAIL_FNE_SCRAPER_ORIGINES_ACTIF', true), FILTER_VALIDATE_BOOL),
+            'origines_depuis' => env('PORTAIL_FNE_ORIGINES_DEPUIS', '2025-01-01'),
+            'script_origines' => env('PORTAIL_FNE_SCRAPER_SCRIPT_ORIGINES', base_path('SCRAPER-PORTAIL-FNE/origines.js')),
+
+            /*
             | Le relevé à l'ouverture de Selflow.
             |
             | Le passage horaire ne va au portail que si une pièce a été

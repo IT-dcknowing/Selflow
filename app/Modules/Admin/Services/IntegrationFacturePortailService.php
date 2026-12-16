@@ -574,17 +574,14 @@ class IntegrationFacturePortailService
             ->where('numero_fne', $origine)
             ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
             ->first();
-        $parent = $chercher();
-        if (! $parent && $this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
-            $parent = $chercher();
-        }
+        $parent = $chercher() ?? ($this->trouverLOrigine($facture, $entreprise, $origine, $utilisateurId) ? $chercher() : null);
 
         $proposition = $this->proposer($facture, $entreprise);
 
-        // La facture d'origine n'est ni dans Selflow ni dans le relevé (une
-        // facture de 2025, avant Selflow) : l'avoir s'intègre seul, au point
-        // de vente de la pièce, contre le compte du client (16/12/2026,
-        // propriétaire : « il n'y a rien à réfléchir »). La comptabilité d'un
+        // La facture d'origine n'est ni dans Selflow, ni dans le relevé, ni
+        // sur le portail (ou le portail ne peut pas être interrogé) : en
+        // dernier recours, l'avoir s'intègre seul, au point de vente de la
+        // pièce, contre le compte du client (16/12/2026). La comptabilité d'un
         // avoir ne passe que par le client et les comptes de ses lignes.
         $pdvSansOrigine = null;
         if (! $parent) {
@@ -630,7 +627,7 @@ class IntegrationFacturePortailService
                 'etape'               => 'Facture',
                 'parent_id'           => $parent?->id,
                 'raison_avoir'        => $parent ? 'Avoir émis sur le portail FNE de la DGI'
-                    : 'Avoir émis sur le portail FNE de la DGI, sur la facture ' . ($origine ?: 'inconnue') . ' (antérieure à Selflow)',
+                    : 'Avoir émis sur le portail FNE de la DGI, sur la facture ' . ($origine ?: 'inconnue') . ' (' . $this->sansSonOrigine() . ')',
                 'normalise'           => true,
                 'numero_fne'          => $facture->reference,
                 'fne_invoice_id'      => $facture->fne_id,
@@ -651,7 +648,7 @@ class IntegrationFacturePortailService
             $facture->update([
                 'statut_rapprochement' => PortailFneFactureRecue::RAPPROCHEE,
                 'note_rapprochement'   => $parent ? "Intégré comme {$numero}, avoir de {$parent->numero_facture}."
-                    : "Intégré comme {$numero}, avoir de la facture " . ($origine ?: 'inconnue') . ', antérieure à Selflow.',
+                    : "Intégré comme {$numero}, avoir de la facture " . ($origine ?: 'inconnue') . ', ' . $this->sansSonOrigine() . '.',
                 'point_de_vente_id'    => $pdvId,
             ]);
 
@@ -683,13 +680,10 @@ class IntegrationFacturePortailService
                 ->where('numero_facture_fournisseur', $origine)
                 ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
                 ->first();
-            $parent = $chercher();
-            if (! $parent && $this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
-                $parent = $chercher();
-            }
-            // Sans facture d'origine dans Selflow ni dans le relevé (une
-            // facture de 2025, avant Selflow), l'avoir s'intègre seul au point
-            // de vente de la pièce, contre le compte du fournisseur (16/12/2026).
+            $parent = $chercher() ?? ($this->trouverLOrigine($facture, $entreprise, $origine, $utilisateurId) ? $chercher() : null);
+            // Sans facture d'origine dans Selflow, le relevé ou le portail,
+            // l'avoir s'intègre seul au point de vente de la pièce, contre le
+            // compte du fournisseur : le dernier recours (16/12/2026).
             $pdv = $pdv ?? $parent?->pointDeVente;
         }
 
@@ -796,7 +790,7 @@ class IntegrationFacturePortailService
                 'achat_id'             => $achat->id,
                 'statut_rapprochement' => PortailFneFactureRecue::RAPPROCHEE,
                 'note_rapprochement'   => $estAvoir && ! $parent
-                    ? "Intégrée comme {$numero}, avoir de la facture " . ($proposition['origine'] ?: 'inconnue') . ', antérieure à Selflow.'
+                    ? "Intégrée comme {$numero}, avoir de la facture " . ($proposition['origine'] ?: 'inconnue') . ', ' . $this->sansSonOrigine() . '.'
                     : "Intégrée comme {$numero}.",
                 'point_de_vente_id'    => $pdv->id,
             ]);
@@ -821,11 +815,69 @@ class IntegrationFacturePortailService
     }
 
     /**
+     * La facture d'origine d'un avoir qui n'est pas encore dans Selflow
+     * (16/12/2026, propriétaire : « on cherche sa facture d'abord… tout vient
+     * de la FNE ») : dans le relevé, puis sur le portail.
+     *
+     * Vrai quand elle vient d'entrer dans Selflow. Faux quand l'avoir doit
+     * s'intégrer seul, en dernier recours : le portail a répondu sans elle, ou
+     * ne peut pas être interrogé. Lève OrigineDemandeeAuPortail quand le robot
+     * est allé la chercher : l'avoir attend. Lève une DomainException quand
+     * elle est là mais demande un choix : elle passe d'abord.
+     */
+    private function trouverLOrigine(PortailFneFactureRecue $avoir, Entreprise $entreprise, string $origine, ?int $utilisateurId): bool
+    {
+        $this->origineAbsenteDuPortail = false;
+        if ($origine === '') {
+            return false;
+        }
+        if ($this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
+            return true;
+        }
+
+        $suite = $this->erreurOrigine === null
+            ? app(OriginesDesAvoirsService::class)->chercherAuPortail($avoir, $origine)
+            : OriginesDesAvoirsService::TROUVEE;
+
+        if ($suite === OriginesDesAvoirsService::TROUVEE) {
+            if ($this->erreurOrigine === null && $this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
+                return true;
+            }
+            if ($this->erreurOrigine !== null) {
+                throw new \DomainException("Intégrez d'abord la facture d'origine {$origine} de l'avoir {$avoir->reference} : " . $this->erreurOrigine);
+            }
+
+            return false;
+        }
+
+        if ($suite === OriginesDesAvoirsService::DEMANDEE) {
+            throw new OrigineDemandeeAuPortail("L'avoir {$avoir->reference} attend sa facture d'origine {$origine}, demandée au portail FNE : il s'y rattachera dès qu'elle arrivera.");
+        }
+
+        $this->origineAbsenteDuPortail = $suite === OriginesDesAvoirsService::ABSENTE;
+
+        return false;
+    }
+
+    /** Pourquoi la facture d'origine, présente dans le relevé, n'a pas pu être intégrée. */
+    private ?string $erreurOrigine = null;
+
+    /** Le portail a répondu sans la facture d'origine (pour la note de l'avoir). */
+    private bool $origineAbsenteDuPortail = false;
+
+    /** « antérieure à Selflow », ou « introuvable sur le portail FNE ». */
+    private function sansSonOrigine(): string
+    {
+        return $this->origineAbsenteDuPortail ? 'introuvable sur le portail FNE' : 'antérieure à Selflow';
+    }
+
+    /**
      * La facture d'origine d'un avoir, quand elle attend dans le relevé du
      * portail : elle est intégrée d'abord, et l'avoir s'y rattache.
      */
     private function integrerLOrigineDuPortail(Entreprise $entreprise, string $origine, ?int $utilisateurId): bool
     {
+        $this->erreurOrigine = null;
         if ($origine === '') {
             return false;
         }
@@ -845,7 +897,11 @@ class IntegrationFacturePortailService
             $this->integrer($piece, $entreprise, $utilisateurId);
 
             return true;
-        } catch (\DomainException) {
+        } catch (PieceDejaDansSelflow) {
+            return false;
+        } catch (\DomainException $e) {
+            $this->erreurOrigine = $e->getMessage();
+
             return false;
         }
     }

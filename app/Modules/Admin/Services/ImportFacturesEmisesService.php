@@ -323,7 +323,7 @@ class ImportFacturesEmisesService
      * @param  array<int, array<string, mixed>>  $factures
      * @return array{total: int, crees: int, modifies: int}
      */
-    private function rangerLesFacturesEmises(PortailFneImport $import, array $factures): array
+    public function rangerLesFacturesEmises(PortailFneImport $import, array $factures): array
     {
         $compte = ['total' => 0, 'crees' => 0, 'modifies' => 0];
 

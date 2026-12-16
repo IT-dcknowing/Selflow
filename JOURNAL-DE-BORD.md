@@ -13075,3 +13075,14 @@ L'ARTISAN AUTOMOBILE : après « Tout intégrer », 5 pièces restaient « à co
 - Une pièce intégrée comme facture d'origine en cours de lot est comptée « déjà dans Selflow », plus « à la main ».
 - Le test `test_un_avoir_sans_sa_facture_dans_selflow_attend` devient `..._s_integre_seul`. Nouveaux tests dans `IntegrationRapideSiteUniqueTest`. Suite complète : 2 205 tests, 215 échecs, tous antérieurs.
 - La ventilation des achats entre plusieurs points de vente reste en réflexion chez le propriétaire : rien n'y a été touché.
+
+## 16/12/2026 — La facture d'origine d'un avoir, cherchée dans la FNE (branche `facture-d-origine-depuis-la-fne`)
+
+Le propriétaire : « l'avoir vient sur une facture d'origine. Donc on recherche sa facture d'abord… tout vient de la FNE. » Le correctif précédent ne cherchait que dans Selflow et dans le relevé déjà importé, qui ne remonte que l'année en cours : une facture de 2025 n'était jamais trouvée, et l'avoir s'intégrait seul.
+
+- L'ordre est désormais : Selflow, puis le relevé, puis **le portail FNE**. Le robot (`SCRAPER-PORTAIL-FNE/origines.js`) va chercher les seuls numéros manquants, depuis le 1er janvier 2025 (`PORTAIL_FNE_ORIGINES_DEPUIS`), et les dépose dans `portail-fne/origines/`. Il s'arrête dès qu'il les a tous. Il passe par la file du robot (type `origines`), jamais au passage programmé.
+- Pendant la recherche, l'avoir **attend** (`OrigineDemandeeAuPortail`) : il n'est ni intégré, ni « à la main ». La barre de progression le dit. Quand la réponse arrive (`portail-fne:importer-origines`, lancé par la veille du robot), les factures trouvées entrent dans le relevé et l'intégration repart seule : la facture d'origine passe d'abord, l'avoir s'y rattache.
+- L'avoir seul reste le **dernier recours** : le portail a répondu sans la facture (note « introuvable sur le portail FNE »), le robot est éteint ou l'accès retiré, ou trois recherches dans la journée sont restées sans réponse (note « antérieure à Selflow »).
+- Une facture d'origine présente dans le relevé mais qui demande un choix (point de vente, sur plusieurs sites) n'est plus contournée : l'avoir attend « à la main » avec « Intégrez d'abord la facture d'origine … ».
+- La facture d'origine de 2025 entre dans Selflow à sa date, comme toute facture du relevé.
+- Tests : `FactureDOrigineDepuisLaFneTest` (5). Suite complète : 2 210 tests, 215 échecs, tous antérieurs.

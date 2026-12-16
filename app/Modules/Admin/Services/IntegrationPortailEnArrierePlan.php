@@ -43,7 +43,7 @@ class IntegrationPortailEnArrierePlan
         // et non à chaque lot (16/12/2026).
         $etat = [
             'etat' => 'en_attente', 'reconnus' => $reconnus, 'utilisateur' => $utilisateurId,
-            'faites' => 0, 'deja' => 0, 'a_la_main' => [], 'motifs' => [],
+            'faites' => 0, 'deja' => 0, 'a_la_main' => [], 'motifs' => [], 'attente' => [],
             'restantes' => $this->candidates($entreprise, [], $reconnus, true)->count(),
             'demande_le' => now()->toIso8601String(), 'maj_le' => now()->toIso8601String(),
         ];
@@ -90,10 +90,11 @@ class IntegrationPortailEnArrierePlan
         $etat['etat'] = 'en_cours';
         $etat['deja'] ??= 0;
         $etat['motifs'] ??= [];
+        $etat['attente'] ??= [];
         // Une liste légère (numéros et natures), et les seules pièces du lot
         // lues en entier (16/12/2026) : chaque lot relisait les 6 556 pièces,
         // leurs lignes et deux requêtes par pièce reçue.
-        $candidates = $this->candidates($entreprise, $etat['a_la_main'], $etat['reconnus'], false);
+        $candidates = $this->candidates($entreprise, array_merge($etat['a_la_main'], $etat['attente']), $etat['reconnus'], false);
         $lot = $this->service->completes($candidates->take($taille));
         $this->service->oublierLaMemoire();
         $traitees = 0;
@@ -111,6 +112,11 @@ class IntegrationPortailEnArrierePlan
                 } else {
                     $this->aLaMain($etat, $facture, $e->getMessage());
                 }
+            } catch (OrigineDemandeeAuPortail $e) {
+                // L'avoir attend sa facture d'origine, que le robot va chercher
+                // sur le portail : rien à faire à la main (16/12/2026). Il
+                // repart seul quand elle arrive.
+                $etat['attente'][] = $facture->id;
             } catch (\DomainException $e) {
                 $this->aLaMain($etat, $facture, $e->getMessage());
             } catch (\Throwable $e) {
