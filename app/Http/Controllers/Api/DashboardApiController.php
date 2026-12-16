@@ -12,6 +12,7 @@ use App\Modules\Admin\Modeles\Stock;
 use App\Modules\Admin\Modeles\TresorerieJournal;
 use App\Modules\Admin\Modeles\Vente;
 use Carbon\Carbon;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -33,19 +34,36 @@ use Illuminate\Support\Str;
  * Chaque bloc se calcule à part : si l'un échoue — une base pas encore migrée
  * à qui manque une colonne récente, par exemple —, il est signalé dans
  * `avertissements` et le Hub reçoit quand même tous les autres.
+ *
+ * Un montant juste peut encore tromper un dirigeant quand la saisie est
+ * incomplète : des achats dont aucun règlement n'a été saisi, une trésorerie
+ * sans aucune sortie, des seuils d'alerte jamais réglés. Ces cas ne sont pas
+ * des erreurs de calcul ; ils sont décrits dans `qualite_donnees` (et repris
+ * dans `avertissements`) pour que le Hub les dise au lieu de les taire.
  */
 class DashboardApiController extends Controller
 {
     private const STATUTS_A_REGLER = ['Crédit', 'Avance'];
 
+    /**
+     * Le seuil d'alerte que Selflow pose sur une fiche de stock que personne
+     * n'a réglée : défaut de la colonne `stocks.stock_minimum` et valeur des
+     * écrans de création (ProduitControleur, StockService, PointDeVente…).
+     */
+    private const SEUIL_PAR_DEFAUT = 5;
+
     /** @var string[] */
     private array $avertissements = [];
+
+    /** @var array<int, array{code: string, bloc: string, message: string}> */
+    private array $qualite = [];
 
     /**
      * Les années qui portent des ventes, de la plus récente à la plus ancienne.
      */
     public function getExercices(Request $request)
     {
+        $this->avertissements = [];
         $pdvIds = $this->pointsDeVente($request);
         $anneeCourante = (int) date('Y');
 
@@ -65,6 +83,12 @@ class DashboardApiController extends Controller
 
     public function getKpis(Request $request)
     {
+        // La route garde son contrôleur d'une requête à l'autre dans un même
+        // processus (épreuves, Octane) : sans remise à zéro, les signalements
+        // d'un appel se retrouvaient dans le suivant.
+        $this->avertissements = [];
+        $this->qualite = [];
+
         $companyId = $request->query('company_id') ?? $request->header('X-Company-Id');
         $pdvIds    = $this->pointsDeVente($request);
         [$debut, $fin, $libelle] = $this->periode($request);
@@ -88,24 +112,32 @@ class DashboardApiController extends Controller
             ->whereBetween('date_achat', $bornes);
 
         $activite = $this->bloc('activite', function () use ($ventes, $achats) {
-            $ventesTtc = self::netDesAvoirs($ventes(), 'montant_ttc');
-            $ventesHt  = self::netDesAvoirs($ventes(), 'montant_ht');
-            $achatsTtc = self::netDesAvoirs($achats(), 'montant_ttc');
-            $achatsHt  = self::netDesAvoirs($achats(), 'montant_ht');
-            $nbVentes  = $ventes()->where('type_facture', '!=', 'avoir')->count();
+            $ventesTtc    = self::netDesAvoirs($ventes(), 'montant_ttc');
+            $ventesHt     = self::netDesAvoirs($ventes(), self::horsTaxesNet('ventes'));
+            $ventesHtBrut = self::netDesAvoirs($ventes(), 'montant_ht');
+            $achatsTtc    = self::netDesAvoirs($achats(), 'montant_ttc');
+            $achatsHt     = self::netDesAvoirs($achats(), self::horsTaxesNet('achats'));
+            $achatsHtBrut = self::netDesAvoirs($achats(), 'montant_ht');
+            $nbVentes     = $ventes()->where('type_facture', '!=', 'avoir')->count();
             // La marge se compte hors taxes des deux côtés : la TVA supportée à
             // l'achat est récupérable, ce n'est pas une charge (lot 35.3).
             $marge = $ventesHt - $achatsHt;
 
             return [
-                'ventes_ttc'   => $ventesTtc,
-                'ventes_ht'    => $ventesHt,
-                'nb_ventes'    => $nbVentes,
-                'panier_moyen' => $nbVentes > 0 ? round($ventesTtc / $nbVentes, 2) : 0,
-                'achats_ttc'   => $achatsTtc,
-                'achats_ht'    => $achatsHt,
-                'marge_brute'  => $marge,
-                'taux_marge'   => $ventesHt > 0 ? round($marge / $ventesHt * 100, 1) : 0,
+                'ventes_ttc'     => $ventesTtc,
+                // Hors taxes **après** la remise globale. `montant_ht` est
+                // porté avant elle (ComptabiliteService, VenteControleur) :
+                // le sommer tel quel donnait, sur un commerce exonéré qui
+                // accorde des remises, un hors-taxes supérieur au TTC.
+                'ventes_ht'      => $ventesHt,
+                'nb_ventes'      => $nbVentes,
+                'panier_moyen'   => $nbVentes > 0 ? round($ventesTtc / $nbVentes, 2) : 0,
+                'achats_ttc'     => $achatsTtc,
+                'achats_ht'      => $achatsHt,
+                'marge_brute'    => $marge,
+                'taux_marge'     => $ventesHt > 0 ? round($marge / $ventesHt * 100, 1) : 0,
+                'remises_ventes' => round($ventesHtBrut - $ventesHt, 2),
+                'remises_achats' => round($achatsHtBrut - $achatsHt, 2),
             ];
         });
 
@@ -121,21 +153,7 @@ class DashboardApiController extends Controller
             ];
         });
 
-        $tresorerie = $this->bloc('tresorerie', function () use ($pdvIds, $bornes) {
-            $periode = TresorerieJournal::whereIn('point_de_vente_id', $pdvIds)->whereBetween('date_operation', $bornes);
-            $encaissements = (float) (clone $periode)->sum('montant_entree');
-            $decaissements = (float) (clone $periode)->sum('montant_sortie');
-
-            return [
-                'encaissements' => $encaissements,
-                'decaissements' => $decaissements,
-                'flux_net'      => $encaissements - $decaissements,
-                // Ce qu'il y a en caisse et en banque à la fin de la période.
-                'solde_a_date'  => (float) TresorerieJournal::whereIn('point_de_vente_id', $pdvIds)
-                    ->where('date_operation', '<=', $bornes[1])
-                    ->sum(DB::raw('montant_entree - montant_sortie')),
-            ];
-        });
+        $tresorerie = $this->bloc('tresorerie', fn () => $this->tresorerie($pdvIds, $bornes));
 
         $creances = $this->bloc('creances_clients', fn () => $this->restesARegler(
             Vente::with('client')
@@ -152,27 +170,21 @@ class DashboardApiController extends Controller
             $companyId ? $this->soldesDeDepart((int) $companyId, 'client') : collect()
         ));
 
-        $dettes = $this->bloc('dettes_fournisseurs', fn () => $this->restesARegler(
-            Achat::with('fournisseur')
-                ->whereIn('point_de_vente_id', $pdvIds)
-                ->where('etape', 'Facture')
-                ->whereIn('statut', self::STATUTS_A_REGLER)
-                ->get(),
-            'montant_sortie',
-            fn (Achat $a) => (float) $a->montant_ttc,
-            fn (Achat $a) => $a->fournisseur?->nom ?? 'Inconnu',
-            $companyId ? $this->soldesDeDepart((int) $companyId, 'fournisseur') : collect()
-        ));
+        $dettes = $this->bloc('dettes_fournisseurs', fn () => $this->dettesFournisseurs($companyId, $pdvIds));
 
         $stock = $this->bloc('stock', fn () => $this->stock($companyId, $pdvIds));
 
-        // Les pièces retenues pour les classements : les factures de la période,
-        // sans les avoirs — un montant négatif n'a pas de sens dans un palmarès.
-        $idsVentes = $this->bloc('classements', fn () => $ventes()->where('type_facture', '!=', 'avoir')->pluck('id'), collect());
+        // Les classements se calculent dans la base, sur une sous-requête : une
+        // liste d'identifiants en paramètres dépasse vite la limite de MySQL
+        // (65 535) sur une année de caisse.
+        $factures = fn () => $ventes()->where('type_facture', '!=', 'avoir')->select('id');
+        $pieces   = fn () => $ventes()->select('id');
 
+        // Le palmarès des articles ne retient que les factures : une ligne
+        // d'avoir n'est pas une vente.
         $topProduits = $this->bloc('top_produits', fn () => DB::table('vente_details')
             ->leftJoin('produits', 'produits.id', '=', 'vente_details.produit_id')
-            ->whereIn('vente_details.vente_id', $idsVentes)
+            ->whereIn('vente_details.vente_id', $factures())
             ->select(
                 DB::raw('COALESCE(produits.nom, vente_details.libelle_virtuel) as nom'),
                 DB::raw('SUM(vente_details.quantite) as quantite'),
@@ -184,26 +196,37 @@ class DashboardApiController extends Controller
             ->get()
             ->map(fn ($l) => ['nom' => $l->nom, 'quantite' => (float) $l->quantite, 'ca' => (float) $l->ca]), collect());
 
+        // Par site et par vendeur, les avoirs se retranchent comme au chiffre
+        // d'affaires : la somme des sites redonne `activite.ventes_ttc`. Un avoir
+        // compte pour celui qui l'a établi, comme au tableau de bord personnel.
+        $netTtc = "SUM(CASE WHEN ventes.type_facture = 'avoir' THEN -ventes.montant_ttc ELSE ventes.montant_ttc END)";
+        $nbFactures = "SUM(CASE WHEN ventes.type_facture = 'avoir' THEN 0 ELSE 1 END)";
+
         $caParSite = $this->bloc('ca_par_point_de_vente', fn () => DB::table('ventes')
             ->join('points_de_vente', 'points_de_vente.id', '=', 'ventes.point_de_vente_id')
-            ->whereIn('ventes.id', $idsVentes)
-            ->select('points_de_vente.nom', DB::raw('SUM(ventes.montant_ttc) as ca'), DB::raw('COUNT(*) as nb'))
+            ->whereIn('ventes.id', $pieces())
+            ->select('points_de_vente.nom', DB::raw("{$netTtc} as ca"), DB::raw("{$nbFactures} as nb"))
             ->groupBy('ventes.point_de_vente_id', 'points_de_vente.nom')
             ->orderByDesc('ca')
             ->get()
             ->map(fn ($l) => ['nom' => $l->nom, 'ca' => (float) $l->ca, 'nb' => (int) $l->nb]), collect());
 
         $topVendeurs = $this->bloc('top_vendeurs', fn () => DB::table('ventes')
-            ->join('utilisateurs', 'utilisateurs.id', '=', 'ventes.utilisateur_id')
-            ->whereIn('ventes.id', $idsVentes)
-            ->select('utilisateurs.prenom', 'utilisateurs.nom', DB::raw('SUM(ventes.montant_ttc) as total'), DB::raw('COUNT(*) as nb'))
+            // Une pièce sans vendeur (compte supprimé, import) reste comptée.
+            ->leftJoin('utilisateurs', 'utilisateurs.id', '=', 'ventes.utilisateur_id')
+            ->whereIn('ventes.id', $pieces())
+            ->select('utilisateurs.prenom', 'utilisateurs.nom', DB::raw("{$netTtc} as total"), DB::raw("{$nbFactures} as nb"))
             ->groupBy('ventes.utilisateur_id', 'utilisateurs.prenom', 'utilisateurs.nom')
             ->orderByDesc('total')
             ->limit(5)
             ->get()
             // Le nom se compose en PHP : `CONCAT()` n'existe pas dans les
             // SQLite antérieurs à 3.44, où tournent les épreuves.
-            ->map(fn ($l) => ['nom' => trim(($l->prenom ?? '') . ' ' . ($l->nom ?? '')), 'total' => (float) $l->total, 'nb_ventes' => (int) $l->nb]), collect());
+            ->map(fn ($l) => [
+                'nom'       => trim(($l->prenom ?? '') . ' ' . ($l->nom ?? '')) ?: 'Non attribué',
+                'total'     => (float) $l->total,
+                'nb_ventes' => (int) $l->nb,
+            ]), collect());
 
         $dernieresFactures = $this->bloc('dernieres_factures', fn () => $ventes()
             ->with('client')
@@ -250,6 +273,10 @@ class DashboardApiController extends Controller
                 'ca_par_point_de_vente' => $caParSite,
                 'top_vendeurs'          => $topVendeurs,
                 'chart_achats'          => ['labels' => $graphique['labels'] ?? [], 'data' => $graphique['achats'] ?? []],
+
+                // Repris ici : le Hub lit `data` et ne voyait pas ceux de la racine.
+                'avertissements'  => $this->avertissements,
+                'qualite_donnees' => $this->qualite,
             ],
             'avertissements' => $this->avertissements,
         ]);
@@ -286,6 +313,21 @@ class DashboardApiController extends Controller
 
             return $defaut;
         }
+    }
+
+    /**
+     * Signale une saisie incomplète qui rend un indicateur trompeur, sans
+     * qu'aucun calcul ne soit faux.
+     */
+    private function signaler(string $code, string $bloc, string $message): void
+    {
+        $this->qualite[] = ['code' => $code, 'bloc' => $bloc, 'message' => $message];
+        $this->avertissements[] = "{$bloc} : {$message}";
+    }
+
+    private static function francs(float $montant): string
+    {
+        return number_format($montant, 0, ',', ' ') . ' F';
     }
 
     /** Les points de vente de l'entreprise demandée ; tous, sans entreprise précisée. */
@@ -329,10 +371,106 @@ class DashboardApiController extends Controller
     /**
      * Somme d'une colonne, avoirs déduits — la règle de `AdminControleur`.
      */
-    private static function netDesAvoirs($requete, string $colonne): float
+    private static function netDesAvoirs($requete, string|Expression $colonne): float
     {
         return (float) (clone $requete)->where('type_facture', '!=', 'avoir')->sum($colonne)
              - (float) (clone $requete)->where('type_facture', 'avoir')->sum($colonne);
+    }
+
+    /**
+     * Le hors-taxes d'une pièce après sa remise globale.
+     *
+     * `montant_ht` est porté avant la remise globale, `remise` en garde le
+     * montant en francs, et `montant_ttc` part du hors-taxes net
+     * (VenteControleur, AchatControleur, VenteApiControleur ; même lecture dans
+     * ComptabiliteService). Une base sans la colonne `remise` n'a pas de remise.
+     */
+    private static function horsTaxesNet(string $table): string|Expression
+    {
+        static $avecRemise = [];
+        $avecRemise[$table] ??= Schema::hasColumn($table, 'remise');
+
+        return $avecRemise[$table] ? DB::raw('(montant_ht - COALESCE(remise, 0))') : 'montant_ht';
+    }
+
+    /**
+     * Les mouvements de caisse et de banque.
+     *
+     * Selflow ne connaît pas de solde d'ouverture de caisse ni de banque
+     * (`SoldeInitial` ne porte que des clients et des fournisseurs) : le solde
+     * est celui du journal, entrées moins sorties depuis la première
+     * opération, comme à la page « Journal de trésorerie »
+     * (`TresorerieControleur::journal`). Ce n'est l'argent disponible que si
+     * tout ce qui sort est saisi.
+     */
+    private function tresorerie(Collection $pdvIds, array $bornes): array
+    {
+        $journal = fn () => TresorerieJournal::whereIn('point_de_vente_id', $pdvIds);
+
+        $periode = $journal()->whereBetween('date_operation', $bornes);
+        $encaissements = (float) (clone $periode)->sum('montant_entree');
+        $decaissements = (float) (clone $periode)->sum('montant_sortie');
+
+        $jusquAuTerme = $journal()->where('date_operation', '<=', $bornes[1]);
+        $encaissementsCumules = (float) (clone $jusquAuTerme)->sum('montant_entree');
+        $decaissementsCumules = (float) (clone $jusquAuTerme)->sum('montant_sortie');
+        $solde = $encaissementsCumules - $decaissementsCumules;
+        $premiere = $journal()->min('date_operation');
+
+        if ($encaissementsCumules > 0 && $decaissementsCumules <= 0) {
+            $this->signaler('tresorerie_sans_decaissement', 'tresorerie',
+                'Aucune sortie de caisse ni de banque n\'est enregistrée dans Selflow : le solde du journal ('
+                . self::francs($solde) . ') additionne les encaissements, ce n\'est pas l\'argent disponible.');
+        }
+
+        return [
+            'encaissements' => $encaissements,
+            'decaissements' => $decaissements,
+            'flux_net'      => $encaissements - $decaissements,
+            // Gardé pour les Hub qui le lisent ; même valeur que `solde_journal`.
+            'solde_a_date'  => $solde,
+            'solde_journal' => $solde,
+            'encaissements_cumules'  => $encaissementsCumules,
+            'decaissements_cumules'  => $decaissementsCumules,
+            'premiere_operation'     => $premiere ? Carbon::parse($premiere)->toDateString() : null,
+            'sans_solde_d_ouverture' => true,
+        ];
+    }
+
+    /**
+     * Les factures d'achat qui restent à payer, comme à la page « Créances &
+     * Règlements », et ce que Selflow sait des règlements fournisseurs.
+     */
+    private function dettesFournisseurs($companyId, Collection $pdvIds): array
+    {
+        $resultat = $this->restesARegler(
+            Achat::with('fournisseur')
+                ->whereIn('point_de_vente_id', $pdvIds)
+                ->where('etape', 'Facture')
+                ->whereIn('statut', self::STATUTS_A_REGLER)
+                ->get(),
+            'montant_sortie',
+            fn (Achat $a) => (float) $a->montant_ttc,
+            fn (Achat $a) => $a->fournisseur?->nom ?? 'Inconnu',
+            $companyId ? $this->soldesDeDepart((int) $companyId, 'fournisseur') : collect()
+        );
+
+        // Un règlement se rattache à sa facture par son numéro
+        // (`reference_document`), à l'achat comptant comme au règlement différé.
+        $numeros = Achat::whereIn('point_de_vente_id', $pdvIds)->where('etape', 'Facture')->select('numero_facture');
+        $nbReglements = TresorerieJournal::whereIn('reference_document', $numeros)->where('montant_sortie', '>', 0)->count();
+        $avecAchats = Achat::whereIn('point_de_vente_id', $pdvIds)->where('etape', 'Facture')->exists();
+
+        $resultat['nb_reglements_enregistres']  = $nbReglements;
+        $resultat['aucun_reglement_enregistre'] = $avecAchats && $nbReglements === 0;
+
+        if ($resultat['aucun_reglement_enregistre'] && $resultat['total'] > 0) {
+            $this->signaler('dettes_sans_reglement', 'dettes_fournisseurs',
+                "Aucun règlement fournisseur n'est enregistré dans Selflow : les {$resultat['nb_pieces']} facture(s) d'achat restent dues en totalité ("
+                . self::francs($resultat['total']) . '). Si elles ont été payées, les règlements n\'ont pas été saisis.');
+        }
+
+        return $resultat;
     }
 
     /**
@@ -402,6 +540,12 @@ class DashboardApiController extends Controller
      * Les articles sous leur seuil, comptés sur la requête entière — le
      * compteur ne plafonne pas à la longueur de la liste (lot 35.2) —, et la
      * valeur du stock au coût moyen.
+     *
+     * Un article est en alerte dès qu'un de ses sites est sous son seuil — la
+     * règle du tableau de bord général. La liste ne montre que ces sites-là :
+     * elle additionnait toutes les fiches de l'article, si bien qu'un site vide
+     * et un site bien pourvu s'affichaient « 14 pour un minimum de 10 », un
+     * article critique au-dessus de son seuil.
      */
     private function stock($companyId, Collection $pdvIds): array
     {
@@ -409,30 +553,85 @@ class DashboardApiController extends Controller
         // site n'y est pas en rupture.
         $parReference = Schema::hasColumn('stocks', 'reference');
 
-        $alertes = Produit::query()
+        $fichesSuivies = function ($q) use ($pdvIds, $parReference) {
+            $q->whereIn('stocks.point_de_vente_id', $pdvIds);
+            if ($parReference) {
+                $q->where('stocks.reference', true);
+            }
+        };
+        $articles = fn () => Produit::query()
             ->when($companyId, fn ($q) => $q->where('entreprise_id', $companyId))
             ->stockables()
-            ->selectionnables()
-            ->whereHas('stocks', function ($q) use ($pdvIds, $parReference) {
-                $q->whereIn('point_de_vente_id', $pdvIds)
-                  ->whereRaw('quantite_disponible <= stock_minimum');
-                if ($parReference) {
-                    $q->where('stocks.reference', true);
-                }
-            });
+            ->selectionnables();
 
-        $nbAlertes = (clone $alertes)->count();
+        $alertes = $articles()->whereHas('stocks', function ($q) use ($fichesSuivies) {
+            $fichesSuivies($q);
+            $q->whereRaw('quantite_disponible <= stock_minimum');
+        });
+
+        $nbAlertes  = (clone $alertes)->count();
+        $nbRuptures = $articles()->whereHas('stocks', function ($q) use ($fichesSuivies) {
+            $fichesSuivies($q);
+            $q->where('quantite_disponible', '<=', 0);
+        })->count();
 
         $liste = $alertes
-            ->with(['stocks' => fn ($q) => $q->whereIn('point_de_vente_id', $pdvIds)])
+            ->with(['stocks' => function ($q) use ($fichesSuivies) {
+                $fichesSuivies($q);
+                $q->with('pointDeVente:id,nom');
+            }])
             ->orderBy('nom')
             ->limit(8)
             ->get()
-            ->map(fn (Produit $p) => [
-                'nom'      => $p->nom,
-                'quantite' => (float) $p->stocks->sum('quantite_disponible'),
-                'minimum'  => (float) $p->stocks->sum('stock_minimum'),
-            ]);
+            ->map(function (Produit $p) {
+                $enAlerte = $p->stocks->filter(fn ($s) => (float) $s->quantite_disponible <= (float) $s->stock_minimum);
+
+                return [
+                    'nom'             => $p->nom,
+                    'quantite'        => (float) $enAlerte->sum('quantite_disponible'),
+                    'minimum'         => (float) $enAlerte->sum('stock_minimum'),
+                    'quantite_totale' => (float) $p->stocks->sum('quantite_disponible'),
+                    'sites'           => $enAlerte->map(fn ($s) => [
+                        'point_de_vente' => $s->pointDeVente?->nom,
+                        'quantite'       => (float) $s->quantite_disponible,
+                        'minimum'        => (float) $s->stock_minimum,
+                    ])->values(),
+                ];
+            });
+
+        // Des seuils jamais réglés font des alertes qui ne trient rien : un
+        // seuil unique pour tout le catalogue, ou celui posé à la création.
+        $nbSuivis = $articles()->whereHas('stocks', $fichesSuivies)->count();
+        $seuils = Stock::query()
+            ->whereIn('point_de_vente_id', $pdvIds)
+            ->when($parReference, fn ($q) => $q->where('stocks.reference', true))
+            ->whereHas('produit', fn ($q) => $q
+                ->when($companyId, fn ($p) => $p->where('entreprise_id', $companyId))
+                ->stockables()
+                ->selectionnables())
+            ->distinct()
+            ->pluck('stock_minimum')
+            ->map(fn ($m) => (float) $m)
+            ->unique()
+            ->values();
+        $seuilUnique = $seuils->count() === 1 ? $seuils->first() : null;
+        $nbSeuilParDefaut = $articles()
+            ->whereHas('stocks', function ($q) use ($fichesSuivies) {
+                $fichesSuivies($q);
+                $q->where('stock_minimum', self::SEUIL_PAR_DEFAUT);
+            })
+            ->whereDoesntHave('stocks', function ($q) use ($fichesSuivies) {
+                $fichesSuivies($q);
+                $q->where('stock_minimum', '!=', self::SEUIL_PAR_DEFAUT);
+            })
+            ->count();
+
+        if ($nbSuivis > 1 && $seuilUnique !== null) {
+            $this->signaler('seuils_stock_uniformes', 'stock',
+                "Les {$nbSuivis} articles suivis ont tous le même seuil d'alerte (" . (0 + $seuilUnique) . ')'
+                . ((int) $seuilUnique === self::SEUIL_PAR_DEFAUT ? ', celui que Selflow pose par défaut' : '')
+                . " : les seuils ne sont pas réglés article par article, et les {$nbAlertes} alerte(s) ne distinguent pas l'urgent du courant.");
+        }
 
         $valeur = Schema::hasColumn('stocks', 'cump')
             ? (float) Stock::whereIn('point_de_vente_id', $pdvIds)
@@ -440,7 +639,16 @@ class DashboardApiController extends Controller
                 ->sum(DB::raw('quantite_disponible * COALESCE(cump, 0)'))
             : null;
 
-        return ['nb_alertes' => $nbAlertes, 'alertes' => $liste, 'valeur' => $valeur];
+        return [
+            'nb_alertes'                   => $nbAlertes,
+            'alertes'                      => $liste,
+            'valeur'                       => $valeur,
+            'nb_ruptures'                  => $nbRuptures,
+            'nb_produits_suivis'           => $nbSuivis,
+            'seuil_unique'                 => $seuilUnique,
+            'seuil_par_defaut'             => self::SEUIL_PAR_DEFAUT,
+            'nb_produits_seuil_par_defaut' => $nbSeuilParDefaut,
+        ];
     }
 
     /**

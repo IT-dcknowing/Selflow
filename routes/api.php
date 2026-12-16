@@ -12,6 +12,10 @@ Route::middleware(['hub.token'])->group(function () {
     Route::get('/dashboard/kpis', [DashboardApiController::class, 'getKpis']);
     Route::get('/dashboard/exercices', [DashboardApiController::class, 'getExercices']);
 
+    // Les rapports du Hub (analyse d'activité, résultat par site).
+    Route::get('/rapports/{cle}', [\App\Http\Controllers\Api\HubRapportsController::class, 'show'])
+        ->where('cle', '[a-z-]+');
+
     /*
      * Le relevé des factures reçues du portail FNE.
      */

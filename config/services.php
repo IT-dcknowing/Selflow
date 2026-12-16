@@ -19,7 +19,10 @@ return [
     ],
     
     'hub' => [
-    'token' => env('HUB_TOKEN', 'super_secret_123'),
+        // Jeton du FlowHub (en-tête X-Hub-Token). Aucune valeur de repli : au moins
+        // 32 caractères, identique à SELLFLOW_HUB_TOKEN dans le .env du Hub. Sans lui,
+        // l'API refuse tout (App\Modules\Authentification\Middleware\VerifierJetonHub).
+        'token' => env('HUB_TOKEN'),
     ],
 
     'resend' => [
