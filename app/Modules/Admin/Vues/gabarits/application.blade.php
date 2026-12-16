@@ -165,10 +165,15 @@
             background: rgba(255, 193, 7, 0.16); border: 0; color: #ffffff; font-weight: 700;
         }
 
-        .nav-badge {
-            margin-left: auto; background: var(--danger);
-            color: #fff; font-size: 10px; font-weight: 700;
-            padding: 2px 7px; border-radius: 20px; line-height: 1.4;
+        /* Un petit rond rouge avec le chiffre (16/12/2026) : dans le titre
+           d'une section, la règle des titres (`flex: 1`) l'étirait en longue
+           barre rouge. */
+        .nav-badge,
+        .js-nav .nav-section span.nav-badge {
+            flex: 0 0 auto; margin-left: auto; background: var(--danger);
+            color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0; text-transform: none;
+            min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+            display: inline-flex; align-items: center; justify-content: center; line-height: 1;
         }
 
         .sidebar-footer {
@@ -269,17 +274,19 @@
         .alert-warning { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
 
         /* ── TOAST (pop-up de notification / rejet FNE) ─────────
-           Centré au plein milieu de l'écran (centre du dashboard). */
+           En haut à droite, sous la barre du haut (16/12/2026) : au milieu
+           de l'écran, son fond blanc cachait la pièce qu'on était en train
+           de traiter, et une erreur y restait tant qu'on ne la fermait pas. */
         .toast-zone {
-            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 4000;
-            display: flex; flex-direction: column; align-items: center; gap: 14px;
-            width: min(540px, calc(100vw - 32px)); pointer-events: none;
+            position: fixed; top: calc(var(--topbar-h) + var(--banner-h) + 12px); right: 20px; z-index: 4000;
+            display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+            width: min(400px, calc(100vw - 32px)); pointer-events: none;
         }
         .toast {
             pointer-events: auto; width: 100%;
             display: flex; align-items: flex-start; gap: 15px;
-            background: #fff; border-radius: 16px; padding: 20px 22px;
-            box-shadow: 0 24px 64px rgba(15, 23, 42, .30), 0 4px 16px rgba(0, 0, 0, .08);
+            background: #fff; border-radius: 12px; padding: 14px 16px;
+            box-shadow: 0 12px 32px rgba(15, 23, 42, .22), 0 2px 8px rgba(0, 0, 0, .06);
             border: 1px solid var(--border); border-left: 6px solid #94a3b8;
             animation: toast-in .32s cubic-bezier(.16, 1, .3, 1);
         }
@@ -345,7 +352,7 @@
         }
         @keyframes toast-in  { from { opacity: 0; transform: scale(.90); } to { opacity: 1; transform: scale(1); } }
         @keyframes toast-out { to  { opacity: 0; transform: scale(.90); } }
-        @media (max-width: 560px) { .toast-zone { top: 50%; left: 50%; transform: translate(-50%, -50%); width: calc(100vw - 28px); } }
+        @media (max-width: 560px) { .toast-zone { right: 14px; width: calc(100vw - 28px); } }
 
         /* ── CARDS ───────────────────────────────── */
         .card {
