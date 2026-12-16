@@ -816,44 +816,39 @@ class IntegrationFacturePortailService
 
     /**
      * La facture d'origine d'un avoir qui n'est pas encore dans Selflow
-     * (16/12/2026, propriétaire : « on cherche sa facture d'abord… tout vient
-     * de la FNE ») : dans le relevé, puis sur le portail.
+     * (16/12/2026, propriétaire : « on cherche sa facture d'abord… c'est juste
+     * un rattachement qu'on fait ») : dans le relevé de l'année, puis, pour
+     * une année antérieure, sur le portail.
      *
-     * Vrai quand elle vient d'entrer dans Selflow. Faux quand l'avoir doit
-     * s'intégrer seul, en dernier recours : le portail a répondu sans elle, ou
-     * ne peut pas être interrogé. Lève OrigineDemandeeAuPortail quand le robot
-     * est allé la chercher : l'avoir attend. Lève une DomainException quand
-     * elle est là mais demande un choix : elle passe d'abord.
+     * Vrai quand elle vient d'entrer dans Selflow depuis le relevé : l'avoir
+     * s'y rattache. Faux quand l'avoir s'intègre sans facture dans Selflow :
+     * celle du portail est alors gardée pour la référence seule (ni vente, ni
+     * achat, ni écriture), et sa raison la nomme. Lève OrigineDemandeeAuPortail
+     * quand le robot est allé la chercher : l'avoir attend. Lève une
+     * DomainException quand elle est dans le relevé mais demande un choix.
      */
     private function trouverLOrigine(PortailFneFactureRecue $avoir, Entreprise $entreprise, string $origine, ?int $utilisateurId): bool
     {
         $this->origineAbsenteDuPortail = false;
+        $this->origineEnReference = null;
         if ($origine === '') {
             return false;
         }
         if ($this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
             return true;
         }
-
-        $suite = $this->erreurOrigine === null
-            ? app(OriginesDesAvoirsService::class)->chercherAuPortail($avoir, $origine)
-            : OriginesDesAvoirsService::TROUVEE;
-
-        if ($suite === OriginesDesAvoirsService::TROUVEE) {
-            if ($this->erreurOrigine === null && $this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
-                return true;
-            }
-            if ($this->erreurOrigine !== null) {
-                throw new \DomainException("Intégrez d'abord la facture d'origine {$origine} de l'avoir {$avoir->reference} : " . $this->erreurOrigine);
-            }
-
-            return false;
+        if ($this->erreurOrigine !== null) {
+            throw new \DomainException("Intégrez d'abord la facture d'origine {$origine} de l'avoir {$avoir->reference} : " . $this->erreurOrigine);
         }
+
+        $origines = app(OriginesDesAvoirsService::class);
+        $suite = $origines->chercherAuPortail($avoir, $origine);
 
         if ($suite === OriginesDesAvoirsService::DEMANDEE) {
             throw new OrigineDemandeeAuPortail("L'avoir {$avoir->reference} attend sa facture d'origine {$origine}, demandée au portail FNE : il s'y rattachera dès qu'elle arrivera.");
         }
 
+        $this->origineEnReference = $suite === OriginesDesAvoirsService::REFERENCE ? $origines->reference($avoir, $origine) : null;
         $this->origineAbsenteDuPortail = $suite === OriginesDesAvoirsService::ABSENTE;
 
         return false;
@@ -865,9 +860,18 @@ class IntegrationFacturePortailService
     /** Le portail a répondu sans la facture d'origine (pour la note de l'avoir). */
     private bool $origineAbsenteDuPortail = false;
 
-    /** « antérieure à Selflow », ou « introuvable sur le portail FNE ». */
+    /** La facture d'origine d'une année antérieure, gardée pour la référence seule. */
+    private ?\App\Modules\Admin\Modeles\PortailFneFactureOrigine $origineEnReference = null;
+
+    /** Ce que dit l'avoir de sa facture d'origine, quand elle n'est pas dans Selflow. */
     private function sansSonOrigine(): string
     {
+        if ($this->origineEnReference) {
+            $date = $this->origineEnReference->date_facture?->format('d/m/Y');
+
+            return 'facture' . ($date ? " du {$date}" : '') . ' retrouvée sur le portail FNE, gardée en référence seule, hors comptabilité';
+        }
+
         return $this->origineAbsenteDuPortail ? 'introuvable sur le portail FNE' : 'antérieure à Selflow';
     }
 

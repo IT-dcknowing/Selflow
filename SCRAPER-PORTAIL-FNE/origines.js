@@ -9,8 +9,10 @@
  * Un avoir s'ecrit sur sa facture d'origine. Le releve des ventes et des
  * achats ne remonte que l'annee en cours : l'avoir de 2026 d'une facture de
  * 2025 ne la trouvait pas. Selflow donne ici les seuls numeros qui manquent ;
- * le script parcourt le portail sur la periode et ne garde qu'eux. Il s'arrete
- * des qu'il les a tous.
+ * le script parcourt le portail sur les annees anterieures (jamais l'annee en
+ * cours, qui arrive par le releve) et ne garde qu'eux. Il s'arrete des qu'il
+ * les a tous. Selflow les garde pour la reference seule : ni vente, ni achat,
+ * ni ecriture.
  *
  * ## Le contrat de depot
  *

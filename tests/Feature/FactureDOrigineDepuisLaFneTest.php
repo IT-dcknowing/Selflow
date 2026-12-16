@@ -149,7 +149,7 @@ class FactureDOrigineDepuisLaFneTest extends TestCase
         $this->assertSame([self::ORIGINE], app(OriginesDesAvoirsService::class)->manquantes('2197588Q')['issued']);
     }
 
-    public function test_la_facture_rapportee_du_portail_passe_d_abord_et_l_avoir_s_y_rattache(): void
+    public function test_la_facture_de_2025_rapportee_du_portail_sert_de_reference_seule(): void
     {
         $avoir = $this->avoirEmis();
         $this->reponseDuPortail([[
@@ -160,17 +160,56 @@ class FactureDOrigineDepuisLaFneTest extends TestCase
             'company' => ['ncc' => '2197588Q', 'name' => 'ATELIER TEST'],
             'items' => [['description' => 'MAIN D OEUVRE', 'quantity' => 1, 'amount' => 10000, 'taxes' => [['shortName' => 'TVA', 'amount' => 18]]]],
         ]]);
+        $ecrituresAvant = \App\Modules\Admin\Modeles\EcritureComptable::count();
 
         $this->arrierePlan()->demander($this->entreprise, $this->admin->id, false);
         $etat = $this->arrierePlan()->lot($this->entreprise, 50);
 
         $this->assertSame([], $etat['a_la_main'], json_encode($etat['motifs'] ?? []));
         $this->assertSame([], $etat['attente']);
-        $origine = Vente::where('numero_fne', self::ORIGINE)->first();
-        $this->assertNotNull($origine, 'La facture de 2025 entre dans Selflow.');
+
+        // La facture de 2025 n'est ni une vente, ni une pièce du relevé : une référence.
+        $this->assertNull(Vente::where('numero_fne', self::ORIGINE)->first(), 'Aucune vente de 2025.');
+        $this->assertSame(0, PortailFneFactureRecue::where('reference', self::ORIGINE)->count(), 'Rien dans le relevé.');
+        $reference = \App\Modules\Admin\Modeles\PortailFneFactureOrigine::where('reference', self::ORIGINE)->first();
+        $this->assertNotNull($reference);
+        $this->assertSame('2025-10-02', $reference->date_facture->toDateString());
+        $this->assertSame(11800.0, $reference->montant_ttc);
+
+        // L'avoir s'intègre en 2026, ses écritures normales, et nomme sa facture d'origine.
         $avoirVente = Vente::where('numero_fne', $avoir->reference)->first();
-        $this->assertSame($origine->id, $avoirVente?->parent_id, 'L’avoir vient sur sa facture d’origine.');
+        $this->assertNotNull($avoirVente);
+        $this->assertNull($avoirVente->parent_id);
+        $this->assertStringContainsString(self::ORIGINE, $avoirVente->raison_avoir);
+        $this->assertStringContainsString('du 02/10/2025', $avoirVente->raison_avoir);
+        $this->assertStringContainsString('référence seule', (string) $avoir->fresh()->note_rapprochement);
+        $ecritures = \App\Modules\Admin\Modeles\EcritureComptable::where('reference_document', $avoirVente->numero_facture)->get();
+        $this->assertNotEmpty($ecritures, 'L’avoir passe en comptabilité.');
+        $this->assertSame($ecritures->count(), \App\Modules\Admin\Modeles\EcritureComptable::count() - $ecrituresAvant, 'Seules les écritures de l’avoir.');
+        $this->assertSame(1, Vente::count());
         $this->assertSame([], FileDuRobotService::file(), 'Le portail n’est pas interrogé de nouveau.');
+    }
+
+    public function test_le_portail_n_est_interroge_que_sur_les_annees_anterieures(): void
+    {
+        $this->avoirEmis();
+        $manquantes = app(OriginesDesAvoirsService::class)->manquantes('2197588Q');
+
+        $this->assertSame('2025-01-01', $manquantes['du']);
+        $this->assertSame(now()->subYear()->endOfYear()->toDateString(), $manquantes['au']);
+    }
+
+    public function test_ce_que_la_version_precedente_a_mis_au_releve_se_range_en_reference(): void
+    {
+        $piece = $this->piece('issued', ['reference' => self::ORIGINE, 'date_facture' => '2025-10-02 09:30:00']);
+        PortailFneImport::whereKey($piece->import_id)->update(['type' => 'origines']);
+
+        $this->artisan('portail-fne:origines-version-precedente')->assertSuccessful();
+        $this->assertSame(1, PortailFneFactureRecue::where('reference', self::ORIGINE)->count(), 'Sans --defaire, rien ne change.');
+
+        $this->artisan('portail-fne:origines-version-precedente', ['--defaire' => true])->assertSuccessful();
+        $this->assertSame(0, PortailFneFactureRecue::where('reference', self::ORIGINE)->count());
+        $this->assertSame(1, \App\Modules\Admin\Modeles\PortailFneFactureOrigine::where('reference', self::ORIGINE)->count());
     }
 
     public function test_absente_du_portail_l_avoir_s_integre_seul_en_dernier_recours(): void
