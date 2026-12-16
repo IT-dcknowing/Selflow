@@ -174,6 +174,31 @@ class ReleveFneParPaquetsTest extends TestCase
         $this->assertArrayNotHasKey('factures', $import->donnees_brutes);
     }
 
+    /** 16/12/2026, relevé #4737 : un timbre fiscal à null faisait échouer tout le relevé des avoirs. */
+    public function test_un_montant_absent_vaut_zero_au_lieu_de_faire_echouer_le_releve(): void
+    {
+        $avoirs = array_map(fn ($p) => $p + ['fiscalStamp' => null, 'totalCustomTaxes' => null, 'totalDiscounted' => null], $this->pieces(3, 'refund', 'issued', 'A'));
+        $this->poser(self::NCC . '_20261216.json', 'subtype=refund', $avoirs);
+
+        $rapport = (new ImportAvoirsService())->importerDossier($this->dossier, self::NCC);
+
+        $this->assertSame(1, $rapport['importes']);
+        $this->assertSame(0, PortailFneImport::where('statut', PortailFneImport::STATUT_ERREUR)->count());
+        $piece = PortailFneFactureRecue::where('subtype', 'refund')->firstOrFail();
+        $this->assertEquals(0, $piece->timbre_fiscal);
+        $this->assertEquals(0, $piece->autres_taxes);
+        $this->assertEquals(10000, $piece->montant_ht);
+
+        // Les ventes suivent la même règle.
+        foreach (glob($this->dossier . '/*') ?: [] as $f) {
+            unlink($f);
+        }
+        $ventes = array_map(fn ($p) => $p + ['fiscalStamp' => null], $this->pieces(2, 'normal', 'issued', 'V'));
+        $this->poser(self::NCC . '_20261216.json', 'subtype=normal', $ventes);
+        $this->assertSame(1, (new ImportFacturesEmisesService())->importerDossier($this->dossier, self::NCC)['importes']);
+        $this->assertEquals(0, PortailFneFactureRecue::where('subtype', 'normal')->firstOrFail()->timbre_fiscal);
+    }
+
     private function ventesParDeux(): ImportFacturesEmisesService
     {
         return new class extends ImportFacturesEmisesService {

@@ -448,7 +448,10 @@ class ImportFacturesEmisesService
         // Montants
         foreach (self::MONTANTS as $cle => $colonne) {
             if (array_key_exists($cle, $donnees)) {
-                $champs[$colonne] = is_numeric($donnees[$cle]) ? (float) $donnees[$cle] : null;
+                // Un montant absent (`null`) vaut 0, comme la colonne (16/12/2026) :
+                // un timbre fiscal à `null` faisait échouer tout le relevé des
+                // avoirs sur « Column 'timbre_fiscal' cannot be null ».
+                $champs[$colonne] = is_numeric($donnees[$cle]) ? round((float) $donnees[$cle], 2) : 0.0;
             }
         }
 

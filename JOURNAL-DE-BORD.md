@@ -13035,3 +13035,17 @@ Ventes de 2197588Q (L'ARTISAN AUTOMOBILE) vues en achats : rien dans le code ne
 change la liste (`issued` / `received`) d'une pièce, hormis l'import qui l'a
 déposée (`achats.js` n'interroge que `listing=received`). Diagnostic demandé au
 propriétaire sur la base du serveur avant toute correction.
+
+## 16/12/2026 — Onglet actif de « Factures FNE à intégrer » et montants absents des relevés (branche `onglet-actif-et-timbre-des-avoirs`)
+
+- Diagnostic de 2197588Q sur le serveur : aucun mauvais classement. 3 556 ventes
+  (`issued`, relevé #4734) et 3 005 vrais achats (`received`, émetteurs CFAO,
+  Tractafric, Dynastie Ivoire…). Les ventes n'étaient pas encore relues.
+- Onglet noir figé sur « Avoirs reçus » : dans `IntegrationPortailFneControleur::index`,
+  la boucle `foreach ($courts as $nature => …)` écrasait le filtre `$nature`
+  passé à la vue. Variable renommée `$cleNature`.
+- Relevé #4737 (avoirs) en erreur « Column 'timbre_fiscal' cannot be null » :
+  un montant à `null` dans le fichier vaut désormais 0, comme la colonne
+  (avoirs et ventes ; les achats le faisaient déjà). Une erreur de ce genre
+  n'étant pas passagère, le fichier n'est relu qu'après suppression de sa ligne
+  d'erreur dans `portail_fne_imports`.
