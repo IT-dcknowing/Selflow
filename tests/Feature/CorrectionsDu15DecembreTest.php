@@ -186,6 +186,26 @@ class CorrectionsDu15DecembreTest extends TestCase
             ->assertSee('2 facture(s) en attente', false);
     }
 
+    /** 16/12/2026 : le titre d'un groupe compte toutes les pages, pas les 25 de la page. */
+    public function test_le_titre_du_groupe_compte_toutes_les_pages(): void
+    {
+        for ($i = 1; $i <= 30; $i++) {
+            $this->factureDuPortail(sprintf('2026ACH%03d', $i), '1864699A', 'received', ['emetteur_ncc' => '9999999Z', 'emetteur_nom' => 'FOURNISSEUR TEST']);
+        }
+
+        $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', ['nature' => 'achat']))->assertOk()
+            ->assertSee('Factures d’achat reçues', false)
+            ->assertSee('(30 · 25 sur cette page)', false);
+
+        $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', ['nature' => 'achat', 'page' => 2]))->assertOk()
+            ->assertSee('(30 · 5 sur cette page)', false);
+
+        // L'onglet des avoirs reçus, vide, n'affiche aucun achat.
+        $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', ['nature' => 'avoir_achat']))->assertOk()
+            ->assertDontSee('Factures d’achat reçues', false)
+            ->assertSee('Aucune facture du portail en attente', false);
+    }
+
     public function test_pastille_rouge_au_menu_et_bandeau_sur_les_autres_pages(): void
     {
         $this->factureDuPortail('2026FAC001');

@@ -13023,3 +13023,15 @@ mots de passe chiffrés, à ne jamais versionner), `error_log`,
 `DashboardApiController.php.old`. Gardés de `main` : relevés par paquets, report
 du compte de tiers, compteur des factures à intégrer, accès en assistance,
 règles des articles par site du 14/12.
+
+## 16/12/2026 — « Factures FNE à intégrer » : le titre de chaque groupe compte toutes les pages (branche `compteur-factures-fne-a-integrer`)
+
+Le titre « Factures d’achat reçues (25) » restait figé : il comptait les pièces
+de la page (25 au plus), pas le total. Il affiche désormais le total du groupe,
+et « · 25 sur cette page » quand il y a plusieurs pages. Test ajouté dans
+`CorrectionsDu15DecembreTest`.
+
+Ventes de 2197588Q (L'ARTISAN AUTOMOBILE) vues en achats : rien dans le code ne
+change la liste (`issued` / `received`) d'une pièce, hormis l'import qui l'a
+déposée (`achats.js` n'interroge que `listing=received`). Diagnostic demandé au
+propriétaire sur la base du serveur avant toute correction.
