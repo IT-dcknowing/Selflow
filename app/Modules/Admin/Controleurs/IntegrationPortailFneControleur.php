@@ -69,8 +69,11 @@ class IntegrationPortailFneControleur extends Controller
         // toutes les pages ; le détail des groupes, celles de la page.
         $courts = [$Service::VENTE => 'Ventes', $Service::AVOIR_VENTE => 'Avoirs émis', $Service::ACHAT => 'Achats', $Service::AVOIR_ACHAT => 'Avoirs reçus'];
         $groupes = [];
-        foreach ($courts as $nature => $libelle) {
-            $groupes[$nature] = ['libelle' => $libelle, 'pieces' => 0, 'sur_la_page' => 0, 'groupes' => []];
+        // `$cleNature` et non `$nature` (16/12/2026) : la boucle écrasait le
+        // filtre choisi, et l'onglet noir restait sur « Avoirs reçus », la
+        // dernière nature parcourue, quel que soit l'onglet cliqué.
+        foreach ($courts as $cleNature => $libelle) {
+            $groupes[$cleNature] = ['libelle' => $libelle, 'pieces' => 0, 'sur_la_page' => 0, 'groupes' => []];
         }
         // Le nombre de FACTURES, une par numéro FNE (15/12/2026, propriétaire :
         // « le nombre de factures, et non leur contenu ») : une facture relevée

@@ -206,6 +206,20 @@ class CorrectionsDu15DecembreTest extends TestCase
             ->assertSee('Aucune facture du portail en attente', false);
     }
 
+    /** 16/12/2026 : l'onglet noir suit l'onglet cliqué (il restait sur « Avoirs reçus »). */
+    public function test_l_onglet_noir_suit_le_filtre_choisi(): void
+    {
+        $this->factureDuPortail('2026FAC001');
+        $this->factureDuPortail('2026ACH001', '1864699A', 'received', ['emetteur_ncc' => '9999999Z']);
+        $actif = 'background:#0D1B3E; color:#fff;">';
+
+        foreach (['' => 'Toutes', 'vente' => 'Ventes', 'achat' => 'Achats', 'avoir_achat' => 'Avoirs reçus'] as $cle => $libelle) {
+            $html = $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', $cle === '' ? [] : ['nature' => $cle]))->assertOk()->getContent();
+            $this->assertSame(1, substr_count($html, $actif), "Un seul onglet actif sur « {$libelle} »");
+            $this->assertMatchesRegularExpression('/' . preg_quote($actif, '/') . '\\s*' . preg_quote($libelle, '/') . ' /u', $html, "« {$libelle} » doit être l'onglet actif");
+        }
+    }
+
     public function test_pastille_rouge_au_menu_et_bandeau_sur_les_autres_pages(): void
     {
         $this->factureDuPortail('2026FAC001');
