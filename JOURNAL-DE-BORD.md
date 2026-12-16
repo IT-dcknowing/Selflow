@@ -13086,3 +13086,13 @@ Le propriétaire : « l'avoir vient sur une facture d'origine. Donc on recherche
 - Une facture d'origine présente dans le relevé mais qui demande un choix (point de vente, sur plusieurs sites) n'est plus contournée : l'avoir attend « à la main » avec « Intégrez d'abord la facture d'origine … ».
 - La facture d'origine de 2025 entre dans Selflow à sa date, comme toute facture du relevé.
 - Tests : `FactureDOrigineDepuisLaFneTest` (5). Suite complète : 2 210 tests, 215 échecs, tous antérieurs.
+
+## 16/12/2026 — Facture d'origine d'une année antérieure : rattachement seul (branche `origines-2025-en-reference-seule`)
+
+Le propriétaire : « lorsqu'on récupère les factures, c'est d'abord les factures de l'année en cours… on peut faire une exception pour les avoirs qui sont sur des factures préexistantes d'une année extérieure… il ne faudrait pas que ça crée un décalage ou un gonflement… c'est juste un rattachement qu'on fait. » La version précédente (350b39e6) rangeait la facture de 2025 dans le relevé, d'où elle devenait une vente ou un achat de 2025 avec ses écritures : l'inverse.
+
+- Le relevé reste limité à l'année en cours. Le robot `origines.js` ne cherche que sur les années antérieures (du 1er janvier 2025 à la fin de l'année précédente).
+- La facture d'origine rapportée va dans `portail_fne_factures_origines` (migration `2026_12_16_000001`), **pour la référence seule** : ni vente, ni achat, ni pièce du relevé, aucune écriture. Rien d'autre ne lit cette table : aucun total, chiffre d'affaires, TVA ou tableau de bord ne la compte.
+- L'avoir s'intègre en son année, avec ses écritures normales. Sa raison nomme la facture d'origine et sa date : « sur la facture X (facture du JJ/MM/2025 retrouvée sur le portail FNE, gardée en référence seule, hors comptabilité) ».
+- `php artisan portail-fne:origines-version-precedente` dit ce que la version précédente a fait entrer au relevé ; avec `--defaire`, il range en référence seule les pièces restées sans vente, sans achat et sans écriture. Une pièce déjà devenue vente ou achat est seulement listée.
+- Tests : `FactureDOrigineDepuisLaFneTest` (7). Suite complète : 2 212 tests, 215 échecs, tous antérieurs.

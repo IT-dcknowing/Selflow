@@ -363,7 +363,9 @@ return [
             |
             | Un avoir s'écrit sur sa facture d'origine. Quand elle n'est ni dans
             | Selflow ni dans le relevé de l'année, le robot va la chercher sur le
-            | portail, depuis cette date, et seulement elle.
+            | portail, depuis cette date jusqu'à la fin de l'année précédente, et
+            | seulement elle. Elle est gardée pour la référence seule : ni vente,
+            | ni achat, ni écriture, ni total.
             */
             'origines_actif' => filter_var(env('PORTAIL_FNE_SCRAPER_ORIGINES_ACTIF', true), FILTER_VALIDATE_BOOL),
             'origines_depuis' => env('PORTAIL_FNE_ORIGINES_DEPUIS', '2025-01-01'),
