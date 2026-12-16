@@ -13049,3 +13049,13 @@ propriétaire sur la base du serveur avant toute correction.
   (avoirs et ventes ; les achats le faisaient déjà). Une erreur de ce genre
   n'étant pas passagère, le fichier n'est relu qu'après suppression de sa ligne
   d'erreur dans `portail_fne_imports`.
+
+## 16/12/2026 — « Tout intégrer » rapide, sans « à la main » inexpliqué (branche `integration-rapide-site-unique`)
+
+L'ARTISAN AUTOMOBILE (entreprise 96, un seul site, 6 556 pièces) : « 2 intégrée(s) · 3 à compléter à la main » après dix minutes.
+
+- **Lenteur.** Chaque lot relisait toutes les pièces en attente avec leurs lignes, faisait deux requêtes par pièce reçue (BAPA) et relançait le rapprochement. Chaque article et chaque client relisait tout le catalogue ou toute la liste. Et surtout, chaque achat créé déclenchait `RapprochementAutomatiqueService::pourEntreprise` : les 3 005 pièces reçues relues avec leurs lignes, à chaque achat. Désormais : liste légère (`enAttente`, colonnes de tri), pièces complètes pour le seul lot (`completes()`), rapprochement une fois à la demande, catalogue, clients et NCC connus gardés en mémoire le temps d'un lot, et l'achat né d'une pièce du portail ne relance plus le rapprochement (`Achat::sansRapprochementAutomatique`).
+- **« À la main » sans raison.** Le processus du serveur, le clic (lot de 5) et la page qui suit (lot de 10) traitaient les mêmes pièces en même temps : la seconde trouvait la pièce « déjà dans Selflow ». Un verrou par entreprise ne laisse tourner qu'un lot à la fois. Une pièce déjà dans Selflow (`PieceDejaDansSelflow`) est rapprochée, comptée « déjà dans Selflow », et non laissée à la main ; le rapprochement couvre aussi les pièces reçues (l'ancienne requête ne prenait que les émises). Chaque pièce laissée à la main garde sa raison, affichée sous la barre et écrite dans `laravel.log`.
+- **Un achat, une pièce.** Le rapprochement automatique rattachait à un achat toutes les factures du même fournisseur et du même jour, quel que soit le montant : neuf sur dix disparaissaient de l'intégration. Un achat déjà rattaché n'est plus proposé, et le montant égal passe en premier.
+- Point de vente : un seul site est posé d'office, ventes comme achats (déjà le cas ; un achat garde aussi le site déjà posé sur sa pièce).
+- Tests : `IntegrationRapideSiteUniqueTest` (6). Suite complète : 2 201 tests, 215 échecs, tous antérieurs.

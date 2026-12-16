@@ -52,7 +52,8 @@ class IntegrationPortailFneControleur extends Controller
             return redirect()->route('admin.ventes.portail_fne.index', array_merge(request()->except('page'), $dernierePage > 1 ? ['page' => $dernierePage] : []));
         }
         $factures = new \Illuminate\Pagination\LengthAwarePaginator(
-            $toutes->forPage($page, 25)->values(), $toutes->count(), 25, $page,
+            // Seules les pièces de la page sont lues en entier (16/12/2026).
+            $this->service->completes($toutes->forPage($page, 25)), $toutes->count(), 25, $page,
             ['path' => request()->url(), 'query' => request()->query()]
         );
 
@@ -207,8 +208,11 @@ class IntegrationPortailFneControleur extends Controller
         $reconnusSeulement = $request->boolean('reconnus');
         $candidates = $this->service->enAttente($entreprise)
             ->reject(fn ($f) => $ecartees->contains($f->id))
-            ->when($reconnusSeulement, fn ($c) => $c->filter(fn ($f) => $this->service->tiersReconnuParNcc($entreprise, $f)));
-        $lot = $candidates->take(20);
+            ->values();
+        if ($reconnusSeulement) {
+            $candidates = $this->service->filtrerReconnus($entreprise, $candidates);
+        }
+        $lot = $this->service->completes($candidates->take(20));
         $faites = 0;
         $aLaMain = [];
 
@@ -216,6 +220,11 @@ class IntegrationPortailFneControleur extends Controller
             try {
                 $this->service->integrer($facture, $entreprise, Auth::id());
                 $faites++;
+            } catch (\App\Modules\Admin\Services\PieceDejaDansSelflow) {
+                // Déjà saisie : rapprochée, elle sort de la liste (16/12/2026).
+                if ($this->service->rapprocherCeQueSelflowConnait($entreprise, [$facture->id]) === 0) {
+                    $aLaMain[] = $facture->id;
+                }
             } catch (\DomainException) {
                 $aLaMain[] = $facture->id;
             } catch (\Throwable $e) {
@@ -224,10 +233,8 @@ class IntegrationPortailFneControleur extends Controller
             }
         }
 
-        $restantes = $this->service->enAttente($entreprise)
-            ->reject(fn ($f) => $ecartees->contains($f->id) || in_array($f->id, $aLaMain, true))
-            ->when($reconnusSeulement, fn ($c) => $c->filter(fn ($f) => $this->service->tiersReconnuParNcc($entreprise, $f)))
-            ->count();
+        // Ce qui reste : la liste, moins le lot qu'on vient de traiter.
+        $restantes = max(0, $candidates->count() - $lot->count());
 
         if ($request->expectsJson()) {
             return response()->json(['faites' => $faites, 'a_la_main' => $aLaMain, 'restantes' => $restantes]);

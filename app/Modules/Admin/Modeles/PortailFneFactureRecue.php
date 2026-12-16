@@ -328,10 +328,20 @@ class PortailFneFactureRecue extends Model
                     ->first();
             }
         } elseif ($fournisseur) {
-            $achat = Achat::query()
+            // Un achat déjà rattaché à une autre pièce n'est plus libre
+            // (16/12/2026) : un fournisseur qui envoie dix factures le même
+            // jour les voyait toutes rattachées au premier achat, et neuf
+            // disparaissaient de l'intégration. À montant égal d'abord.
+            $achats = Achat::query()
                 ->where('fournisseur_id', $fournisseur->id)
                 ->whereDate('date_achat', $this->date_facture?->toDateString() ?? '1970-01-01')
-                ->first();
+                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('portail_fne_factures_recues as deja')
+                    ->whereColumn('deja.achat_id', 'achats.id')
+                    ->when($this->id, fn ($q) => $q->where('deja.id', '!=', $this->id)))
+                ->orderBy('id')
+                ->get();
+            $achat = $achats->first(fn (Achat $a) => abs((float) $a->montant_ttc - (float) $this->montant_ttc) < 0.01)
+                ?? $achats->first();
         }
 
         return [

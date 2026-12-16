@@ -20,6 +20,9 @@ class IntegrationPortailEnArrierePlan
     private const CLE = 'integration_portail_';
     private const DEMANDES = 'integration_portail_demandes';
 
+    /** Le dernier lot n'a rien fait : un autre tournait pour la même entreprise. */
+    private bool $occupe = false;
+
     public function __construct(private IntegrationFacturePortailService $service)
     {
     }
@@ -36,9 +39,12 @@ class IntegrationPortailEnArrierePlan
             return $etat;
         }
 
+        // Le rapprochement avec ce que Selflow connaît se fait ici, une fois,
+        // et non à chaque lot (16/12/2026).
         $etat = [
             'etat' => 'en_attente', 'reconnus' => $reconnus, 'utilisateur' => $utilisateurId,
-            'faites' => 0, 'a_la_main' => [], 'restantes' => $this->candidates($entreprise, [], $reconnus)->count(),
+            'faites' => 0, 'deja' => 0, 'a_la_main' => [], 'motifs' => [],
+            'restantes' => $this->candidates($entreprise, [], $reconnus, true)->count(),
             'demande_le' => now()->toIso8601String(), 'maj_le' => now()->toIso8601String(),
         ];
         Cache::put(self::CLE . $entreprise->id, $etat, now()->addDay());
@@ -47,8 +53,31 @@ class IntegrationPortailEnArrierePlan
         return $etat;
     }
 
-    /** Un lot de 20 pour une entreprise ; rend l'état à jour. */
+    /**
+     * Un lot pour une entreprise ; rend l'état à jour.
+     *
+     * Un seul lot à la fois par entreprise (16/12/2026) : le processus du
+     * serveur, le clic « Tout intégrer » et la page qui suit la progression
+     * lançaient chacun leurs lots, sur les mêmes pièces, en même temps. Ils
+     * s'attendaient l'un l'autre, et le second trouvait la pièce « déjà dans
+     * Selflow » : elle partait « à compléter à la main ».
+     */
     public function lot(Entreprise $entreprise, int $taille = 20): ?array
+    {
+        $verrou = Cache::lock('integration-portail-lot:' . $entreprise->id, 300);
+        $this->occupe = ! $verrou->get();
+        if ($this->occupe) {
+            return self::etat($entreprise->id);
+        }
+
+        try {
+            return $this->unLot($entreprise, $taille);
+        } finally {
+            $verrou->release();
+        }
+    }
+
+    private function unLot(Entreprise $entreprise, int $taille): ?array
     {
         $etat = self::etat($entreprise->id);
         if (! $etat || $etat['etat'] === 'termine') {
@@ -59,21 +88,33 @@ class IntegrationPortailEnArrierePlan
         }
 
         $etat['etat'] = 'en_cours';
-        // La liste n'est calculée qu'une fois par lot (15/12/2026) : elle
-        // rapproche chaque pièce de ce que Selflow connaît, ce qui coûte ; la
-        // relire après le lot doublait le temps de chaque passage.
-        $candidates = $this->candidates($entreprise, $etat['a_la_main'], $etat['reconnus']);
+        $etat['deja'] ??= 0;
+        $etat['motifs'] ??= [];
+        // Une liste légère (numéros et natures), et les seules pièces du lot
+        // lues en entier (16/12/2026) : chaque lot relisait les 6 556 pièces,
+        // leurs lignes et deux requêtes par pièce reçue.
+        $candidates = $this->candidates($entreprise, $etat['a_la_main'], $etat['reconnus'], false);
+        $lot = $this->service->completes($candidates->take($taille));
+        $this->service->oublierLaMemoire();
         $traitees = 0;
-        foreach ($candidates->take($taille) as $facture) {
+        foreach ($lot as $facture) {
             $traitees++;
             try {
                 $this->service->integrer($facture, $entreprise, (int) $etat['utilisateur']);
                 $etat['faites']++;
-            } catch (\DomainException) {
-                $etat['a_la_main'][] = $facture->id;
+            } catch (PieceDejaDansSelflow $e) {
+                // Déjà saisie : on la rapproche de ce qui existe, elle sort
+                // de la liste. Sinon (saisie ailleurs), elle reste à voir.
+                if ($this->service->rapprocherCeQueSelflowConnait($entreprise, [$facture->id]) > 0) {
+                    $etat['deja']++;
+                } else {
+                    $this->aLaMain($etat, $facture, $e->getMessage());
+                }
+            } catch (\DomainException $e) {
+                $this->aLaMain($etat, $facture, $e->getMessage());
             } catch (\Throwable $e) {
                 Log::error('[portail FNE] intégration impossible de ' . $facture->reference . ' : ' . $e->getMessage());
-                $etat['a_la_main'][] = $facture->id;
+                $this->aLaMain($etat, $facture, 'Erreur : ' . $e->getMessage());
             }
         }
 
@@ -101,10 +142,28 @@ class IntegrationPortailEnArrierePlan
             }
             do {
                 $etat = $this->lot($entreprise, 50);
+                if ($this->occupe) {
+                    // Un lot tourne déjà ailleurs : on attend qu'il finisse.
+                    usleep(500_000);
+                }
             } while ($etat && $etat['etat'] !== 'termine' && microtime(true) < $fin);
             if (microtime(true) >= $fin) {
                 return;
             }
+        }
+    }
+
+    /**
+     * Une pièce laissée à compléter à la main, avec la raison (16/12/2026) :
+     * « 3 à compléter à la main » ne disait pas pourquoi.
+     */
+    private function aLaMain(array &$etat, $facture, string $motif): void
+    {
+        $etat['a_la_main'][] = $facture->id;
+        $motif = mb_substr($motif, 0, 240);
+        Log::info('[portail FNE] à compléter à la main : ' . $facture->reference . ' : ' . $motif);
+        if (count($etat['motifs']) < 30) {
+            $etat['motifs'][$facture->id] = $motif;
         }
     }
 
@@ -113,11 +172,13 @@ class IntegrationPortailEnArrierePlan
         Cache::forget(self::CLE . $entrepriseId);
     }
 
-    private function candidates(Entreprise $entreprise, array $ecartees, bool $reconnus)
+    private function candidates(Entreprise $entreprise, array $ecartees, bool $reconnus, bool $rapprocher)
     {
-        return $this->service->enAttente($entreprise)
-            ->reject(fn ($f) => in_array($f->id, $ecartees, true))
-            ->when($reconnus, fn ($c) => $c->filter(fn ($f) => $this->service->tiersReconnuParNcc($entreprise, $f)))
+        $ecartees = array_flip($ecartees);
+        $candidates = $this->service->enAttente($entreprise, $rapprocher)
+            ->reject(fn ($f) => isset($ecartees[$f->id]))
             ->values();
+
+        return $reconnus ? $this->service->filtrerReconnus($entreprise, $candidates) : $candidates;
     }
 }
