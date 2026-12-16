@@ -570,25 +570,45 @@ class IntegrationFacturePortailService
         $brut = (array) ($facture->contenu_brut ?? []);
         $origine = trim((string) ($brut['parentReference'] ?? ''));
 
-        $parent = $origine === '' ? null : Vente::query()
+        $chercher = fn () => $origine === '' ? null : Vente::query()
             ->where('numero_fne', $origine)
             ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
             ->first();
-
-        if (!$parent) {
-            throw new \DomainException("L'avoir {$facture->reference} corrige la facture « " . ($origine ?: 'inconnue')
-                . " », qui n'est pas dans Selflow : intégrez-la d'abord.");
+        $parent = $chercher();
+        if (! $parent && $this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
+            $parent = $chercher();
         }
 
         $proposition = $this->proposer($facture, $entreprise);
 
-        return DB::transaction(function () use ($facture, $entreprise, $utilisateurId, $choix, $proposition, $parent) {
+        // La facture d'origine n'est ni dans Selflow ni dans le relevé (une
+        // facture de 2025, avant Selflow) : l'avoir s'intègre seul, au point
+        // de vente de la pièce, contre le compte du client (16/12/2026,
+        // propriétaire : « il n'y a rien à réfléchir »). La comptabilité d'un
+        // avoir ne passe que par le client et les comptes de ses lignes.
+        $pdvSansOrigine = null;
+        if (! $parent) {
+            $pdvSansOrigine = PointDeVente::where('entreprise_id', $entreprise->id)
+                ->find((int) ($choix['point_de_vente_id'] ?? $proposition['point_de_vente']?->id ?? 0));
+            if (! $pdvSansOrigine) {
+                throw new \DomainException("Choisissez le point de vente de l'avoir {$facture->reference}.");
+            }
+        }
+
+        return DB::transaction(function () use ($facture, $entreprise, $utilisateurId, $choix, $proposition, $parent, $pdvSansOrigine, $origine) {
             $facture = $this->verrouiller($facture);
             if (Vente::where('numero_fne', $facture->reference)->exists()) {
                 throw new PieceDejaDansSelflow("L'avoir {$facture->reference} est déjà dans Selflow.");
             }
+            $clientSansOrigine = null;
+            if (! $parent) {
+                $brut = (array) ($facture->contenu_brut ?? []);
+                $clientSansOrigine = trim((string) ($brut['clientNcc'] ?? '')) === ''
+                    ? Client::divers($entreprise)
+                    : ($proposition['client'] ?? $this->creerClient($entreprise, $brut));
+            }
 
-            $pdvId  = (int) $parent->point_de_vente_id;
+            $pdvId  = (int) ($parent?->point_de_vente_id ?? $pdvSansOrigine->id);
             $numero = NumerotationService::genererNumeroVente($entreprise->id, 'Facture', 'avoir', $pdvId);
             $date   = $facture->date_facture?->toDateString() ?? now()->toDateString();
             $lien   = $facture->urlDeVerification();
@@ -596,10 +616,10 @@ class IntegrationFacturePortailService
             $avoir = Vente::create([
                 'point_de_vente_id'   => $pdvId,
                 'utilisateur_id'      => $utilisateurId,
-                'client_id'           => $parent->client_id,
+                'client_id'           => $parent ? $parent->client_id : $clientSansOrigine?->id,
                 'numero_facture'      => $numero,
                 'date_vente'          => $date,
-                'mode_paiement'       => $parent->mode_paiement,
+                'mode_paiement'       => $parent ? $parent->mode_paiement : ($proposition['mode_paiement'] ?? 'Crédit'),
                 'montant_ht'          => (float) $facture->montant_ht,
                 'montant_tva'         => (float) $facture->montant_tva,
                 'montant_ttc'         => (float) $facture->montant_ttc,
@@ -608,8 +628,9 @@ class IntegrationFacturePortailService
                 'statut'              => 'Payé',
                 'type_facture'        => 'avoir',
                 'etape'               => 'Facture',
-                'parent_id'           => $parent->id,
-                'raison_avoir'        => 'Avoir émis sur le portail FNE de la DGI',
+                'parent_id'           => $parent?->id,
+                'raison_avoir'        => $parent ? 'Avoir émis sur le portail FNE de la DGI'
+                    : 'Avoir émis sur le portail FNE de la DGI, sur la facture ' . ($origine ?: 'inconnue') . ' (antérieure à Selflow)',
                 'normalise'           => true,
                 'numero_fne'          => $facture->reference,
                 'fne_invoice_id'      => $facture->fne_id,
@@ -629,7 +650,8 @@ class IntegrationFacturePortailService
 
             $facture->update([
                 'statut_rapprochement' => PortailFneFactureRecue::RAPPROCHEE,
-                'note_rapprochement'   => "Intégré comme {$numero}, avoir de {$parent->numero_facture}.",
+                'note_rapprochement'   => $parent ? "Intégré comme {$numero}, avoir de {$parent->numero_facture}."
+                    : "Intégré comme {$numero}, avoir de la facture " . ($origine ?: 'inconnue') . ', antérieure à Selflow.',
                 'point_de_vente_id'    => $pdvId,
             ]);
 
@@ -657,15 +679,18 @@ class IntegrationFacturePortailService
         $parent = null;
         if ($estAvoir) {
             $origine = $proposition['origine'];
-            $parent = $origine === '' ? null : Achat::query()
+            $chercher = fn () => $origine === '' ? null : Achat::query()
                 ->where('numero_facture_fournisseur', $origine)
                 ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
                 ->first();
-            if (!$parent) {
-                throw new \DomainException("L'avoir {$facture->reference} corrige la facture fournisseur « " . ($origine ?: 'inconnue')
-                    . " », qui n'est pas dans Selflow : intégrez-la d'abord.");
+            $parent = $chercher();
+            if (! $parent && $this->integrerLOrigineDuPortail($entreprise, $origine, $utilisateurId)) {
+                $parent = $chercher();
             }
-            $pdv = $pdv ?? $parent->pointDeVente;
+            // Sans facture d'origine dans Selflow ni dans le relevé (une
+            // facture de 2025, avant Selflow), l'avoir s'intègre seul au point
+            // de vente de la pièce, contre le compte du fournisseur (16/12/2026).
+            $pdv = $pdv ?? $parent?->pointDeVente;
         }
 
         if (!$pdv) {
@@ -682,7 +707,7 @@ class IntegrationFacturePortailService
             }
 
             $fournisseur = EcritureFactureRecueService::fournisseurDe($facture, $entreprise);
-            $mode   = $estAvoir ? ($parent->mode_paiement ?: 'Crédit') : $proposition['mode_paiement'];
+            $mode   = $estAvoir ? ($parent?->mode_paiement ?: 'Crédit') : $proposition['mode_paiement'];
             $credit = $estAvoir || $mode === 'Crédit';
             $numero = NumerotationService::genererNumeroAchat($entreprise->id, 'Facture', $estAvoir ? 'avoir' : null, $pdv->id);
             $date   = $facture->date_facture?->toDateString() ?? now()->toDateString();
@@ -770,7 +795,9 @@ class IntegrationFacturePortailService
             $facture->update([
                 'achat_id'             => $achat->id,
                 'statut_rapprochement' => PortailFneFactureRecue::RAPPROCHEE,
-                'note_rapprochement'   => "Intégrée comme {$numero}.",
+                'note_rapprochement'   => $estAvoir && ! $parent
+                    ? "Intégrée comme {$numero}, avoir de la facture " . ($proposition['origine'] ?: 'inconnue') . ', antérieure à Selflow.'
+                    : "Intégrée comme {$numero}.",
                 'point_de_vente_id'    => $pdv->id,
             ]);
 
@@ -780,6 +807,47 @@ class IntegrationFacturePortailService
 
             return $achat;
         }));
+    }
+
+    /**
+     * La pièce a-t-elle déjà trouvé sa place dans Selflow, par exemple
+     * intégrée juste avant comme facture d'origine d'un avoir ?
+     */
+    public function dejaRangee(PortailFneFactureRecue $facture): bool
+    {
+        $frais = PortailFneFactureRecue::query()->whereKey($facture->id)->first(['id', 'achat_id', 'statut_rapprochement']);
+
+        return $frais && ($frais->achat_id || $frais->statut_rapprochement === PortailFneFactureRecue::RAPPROCHEE);
+    }
+
+    /**
+     * La facture d'origine d'un avoir, quand elle attend dans le relevé du
+     * portail : elle est intégrée d'abord, et l'avoir s'y rattache.
+     */
+    private function integrerLOrigineDuPortail(Entreprise $entreprise, string $origine, ?int $utilisateurId): bool
+    {
+        if ($origine === '') {
+            return false;
+        }
+        $piece = PortailFneFactureRecue::with('lignes')
+            ->where('entreprise_id', $entreprise->id)
+            ->where('reference', $origine)
+            ->where('subtype', 'normal')
+            ->whereNull('achat_id')
+            ->where(fn ($q) => $q->whereNull('statut_rapprochement')
+                ->orWhereNotIn('statut_rapprochement', [PortailFneFactureRecue::RAPPROCHEE, PortailFneFactureRecue::ECARTEE]))
+            ->first();
+        if (! $piece) {
+            return false;
+        }
+
+        try {
+            $this->integrer($piece, $entreprise, $utilisateurId);
+
+            return true;
+        } catch (\DomainException) {
+            return false;
+        }
     }
 
     /** Les lignes d'une vente ou d'un avoir de vente, et leurs propositions de stock. */

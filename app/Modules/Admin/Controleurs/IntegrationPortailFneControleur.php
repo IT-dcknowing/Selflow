@@ -222,7 +222,8 @@ class IntegrationPortailFneControleur extends Controller
                 $faites++;
             } catch (\App\Modules\Admin\Services\PieceDejaDansSelflow) {
                 // Déjà saisie : rapprochée, elle sort de la liste (16/12/2026).
-                if ($this->service->rapprocherCeQueSelflowConnait($entreprise, [$facture->id]) === 0) {
+                if ($this->service->rapprocherCeQueSelflowConnait($entreprise, [$facture->id]) === 0
+                    && ! $this->service->dejaRangee($facture)) {
                     $aLaMain[] = $facture->id;
                 }
             } catch (\DomainException) {

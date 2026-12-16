@@ -105,7 +105,8 @@ class IntegrationPortailEnArrierePlan
             } catch (PieceDejaDansSelflow $e) {
                 // Déjà saisie : on la rapproche de ce qui existe, elle sort
                 // de la liste. Sinon (saisie ailleurs), elle reste à voir.
-                if ($this->service->rapprocherCeQueSelflowConnait($entreprise, [$facture->id]) > 0) {
+                if ($this->service->rapprocherCeQueSelflowConnait($entreprise, [$facture->id]) > 0
+                    || $this->service->dejaRangee($facture)) {
                     $etat['deja']++;
                 } else {
                     $this->aLaMain($etat, $facture, $e->getMessage());

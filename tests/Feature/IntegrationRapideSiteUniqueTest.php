@@ -144,13 +144,65 @@ class IntegrationRapideSiteUniqueTest extends TestCase
 
     public function test_la_raison_d_une_piece_a_la_main_est_gardee(): void
     {
-        $avoir = $this->piece('issued', ['subtype' => 'refund'], ['parentReference' => '2197588Q26999999999']);
+        // Deux sites : l'achat ne sait pas lequel l'a reçu.
+        PointDeVente::create(['entreprise_id' => $this->entreprise->id, 'nom' => 'Atelier Yopougon', 'ville' => 'Abidjan', 'commune' => 'Yopougon']);
+        $achat = $this->piece('received');
 
         $this->arrierePlan()->demander($this->entreprise, $this->admin->id, false);
         $etat = $this->arrierePlan()->lot($this->entreprise, 50);
 
-        $this->assertSame([$avoir->id], $etat['a_la_main']);
-        $this->assertStringContainsString("n'est pas dans Selflow", $etat['motifs'][$avoir->id]);
+        $this->assertSame([$achat->id], $etat['a_la_main']);
+        $this->assertStringContainsString('Choisissez le point de vente', $etat['motifs'][$achat->id]);
+    }
+
+    /** 16/12/2026 : des avoirs de 2025 sur des factures d'avant Selflow restaient « à la main ». */
+    public function test_un_avoir_emis_sans_facture_d_origine_s_integre_seul(): void
+    {
+        $avoir = $this->piece('issued', ['subtype' => 'refund', 'montant_ttc' => -11800, 'montant_ht' => -10000, 'montant_tva' => -1800, 'net_a_payer' => -11800],
+            ['parentReference' => '2197588Q25000000047', 'clientNcc' => '0719324J', 'clientCompanyName' => 'GNA ASSURANCE']);
+
+        $this->arrierePlan()->demander($this->entreprise, $this->admin->id, false);
+        $etat = $this->arrierePlan()->lot($this->entreprise, 50);
+
+        $this->assertSame([], $etat['a_la_main']);
+        $vente = Vente::where('numero_fne', $avoir->reference)->first();
+        $this->assertNotNull($vente);
+        $this->assertSame('avoir', $vente->type_facture);
+        $this->assertNull($vente->parent_id);
+        $this->assertSame($this->site->id, $vente->point_de_vente_id);
+        $this->assertSame('GNA ASSURANCE', $vente->client?->nom);
+        $this->assertStringContainsString('2197588Q25000000047', $vente->raison_avoir);
+        $this->assertTrue(\App\Modules\Admin\Modeles\EcritureComptable::where('reference_document', $vente->numero_facture)->exists(), 'L’avoir passe en comptabilité.');
+    }
+
+    public function test_un_avoir_recu_sans_facture_d_origine_s_integre_seul(): void
+    {
+        $avoir = $this->piece('received', ['subtype' => 'refund'], ['parentReference' => '7502352H25000002335']);
+
+        $this->arrierePlan()->demander($this->entreprise, $this->admin->id, false);
+        $etat = $this->arrierePlan()->lot($this->entreprise, 50);
+
+        $this->assertSame([], $etat['a_la_main']);
+        $achat = Achat::find($avoir->fresh()->achat_id);
+        $this->assertNotNull($achat);
+        $this->assertSame('avoir', $achat->type_facture);
+        $this->assertNull($achat->parent_id);
+        $this->assertSame($this->site->id, $achat->point_de_vente_id);
+        $this->assertStringContainsString('antérieure à Selflow', (string) $avoir->fresh()->note_rapprochement);
+    }
+
+    public function test_un_avoir_dont_la_facture_attend_dans_le_releve_s_y_rattache(): void
+    {
+        $origine = $this->piece('received');
+        // L'avoir passe en premier (date plus ancienne) : sa facture est intégrée d'abord.
+        $avoir = $this->piece('received', ['subtype' => 'refund', 'date_facture' => '2026-12-01 10:00:00'], ['parentReference' => $origine->reference]);
+
+        $this->arrierePlan()->demander($this->entreprise, $this->admin->id, false);
+        $etat = $this->arrierePlan()->lot($this->entreprise, 50);
+
+        $this->assertSame([], $etat['a_la_main'], json_encode($etat['motifs'] ?? []));
+        $this->assertSame(2, Achat::count());
+        $this->assertSame($origine->fresh()->achat_id, Achat::find($avoir->fresh()->achat_id)?->parent_id);
     }
 
     public function test_dix_factures_du_meme_fournisseur_le_meme_jour_ne_vont_pas_au_meme_achat(): void
