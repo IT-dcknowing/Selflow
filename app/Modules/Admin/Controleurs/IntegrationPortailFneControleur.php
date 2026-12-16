@@ -215,6 +215,7 @@ class IntegrationPortailFneControleur extends Controller
         $lot = $this->service->completes($candidates->take(20));
         $faites = 0;
         $aLaMain = [];
+        $attente = 0;
 
         foreach ($lot as $facture) {
             try {
@@ -226,6 +227,10 @@ class IntegrationPortailFneControleur extends Controller
                     && ! $this->service->dejaRangee($facture)) {
                     $aLaMain[] = $facture->id;
                 }
+            } catch (\App\Modules\Admin\Services\OrigineDemandeeAuPortail) {
+                // Écartée de ce passage : sa facture d'origine est demandée au portail.
+                $aLaMain[] = $facture->id;
+                $attente++;
             } catch (\DomainException) {
                 $aLaMain[] = $facture->id;
             } catch (\Throwable $e) {
@@ -238,7 +243,7 @@ class IntegrationPortailFneControleur extends Controller
         $restantes = max(0, $candidates->count() - $lot->count());
 
         if ($request->expectsJson()) {
-            return response()->json(['faites' => $faites, 'a_la_main' => $aLaMain, 'restantes' => $restantes]);
+            return response()->json(['faites' => $faites, 'a_la_main' => $aLaMain, 'attente' => $attente, 'restantes' => $restantes]);
         }
 
         return back()->with('succes', "{$faites} pièce(s) intégrée(s)" . ($aLaMain ? ', ' . count($aLaMain) . ' à compléter à la main.' : '.'));

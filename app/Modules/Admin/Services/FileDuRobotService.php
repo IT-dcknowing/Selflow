@@ -106,6 +106,8 @@ class FileDuRobotService
                 'ventes' => ScraperPortailFneService::lancerVentes($login),
                 'achats' => ScraperPortailFneService::lancerAchats($login),
                 'avoirs' => ScraperPortailFneService::lancerAvoirs($login),
+                // La facture d'origine d'un avoir (16/12/2026) : à la demande, jamais au passage programmé.
+                'origines' => ScraperPortailFneService::lancerOrigines($login),
                 default  => false,
             };
         } catch (\Throwable $e) {

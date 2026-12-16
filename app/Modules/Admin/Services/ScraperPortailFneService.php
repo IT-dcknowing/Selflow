@@ -48,6 +48,7 @@ class ScraperPortailFneService
      */
     public const VERROU_AVOIRS = 'portail_fne_releve_avoirs_';
     public const VERROU_VENTES = 'portail_fne_releve_ventes_';
+    public const VERROU_ORIGINES = 'portail_fne_releve_origines_';
 
     private const DUREE_MAX_PROCESSUS_MINUTES = 20;
 
@@ -268,6 +269,12 @@ class ScraperPortailFneService
         return self::VERROU_VENTES . (trim((string) $login) ?: 'tous');
     }
 
+    /** Le verrou de la recherche des factures d'origine des avoirs. */
+    public static function verrouOrigines(?string $login = null): string
+    {
+        return self::VERROU_ORIGINES . (trim((string) $login) ?: 'tous');
+    }
+
     /**
      * Le journal PHP du cycle du portail — service, import, appels d'API.
      *
@@ -300,6 +307,7 @@ class ScraperPortailFneService
             'achats' => \App\Support\Journaux::chemin('achat'),
             'ventes' => \App\Support\Journaux::chemin('vente'),
             'avoirs' => \App\Support\Journaux::chemin('avoir'),
+            'origines' => \App\Support\Journaux::chemin('avoir'),
         ];
 
         if ($type !== null) {
@@ -1017,6 +1025,84 @@ class ScraperPortailFneService
                 'node' => $node,
                 'script' => $script,
             ]);
+            return false;
+        }
+    }
+
+    /** Le robot peut-il aller chercher des factures d'origine pour ce login ? */
+    public static function peutReleverLesOrigines(?string $login): bool
+    {
+        $login = trim((string) $login);
+
+        return $login !== ''
+            && self::loginAutorise($login)
+            && config('selflow.portail_fne.scraper.actif')
+            && config('selflow.portail_fne.scraper.origines_actif', true);
+    }
+
+    /**
+     * Chercher sur le portail les factures d'origine des avoirs en attente
+     * (16/12/2026) : celles qui ne sont ni dans Selflow ni dans le relevé de
+     * l'année. `origines.js` ne rapporte que ces numéros-là, et les dépose dans
+     * `portail-fne/origines/`. Voir OriginesDesAvoirsService.
+     */
+    public static function lancerOrigines(?string $login): bool
+    {
+        $login = trim((string) $login);
+        $cible = $login;
+        if (!self::peutReleverLesOrigines($login)) {
+            self::tracer('notice', "origines[{$cible}] : rien lancé — robot éteint ou téléchargement non autorisé.");
+            return false;
+        }
+
+        $manquantes = app(OriginesDesAvoirsService::class)->manquantes($login);
+        if ($manquantes['issued'] === [] && $manquantes['received'] === []) {
+            self::tracer('info', "origines[{$cible}] : rien à chercher, chaque avoir a sa facture d'origine.");
+            return false;
+        }
+
+        if (!self::synchroniserIdentifiants($login)) {
+            return false;
+        }
+
+        $verrou = self::verrouOrigines($login);
+        self::libererSiTermine($verrou, 'origines', $cible);
+        try {
+            $fichierEtat = self::preparerSuivi($verrou, 'origines', $login, 10);
+        } catch (\Throwable $e) {
+            self::tracer('error', "origines[{$cible}] : impossible de préparer le suivi — " . $e->getMessage());
+            return false;
+        }
+        if ($fichierEtat === null) {
+            self::tracer('info', "origines[{$cible}] : rien lancé — " . self::motifVerrou($verrou));
+            return false;
+        }
+
+        $node = (string) config('selflow.portail_fne.scraper.node');
+        $script = (string) config('selflow.portail_fne.scraper.script_origines', base_path('SCRAPER-PORTAIL-FNE/origines.js'));
+
+        try {
+            $arguments = [$node, $script, $login, '--depuis=' . $manquantes['du'], '--jusqua=' . $manquantes['au']];
+            if ($manquantes['issued'] !== []) {
+                $arguments[] = '--emises=' . implode(',', $manquantes['issued']);
+            }
+            if ($manquantes['received'] !== []) {
+                $arguments[] = '--recues=' . implode(',', $manquantes['received']);
+            }
+            $arguments[] = '--status-file=' . $fichierEtat;
+            self::retenirProcessus($verrou, self::detacher($arguments, self::sorties('origines'), $login));
+            self::tracer('info', "origines[{$cible}] : recherche des factures d'origine lancée en arrière-plan.", [
+                'emises' => count($manquantes['issued']),
+                'recues' => count($manquantes['received']),
+                'du'     => $manquantes['du'],
+                'au'     => $manquantes['au'],
+            ]);
+
+            return true;
+        } catch (\Throwable $e) {
+            Cache::forget($verrou);
+            self::tracer('error', "origines[{$cible}] : lancement impossible — " . $e->getMessage(), ['script' => $script]);
+
             return false;
         }
     }
