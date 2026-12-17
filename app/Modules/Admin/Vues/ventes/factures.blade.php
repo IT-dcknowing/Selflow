@@ -566,10 +566,20 @@
                             @else
                                 <span style="background:#fffbeb; color:#92400e; padding:4px 10px; border-radius:20px; font-weight:700;">Avance</span>
                             @endif
-                            @if($factureAttente && in_array($vente->statut, ['Crédit', 'Avance', 'Partiel'], true) && $vente->client_id && $vente->etape === 'Facture' && \Illuminate\Support\Facades\Route::has($routeReglement))
+                            @php
+                                // Le reste à payer, avoirs déduits (ANO-SF-07) : le
+                                // même que l'écran des créances et le contrôle du
+                                // règlement, au centime.
+                                $resteLigne = $vente->type_facture !== 'avoir' && in_array($vente->statut, ['Crédit', 'Avance', 'Partiel'], true)
+                                    ? $vente->resteAPayer() : null;
+                            @endphp
+                            @if($resteLigne !== null)
+                                <div style="font-size:10.5px; color:var(--text-3); margin-top:3px;" title="Net à payer, moins les avoirs et les règlements">reste @montant($resteLigne) F</div>
+                            @endif
+                            @if($factureAttente && in_array($vente->statut, ['Crédit', 'Avance', 'Partiel'], true) && $vente->client_id && $vente->etape === 'Facture' && ($resteLigne ?? 0) >= 0.01 && \Illuminate\Support\Facades\Route::has($routeReglement))
                                 <button type="button" class="btn btn-sm btn-encaisser" style="margin-top:6px; background:#16a34a; color:#fff; border:none; padding:4px 10px; font-size:11px;"
                                         data-client="{{ $vente->client_id }}" data-numero="{{ $vente->numero_facture }}" data-nom="{{ $vente->client?->nom }}"
-                                        data-montant="{{ $vente->statut === 'Crédit' ? round((float) $vente->montant_ttc + (float) ($vente->montant_autres_taxes ?? 0)) : '' }}">
+                                        data-montant="{{ number_format((float) $resteLigne, 2, '.', '') }}">
                                     <i class="fas fa-hand-holding-dollar"></i> Encaisser
                                 </button>
                             @endif
@@ -2108,7 +2118,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <input type="hidden" name="numero_facture" id="encaisserNumero">
             <div class="modal-body" style="display:grid; gap:12px;">
                 <div id="encaisserLibelle" style="font-size:13px; color:var(--text-2);"></div>
-                <label class="form-label" style="margin:0;">Montant reçu (F)<input type="number" name="montant" id="encaisserMontant" class="form-control" min="1" step="1" required></label>
+                <label class="form-label" style="margin:0;">Montant reçu (F)<input type="number" name="montant" id="encaisserMontant" class="form-control" min="0.01" step="0.01" required></label>
                 <label class="form-label" style="margin:0;">Mode de paiement
                     <select name="mode_paiement" class="form-control" required>
                         <option value="Caisse">Espèces (caisse)</option>

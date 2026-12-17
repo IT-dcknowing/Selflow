@@ -98,7 +98,10 @@ class TresorerieJournal extends Model
             return;
         }
 
-        $du = (float) $piece->montant_ttc + (float) $piece->montant_autres_taxes + (float) $piece->timbre_quittance;
+        // Les avoirs de la facture réduisent ce qui reste dû (ANO-SF-07) :
+        // même dû que l'écran des créances et le contrôle du règlement.
+        $du = (float) $piece->montant_ttc + (float) $piece->montant_autres_taxes + (float) $piece->timbre_quittance
+            - $piece->avoirsImputes();
         $dejaEncaisse = (float) static::withoutGlobalScopes()
             ->where('reference_document', $this->reference_document)
             ->where('point_de_vente_id', $this->point_de_vente_id)

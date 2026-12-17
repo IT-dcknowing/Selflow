@@ -574,6 +574,63 @@ class Vente extends Model
         return round(max(0, (float) $this->montant_ttc - $dejaAvoire), 2);
     }
 
+    /**
+     * Ce que les avoirs de cette facture retirent de la créance du client
+     * (ANO-SF-07, 17/12/2026).
+     *
+     * L'écriture de l'avoir crédite déjà le compte du client de son net — le
+     * TTC et sa part des taxes parafiscales, le timbre restant dû (voir
+     * `ComptabiliteService::montantsDeLAvoirVente`) —, mais les écrans
+     * continuaient de réclamer la facture entière. Un avoir remboursé en
+     * espèces ne réduit plus rien : le client a récupéré son argent, la sortie
+     * de caisse porte le numéro de l'avoir et débite à nouveau son compte.
+     *
+     * Hors du filtre de période, comme `resteAAvoirer()` : un avoir du mois
+     * dernier a bien réduit la créance, quelle que soit la période affichée.
+     * Les avoirs annulés ne comptent pas. Aucun arrondi au franc : centimes.
+     */
+    public function avoirsImputes(): float
+    {
+        if ($this->type_facture === 'avoir' || !$this->id) {
+            return 0.0;
+        }
+
+        $avoirs = self::withoutGlobalScopes()
+            ->where('parent_id', $this->id)
+            ->where('type_facture', 'avoir')
+            ->where(fn ($q) => $q->whereNull('statut')->orWhere('statut', '!=', self::STATUT_ANNULEE))
+            ->get();
+
+        if ($avoirs->isEmpty()) {
+            return 0.0;
+        }
+
+        $net = $avoirs->sum(fn (Vente $a) => \App\Modules\Admin\Services\ComptabiliteService::montantsDeLAvoirVente($a)['net']);
+
+        $rembourse = (float) TresorerieJournal::withoutGlobalScopes()
+            ->deLEntreprise(TresorerieJournal::entrepriseDeLaPiece($this))
+            ->whereIn('reference_document', $avoirs->pluck('numero_facture')->filter()->all())
+            ->where('type_operation', 'Décaissement')
+            ->sum('montant_sortie');
+
+        return round(max(0, $net - $rembourse), 2);
+    }
+
+    /**
+     * Ce qui reste à payer sur la facture : le net à payer (TTC, taxes
+     * parafiscales, timbre), moins les avoirs imputés, moins les règlements
+     * encaissés. Au centime, jamais négatif.
+     */
+    public function resteAPayer(): float
+    {
+        $encaisse = (float) TresorerieJournal::withoutGlobalScopes()
+            ->deLEntreprise(TresorerieJournal::entrepriseDeLaPiece($this))
+            ->where('reference_document', $this->numero_facture)
+            ->sum('montant_entree');
+
+        return round(max(0, $this->net_a_payer - $this->avoirsImputes() - $encaisse), 2);
+    }
+
     /** Tolérance d'arrondi sur le plafond : un franc, pas davantage. */
     public const TOLERANCE_AVOIR = 1.0;
 
