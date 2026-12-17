@@ -104,6 +104,19 @@ Route::middleware('guest')->group(function () {
     Route::get('/auth/callback', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'callback'])
         ->name('auth.callback');
 
+    // Inscription par Google : le nom de l'entreprise est demandé avant de
+    // créer quoi que ce soit et avant tout courriel (17/12/2026).
+    Route::get('/inscription/google/entreprise', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'afficherEntreprise'])
+        ->name('inscription.google.entreprise');
+    Route::post('/inscription/google/entreprise', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'enregistrerEntreprise'])
+        ->middleware('throttle:10,1')
+        ->name('inscription.google.entreprise.enregistrer');
+    Route::get('/inscription/google/pack', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'afficherPack'])
+        ->name('inscription.google.pack');
+    Route::post('/inscription/google/pack', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'enregistrerPack'])
+        ->middleware('throttle:10,1')
+        ->name('inscription.google.pack.enregistrer');
+
     // Page de contact & documentation d'informations DC-KNOWING
     Route::get('/contact', [ConnexionControleur::class, 'contact'])
         ->name('contact.info');

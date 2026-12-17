@@ -125,9 +125,13 @@ class CourrielsDeCompteTest extends TestCase
             'nom_entreprise' => 'Boutique du carrefour', 'nom' => 'Kouadio', 'prenom' => 'Lewis',
             'email' => 'lewis@exemple.ci', 'password' => 'un-mot-de-passe',
             'password_confirmation' => 'un-mot-de-passe', 'conditions' => '1',
+            'offre' => 'BUSINESS', 'mois' => 3,
         ]);
 
-        Mail::assertSent(CompteSelflowOuvert::class, fn ($m) => $m->hasTo('lewis@exemple.ci') && ! $m->creeParUnTiers);
+        // Le compte reste fermé jusqu'à la validation : l'inscrit reçoit l'avis
+        // « inscription prise en compte », l'annonce d'ouverture vient après.
+        Mail::assertSent(\App\Mail\InscriptionRecue::class, fn ($m) => $m->hasTo('lewis@exemple.ci') && ! $m->viaGoogle);
+        Mail::assertNotSent(CompteSelflowOuvert::class);
     }
 
     public function test_le_responsable_cree_par_le_superadmin_est_prevenu(): void

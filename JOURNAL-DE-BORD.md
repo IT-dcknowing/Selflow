@@ -13154,3 +13154,12 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 ### 17/12/2026 (suite) — Retrouver un point de vente renommé (branche `chercher-point-de-vente`)
 - Le client parle d'« EDEN 1 », que l'entreprise 28 n'a plus sous ce nom (renommé selon l'utilisateur).
 - Nouvelle commande en lecture seule `selflow:chercher-point-de-vente "EDEN 1" --entreprise=28` : cherche le nom dans le nom, la ville, la commune et le responsable de tous les points de vente, dans le journal d'audit (ancien et nouveau nom), et liste les points de vente de l'entreprise avec leur activité (fiches de stock, mouvements, dernier mouvement).
+
+## 17/12/2026 — Inscription par Google : nom demandé d'abord, courriels mis en forme
+
+- **Branche `correction-inscription-google-nom-provisoire`** (fusionnée) : chaque compte Google naissait sous « [PENDING_ONBOARDING] » ; depuis l'index unique `entreprises_nom_normalise_unique` (18/11), le deuxième compte en attente échouait (« Duplicate entry '[pending_onboarding]' »). Le nom provisoire n'a plus de `nom_normalise` (NULL) ; fenêtre d'accueil et paramètres refusent un nom déjà pris par un message au lieu d'une erreur SQL ; l'écran d'erreur Google ne montre plus le SQL.
+- **Branche `inscription-google-nom-et-courriels`** (propriétaire, 17/12) : au retour de Google, rien n'est créé ; l'identité est gardée en session (30 min). Étape 1 `inscription/google/entreprise` : nom de l'entreprise et acceptation des conditions. Étape 2 `inscription/google/pack` : pack et durée, comme l'inscription classique. Ensuite seulement : création (en attente, `abonnement_demande` posé), message « La demande d'inscription de « X » est prise en compte et en cours de validation », courriel « Votre inscription à Selflow est prise en compte » (`InscriptionRecue`, avec le nom saisi et le pack demandé), alerte au superadministrateur avec le vrai nom. Le formulaire classique envoie aussi `InscriptionRecue`, et non plus l'annonce d'ouverture (celle-ci part à la validation ; `CourrielsDeCompteTest` corrigé en ce sens).
+- Alertes superadministrateur : `Mail::raw` remplacé par `AlerteSuperadminCourriel` (gabarit Selflow, « Libellé : valeur » en tableau, bouton « Voir les inscriptions à valider »).
+- `CompteSelflowOuvert` : ne montre jamais le nom provisoire ; rappelle « Se connecter avec Google » pour les comptes Google.
+- Pas de migration. Le nom d'expéditeur « Sellflow » vient du `.env` du serveur (`MAIL_FROM_NAME`).
+- Tests : `InscriptionGoogleNomProvisoireTest`, `AlerteSuperadminTest` mis à jour.
