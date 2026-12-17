@@ -229,7 +229,7 @@ class DeversementHistoriqueService
 
         // La file d'attente du serveur avance-t-elle ? Des envois en attente
         // depuis plus de 5 minutes : le planificateur (cron) ne tourne pas.
-        $file = self::etatDeLaFile();
+        $file = self::etatDeLaFile($entreprise);
 
         return [
             'total' => $total,
@@ -320,16 +320,92 @@ class DeversementHistoriqueService
             });
     }
 
-    /** @return array{en_attente:int, plus_ancienne_minutes:?int, bloquee:bool} */
-    public static function etatDeLaFile(): array
+    /**
+     * Les deux tâches qui portent le déversement vers Comptaflow : celle qui
+     * met les opérations en file, et celle qui en envoie une.
+     */
+    public const TACHES_DE_DEVERSEMENT = [
+        \App\Jobs\MettreEnFileDeversementComptaflow::class,
+        \App\Jobs\DeverserOperationComptaflow::class,
+    ];
+
+    /**
+     * La file du serveur, vue depuis le déversement d'une entreprise.
+     *
+     * ANO-SF-04 (17/12/2026) : « tâche en attente depuis 42048 min ». Le
+     * calcul prenait `MIN(created_at)` sur **toute** la table `jobs` : la
+     * plus vieille tâche du serveur, quelle que soit l'entreprise et quel que
+     * soit son type (normalisation FNE, effacement, référentiel…). Une seule
+     * tâche oubliée d'un autre dossier suffisait à afficher, chez tout le
+     * monde, un déversement « bloqué depuis un mois ».
+     *
+     * Ne comptent plus que les tâches de déversement (`TACHES_DE_DEVERSEMENT`,
+     * reconnues au `displayName` du payload) **de cette entreprise** :
+     * - `MettreEnFileDeversementComptaflow` porte `entrepriseId` ;
+     * - `DeverserOperationComptaflow` ne porte que `operationId` : l'opération
+     *   est rapprochée de son entreprise dans la table `operations`.
+     * Une tâche dont l'entreprise ne se lit pas n'est pas comptée. Sans
+     * entreprise (appel ancien), toutes les tâches de déversement comptent,
+     * et elles seules. Rien n'est supprimé de la file.
+     *
+     * @return array{en_attente:int, plus_ancienne_minutes:?int, bloquee:bool}
+     */
+    public static function etatDeLaFile(?Entreprise $entreprise = null): array
     {
         try {
             if (config('queue.default') !== 'database' || ! \App\Support\Structure::aTable('jobs')) {
                 return ['en_attente' => 0, 'plus_ancienne_minutes' => null, 'bloquee' => false];
             }
-            $nombre = \Illuminate\Support\Facades\DB::table('jobs')->count();
-            $plusAncienne = \Illuminate\Support\Facades\DB::table('jobs')->min('created_at');
-            $minutes = $plusAncienne ? (int) floor((time() - (int) $plusAncienne) / 60) : null;
+
+            $taches = \Illuminate\Support\Facades\DB::table('jobs')
+                ->where(function ($q) {
+                    foreach (self::TACHES_DE_DEVERSEMENT as $classe) {
+                        $q->orWhere('payload', 'like', '%' . class_basename($classe) . '%');
+                    }
+                })
+                ->select(['id', 'payload', 'created_at']);
+
+            $nombre = 0;
+            $plusAncienne = null;
+            $parOperation = []; // operationId => [created_at, …]
+            $retenir = function ($creeLe) use (&$nombre, &$plusAncienne) {
+                $nombre++;
+                $plusAncienne = $plusAncienne === null ? (int) $creeLe : min($plusAncienne, (int) $creeLe);
+            };
+
+            foreach ($taches->lazyById(500) as $tache) {
+                $payload = json_decode((string) $tache->payload, true);
+                $classe = is_array($payload) ? ($payload['displayName'] ?? null) : null;
+                if (! in_array($classe, self::TACHES_DE_DEVERSEMENT, true)) {
+                    continue;
+                }
+                if ($entreprise === null) {
+                    $retenir($tache->created_at);
+                    continue;
+                }
+                $commande = (string) ($payload['data']['command'] ?? '');
+                if ($classe === \App\Jobs\MettreEnFileDeversementComptaflow::class) {
+                    if (preg_match('/s:12:"entrepriseId";i:(\d+);/', $commande, $m) && (int) $m[1] === (int) $entreprise->id) {
+                        $retenir($tache->created_at);
+                    }
+                } elseif (preg_match('/s:11:"operationId";i:(\d+);/', $commande, $m)) {
+                    $parOperation[(int) $m[1]][] = (int) $tache->created_at;
+                }
+            }
+
+            foreach (array_chunk(array_keys($parOperation), 500) as $lot) {
+                $siennes = Operation::withoutGlobalScopes()
+                    ->where('entreprise_id', $entreprise->id)
+                    ->whereIn('id', $lot)
+                    ->pluck('id');
+                foreach ($siennes as $operationId) {
+                    foreach ($parOperation[(int) $operationId] as $creeLe) {
+                        $retenir($creeLe);
+                    }
+                }
+            }
+
+            $minutes = $plusAncienne !== null ? (int) floor((time() - $plusAncienne) / 60) : null;
 
             return ['en_attente' => $nombre, 'plus_ancienne_minutes' => $minutes, 'bloquee' => $nombre > 0 && $minutes !== null && $minutes >= 5];
         } catch (\Throwable) {
