@@ -130,6 +130,25 @@ class Utilisateur extends Authenticatable
         return $this->role === 'admin';
     }
 
+    /**
+     * Le premier administrateur de l'entreprise : celui qui l'a ouverte.
+     *
+     * C'est le compte que « Accéder » ouvre pour l'assistance et celui que
+     * l'identité de l'entreprise désigne ; seul son titulaire le modifie
+     * (17/12/2026).
+     */
+    public function estAdministrateurPrincipal(): bool
+    {
+        if (! $this->estAdmin() || ! $this->entreprise_id) {
+            return false;
+        }
+
+        return (int) static::where('entreprise_id', $this->entreprise_id)
+            ->where('role', 'admin')
+            ->orderBy('id')
+            ->value('id') === (int) $this->id;
+    }
+
     public function estAdminSecondaire(): bool
     {
         return $this->role === 'admin_secondaire';
