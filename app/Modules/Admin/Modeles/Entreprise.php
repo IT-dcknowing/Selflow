@@ -10,6 +10,30 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Entreprise extends Model
 {
+    /**
+     * Nom provisoire posé par l'inscription Google, en attendant que
+     * l'entreprise donne le sien (fenêtre d'accueil ou paramètres).
+     */
+    public const NOM_PROVISOIRE = '[PENDING_ONBOARDING]';
+
+    /**
+     * Ce nom est-il déjà porté par une autre entreprise ? Même comparaison
+     * que l'inscription : sans tenir compte de la casse ni des espaces.
+     */
+    public static function nomDejaPris(string $nom, ?int $saufEntrepriseId = null): bool
+    {
+        $normalise = mb_strtolower(preg_replace('/\s+/u', ' ', trim($nom)), 'UTF-8');
+        if ($normalise === '') {
+            return false;
+        }
+
+        return static::query()
+            ->when($saufEntrepriseId, fn ($q) => $q->whereKeyNot($saufEntrepriseId))
+            ->where(fn ($q) => $q->where('nom_normalise', $normalise)
+                ->orWhereRaw('LOWER(TRIM(nom)) = ?', [$normalise]))
+            ->exists();
+    }
+
     use IdentifiantOpaque;
 
     protected $table = 'entreprises';
@@ -192,7 +216,13 @@ class Entreprise extends Model
 
         static::saving(function (self $entreprise): void {
             $nom = preg_replace('/\s+/u', ' ', trim((string) $entreprise->nom));
-            $entreprise->nom_normalise = $nom !== ''
+            // Le nom provisoire de l'inscription par Google n'est pas un nom
+            // d'entreprise : chaque nouveau compte le reçoit. Il ne prend donc
+            // pas de nom normalisé (NULL, que l'index unique laisse répéter).
+            // Sinon le deuxième compte Google se heurtait au premier
+            // (« Duplicate entry '[pending_onboarding]' », 17/12/2026). La
+            // règle d'unicité reprend dès que l'entreprise donne son vrai nom.
+            $entreprise->nom_normalise = ($nom !== '' && $nom !== self::NOM_PROVISOIRE)
                 ? mb_strtolower($nom, 'UTF-8')
                 : null;
         });

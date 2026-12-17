@@ -78,11 +78,14 @@ class GoogleAuthControleur
             $prenom     = $parties[0] ?? 'Utilisateur';
             $nom        = $parties[1] ?? 'Selflow';
 
-            // Créer entreprise temporaire [PENDING_ONBOARDING] pour le flux d'onboarding
+            // Créer entreprise temporaire [PENDING_ONBOARDING] pour le flux d'onboarding.
+            // Ce nom provisoire n'entre pas dans la règle d'unicité des noms
+            // (voir Entreprise::booted) : plusieurs comptes Google peuvent
+            // attendre leur nom en même temps.
             $entreprise = Entreprise::create([
                 // Normalisation automatique décochée par défaut (16/10/2026).
                 ...Entreprise::REGLAGES_DE_DEPART,
-                'nom'                 => '[PENDING_ONBOARDING]',
+                'nom'                 => Entreprise::NOM_PROVISOIRE,
                 'email'               => $googleUser->getEmail(),
                 'modules_actifs'      => ['principal', 'ventes', 'achats', 'stock', 'production', 'comptabilite', 'points_de_vente', 'personnel', 'b2b', 'fne'],
                 'secteur_activite'    => [],
@@ -148,8 +151,14 @@ class GoogleAuthControleur
 
         } catch (\Exception $e) {
             DB::rollBack();
+            // Le détail technique va au journal, pas à l'écran : le message
+            // SQL montrait au visiteur le nom de la base et la requête
+            // (17/12/2026).
+            \Illuminate\Support\Facades\Log::error('Inscription Google impossible : ' . $e->getMessage(), [
+                'email' => $googleUser->getEmail(),
+            ]);
             return redirect()->route('inscription')
-                ->withErrors(['inscription_erreur' => 'Impossible de créer votre compte Google : ' . $e->getMessage()]);
+                ->withErrors(['inscription_erreur' => 'Impossible de créer votre compte Google pour le moment. Réessayez dans quelques minutes ou contactez le service client.']);
         }
     }
 

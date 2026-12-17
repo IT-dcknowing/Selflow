@@ -2289,7 +2289,10 @@
             @csrf
             <div style="margin-bottom:24px;">
                 <label style="display:block; font-size:11px; font-weight:700; color:#64748B; text-transform:uppercase; margin-bottom:8px; letter-spacing:0.8px; font-family:'Inter', sans-serif;">Nom de votre entreprise</label>
-                <input type="text" name="nom_entreprise" required placeholder="Ex: Commerce Général Ivoirien SARL" style="width:100%; padding:12px 16px; border:1.5px solid #E2E8F0; border-radius:10px; font-size:14px; font-family:inherit; color:#1E293B; outline:none; transition:all 0.2s;" onfocus="this.style.borderColor='#1D4ED8'; this.style.boxShadow='0 0 0 3px rgba(29,78,216,0.1)'" onblur="this.style.borderColor='#E2E8F0'; this.style.boxShadow='none'">
+                <input type="text" name="nom_entreprise" value="{{ old('nom_entreprise') }}" required placeholder="Ex: Commerce Général Ivoirien SARL" style="width:100%; padding:12px 16px; border:1.5px solid #E2E8F0; border-radius:10px; font-size:14px; font-family:inherit; color:#1E293B; outline:none; transition:all 0.2s;" onfocus="this.style.borderColor='#1D4ED8'; this.style.boxShadow='0 0 0 3px rgba(29,78,216,0.1)'" onblur="this.style.borderColor='#E2E8F0'; this.style.boxShadow='none'">
+                @error('nom_entreprise')
+                    <p style="color:#B91C1C; font-size:12px; margin-top:6px; font-family:'Inter', sans-serif;">{{ $message }}</p>
+                @enderror
             </div>
             <button type="submit" style="width:100%; padding:13px; background:var(--primary, #002B5C); color:#ffffff; font-weight:600; border:none; border-radius:10px; font-size:14px; cursor:pointer; transition:all 0.2s; font-family:'Inter', sans-serif; display:flex; align-items:center; justify-content:center; gap:8px;" onmouseover="this.style.background='#001F42'" onmouseout="this.style.background='#002B5C'">
                 Accéder à l'application <i class="fas fa-arrow-right"></i>
