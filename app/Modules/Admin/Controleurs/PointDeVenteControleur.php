@@ -653,8 +653,11 @@ class PointDeVenteControleur
      * Même clé (« Guédé Aya » / « GUEDE AYA ») : refusé, c'est le même site.
      * Nom très proche (« GEUDE AYA JAQUELINE » / « GUEDE AYA JACQUELINE ») :
      * refusé tant qu'on n'a pas confirmé que ce sont bien deux sites.
+     *
+     * Partagé avec l'API mobile (17/12/2026), qui créait sans ce contrôle et
+     * tombait en erreur 500 sur l'index unique du nom.
      */
-    private static function doublon(int $entrepriseId, string $nom, ?int $saufId, bool $confirme): ?string
+    public static function doublon(int $entrepriseId, string $nom, ?int $saufId, bool $confirme): ?string
     {
         $proche = PointDeVente::procheDe($entrepriseId, $nom, $saufId);
         if (!$proche) {
