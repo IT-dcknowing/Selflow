@@ -522,23 +522,47 @@ class ProduitsHorsCatalogue extends Command
             return $tous;
         }
 
+        $normal = fn ($t) => preg_replace('/[^a-z0-9]/', '', mb_strtolower(\Illuminate\Support\Str::ascii((string) $t)));
+        // MBATO / MBATTO : une lettre doublée près.
+        $simple = fn ($t) => preg_replace('/(.)\1+/', '$1', $normal($t));
+        $correspond = fn ($site, string $saisie) => ctype_digit($saisie)
+            ? (int) $site->id === (int) $saisie
+            : (str_contains($normal($site->nom), $normal($saisie)) || str_contains($simple($site->nom), $simple($saisie)));
+
         $retenus = collect();
+        $introuvables = [];
         foreach ($saisies as $saisie) {
-            $normal = fn ($t) => preg_replace('/[^a-z0-9]/', '', mb_strtolower(\Illuminate\Support\Str::ascii((string) $t)));
-            $trouves = ctype_digit($saisie)
-                ? $tous->where('id', (int) $saisie)
-                : $tous->filter(fn ($s) => str_contains($normal($s->nom), $normal($saisie))
-                    // MBATO / MBATTO : une lettre doublée près.
-                    || str_contains(preg_replace('/(.)\1+/', '$1', $normal($s->nom)), preg_replace('/(.)\1+/', '$1', $normal($saisie))));
-
+            $trouves = $tous->filter(fn ($s) => $correspond($s, $saisie));
             if ($trouves->isEmpty()) {
-                $this->error("Point de vente « {$saisie} » introuvable dans cette entreprise. Points de vente :");
-                $this->table(['Id', 'Point de vente'], $tous->map(fn ($s) => [$s->id, $s->nom])->all());
-
-                return null;
+                $introuvables[] = $saisie;
             }
-
             $retenus = $retenus->merge($trouves);
+        }
+
+        if ($introuvables !== []) {
+            $this->warn('Introuvable dans cette entreprise : '.implode(', ', $introuvables).'. Ses points de vente :');
+            $this->table(['Id', 'Point de vente'], $tous->map(fn ($s) => [$s->id, $s->nom])->all());
+
+            // 17/12/2026 : EDEN 1 n'était pas dans l'entreprise annoncée.
+            // On montre où ce nom existe, sans rien traiter ailleurs.
+            $ailleurs = PointDeVente::where('entreprise_id', '!=', $entreprise->id)->orderBy('entreprise_id')->get()
+                ->filter(fn ($s) => collect($introuvables)->contains(fn ($saisie) => $correspond($s, $saisie)));
+            if ($ailleurs->isEmpty()) {
+                $this->warn('Aucune autre entreprise n\'a de point de vente à ce nom.');
+            } else {
+                $noms = Entreprise::whereIn('id', $ailleurs->pluck('entreprise_id')->unique())->pluck('nom', 'id');
+                $this->warn('Ce nom existe dans d\'autres entreprises (non traitées ici) :');
+                $this->table(['Id entreprise', 'Entreprise', 'Id point de vente', 'Point de vente'], $ailleurs->map(fn ($s) => [
+                    $s->entreprise_id, $noms[$s->entreprise_id] ?? '?', $s->id, $s->nom,
+                ])->values()->all());
+            }
+            $this->newLine();
+        }
+
+        if ($retenus->isEmpty()) {
+            $this->error('Aucun des points de vente demandés n\'est dans cette entreprise.');
+
+            return null;
         }
 
         return $retenus->unique('id')->values();
