@@ -2857,6 +2857,12 @@ class VenteControleur
             'parent_id' => ['required', 'uuid', Appartenance::a('ventes', 'uuid')],
             'raison' => ['required', 'string', 'max:255'],
             'items' => ['required', 'array'],
+            // L'article d'une ligne ajoutée à l'avoir doit être de l'entreprise
+            // connectée (17/12/2026) : celui d'une autre entrait en stock chez
+            // elle, au coût de sa propre sortie, que l'écran révélait.
+            'items.*.produit_id' => ['nullable', 'integer', Appartenance::a('produits')],
+        ], [
+            'items.*.produit_id.exists' => 'Un article de l\'avoir est inconnu.',
         ]);
 
         $parent = Vente::where('uuid', $request->parent_id)->firstOrFail();
@@ -2967,9 +2973,12 @@ class VenteControleur
                     $produitId = $itemData['produit_id'] ?? null;
                     $libelle = $itemData['libelle_virtuel'] ?? 'Article';
 
+                    // Cloisonné ici aussi : l'article se cherche dans
+                    // l'entreprise de la facture, jamais par son seul numéro.
                     $produit = null;
                     if ($produitId) {
-                        $produit = \App\Modules\Admin\Modeles\Produit::find($produitId);
+                        $produit = \App\Modules\Admin\Modeles\Produit::where('entreprise_id', $parent->pointDeVente->entreprise_id)
+                            ->findOrFail($produitId);
                     }
 
                     $tvaRate = (floatval($itemData['taux_tva'] ?? 18.0)) / 100;
