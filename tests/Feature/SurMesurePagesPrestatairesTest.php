@@ -132,8 +132,12 @@ class SurMesurePagesPrestatairesTest extends TestCase
     public function test_la_file_comptaflow_bloquee_se_voit_et_un_envoi_abandonne_passe_en_echec(): void
     {
         config(['queue.default' => 'database']);
-        DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'available_at' => now()->subMinutes(20)->timestamp, 'created_at' => now()->subMinutes(20)->timestamp]);
+        // Une vraie tâche de déversement de l'entreprise (ANO-SF-04 : un
+        // payload quelconque ne compte plus).
+        \App\Jobs\MettreEnFileDeversementComptaflow::dispatch($this->salon->id);
+        DB::table('jobs')->update(['available_at' => now()->subMinutes(20)->timestamp, 'created_at' => now()->subMinutes(20)->timestamp]);
         $this->assertTrue(DeversementHistoriqueService::etatDeLaFile()['bloquee']);
+        $this->assertTrue(DeversementHistoriqueService::etatDeLaFile($this->salon)['bloquee']);
 
         $operation = \App\Modules\Admin\Modeles\Operation::forceCreate(['entreprise_id' => $this->salon->id, 'date_operation' => now()->toDateString(),
             'type_operation' => 'OD', 'code_journal' => 'OD', 'numero_saisie' => 'OD-1']);
