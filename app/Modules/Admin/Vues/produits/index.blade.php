@@ -408,6 +408,69 @@
 </div>
 {{-- /vue-tableau --}}
 
+{{-- Articles archivés (17/12/2026) : l'inventaire et les entrées les gardent
+     tant qu'ils portent du stock ; ils se retrouvent ici, et un clic les
+     remet au catalogue. --}}
+@if($produits_archives->total() > 0)
+<div class="card" id="articles-archives" style="margin-top:24px; padding:0; overflow:hidden;">
+    <div style="padding:14px 16px; border-bottom:1px solid var(--border);">
+        <h3 style="margin:0; font-size:15px;"><i class="fas fa-archive"></i> Articles archivés ({{ $produits_archives->total() }})</h3>
+        <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-3);">
+            Un article archivé ne se vend plus et ne figure plus au catalogue. S'il lui reste du stock, il apparaît encore en inventaire et dans les entrées.
+        </p>
+    </div>
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Référence</th>
+                    <th>Désignation</th>
+                    <th>Catégorie</th>
+                    <th>Stock</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($produits_archives as $a)
+                @php
+                    $numA = $siteDuNumero ? $a->numeroAuSite((int) $siteDuNumero) : null;
+                    $qteA = $siteDuCatalogue ? $a->stockSur((int) $siteDuCatalogue) : (float) $a->stocks->sum('quantite_disponible');
+                @endphp
+                <tr>
+                    <td style="font-family:monospace; font-size:12px; color:var(--text-3);">
+                        {{ $a->reference }}
+                        @if($numA)
+                            <span style="display:inline-block; margin-left:6px; background:var(--bg3); color:var(--primary); font-weight:700; font-size:10.5px; padding:1px 6px; border-radius:6px;">N° {{ $numA }}</span>
+                        @endif
+                    </td>
+                    <td style="font-weight:600;">{{ $a->nom }}</td>
+                    <td>{{ $a->category?->nom ?? '—' }}</td>
+                    <td>
+                        @if(!$a->estStockable()) —
+                        @else
+                            @qte($qteA) {{ $a->unite }}
+                            @if($qteA != 0)
+                                <span class="badge badge-warning" style="margin-left:4px;">Encore en stock</span>
+                            @endif
+                        @endif
+                    </td>
+                    <td>
+                        <form method="POST" action="{{ route('admin.produits.archiver', $a) }}" style="display:inline; margin:0;">
+                            @csrf @method('PATCH')
+                            <button type="submit" class="btn btn-outline btn-sm" title="Remettre au catalogue">
+                                <i class="fas fa-rotate-left"></i> Remettre au catalogue
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+        <div style="padding: 0 16px;">{{ $produits_archives->links() }}</div>
+    </div>
+</div>
+@endif
+
 {{-- Modal Nouveau Produit --}}
 <div class="modal-overlay" id="modalNouveauProduit">
     <div class="modal" style="max-width:600px;">
