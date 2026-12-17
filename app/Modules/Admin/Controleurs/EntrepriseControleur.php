@@ -319,6 +319,17 @@ class EntrepriseControleur
             'ncc.regex'                   => 'Le NCC doit être composé de 7 chiffres ou lettres suivis d\'une lettre.',
         ]);
 
+        // Le nom reste unique sur la plateforme, comme à l'inscription.
+        // Sans ce contrôle, un nom déjà pris finissait sur une erreur SQL
+        // de l'index unique (17/12/2026).
+        $request->merge(['nom' => preg_replace('/\s+/u', ' ', trim((string) $request->input('nom')))]);
+        if ($request->input('nom') === Entreprise::NOM_PROVISOIRE
+            || Entreprise::nomDejaPris((string) $request->input('nom'), $entreprise->id)) {
+            return redirect()->back()->withInput()->withErrors([
+                'nom' => 'Une entreprise portant ce nom existe déjà. Vérifiez le nom saisi ou ajoutez un complément (ville, forme juridique).',
+            ]);
+        }
+
         $data = $request->only([
             'comptaflow_mode_deversement',
             'comptabilite_stock_active',
@@ -759,13 +770,24 @@ class EntrepriseControleur
 
         $user = Auth::user();
         if ($user && $user->entreprise) {
+            $nom = preg_replace('/\s+/u', ' ', trim((string) $request->nom_entreprise));
+
+            // Le nom choisi doit être libre, comme à l'inscription. Sans ce
+            // contrôle, un nom déjà pris finissait sur une erreur SQL de
+            // l'index unique (17/12/2026).
+            if ($nom === Entreprise::NOM_PROVISOIRE || Entreprise::nomDejaPris($nom, $user->entreprise->id)) {
+                return redirect()->back()->withInput()->withErrors([
+                    'nom_entreprise' => 'Une entreprise portant ce nom existe déjà. Vérifiez le nom saisi ou ajoutez un complément (ville, forme juridique).',
+                ]);
+            }
+
             $user->entreprise->update([
-                'nom' => trim($request->nom_entreprise)
+                'nom' => $nom,
             ]);
             
             // Log de l'action
             $this->journaliser('onboarding_entreprise_nom', 'Entreprise', $user->entreprise->id, null, [
-                'nouveau_nom'   => trim($request->nom_entreprise)
+                'nouveau_nom'   => $nom,
             ]);
 
 
