@@ -119,6 +119,15 @@ class Entreprise extends Model
         'facture_autres_mentions',
     ];
 
+    /**
+     * La clé de liaison Comptaflow ne sort jamais en JSON (17/12/2026) : la
+     * liste des entreprises de la plateforme la déchiffrait dans le code de
+     * la page (fenêtre de détails), pour chaque entreprise liée. Les clés
+     * FNE (`FneCredential`) et celles des passerelles de paiement étaient
+     * déjà ainsi gardées.
+     */
+    protected $hidden = ['comptaflow_sync_key'];
+
     protected $casts = [
         'corbeille_le'       => 'datetime',
         'secteur_activite'   => 'array',
