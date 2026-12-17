@@ -87,6 +87,17 @@ class PointDeVenteApiControleur
             ], 403);
         }
 
+        // Un membre affecté à un site n'en change pas, par l'API pas plus que
+        // par l'écran (17/12/2026) : la règle n'était posée que côté web, et
+        // un responsable de point de vente retenait par le mobile le site de
+        // son choix.
+        if (Auth::user()->estAffecteAUnSite() && (int) Auth::user()->point_de_vente_id !== (int) $pdv->id) {
+            return response()->json([
+                'statut' => 'erreur',
+                'message' => 'Vous êtes affecté à un point de vente : votre activité reste limitée à celui-ci.',
+            ], 403);
+        }
+
         session(['point_de_vente_actif_id' => $pdv->id, 'point_de_vente_actif_nom' => $pdv->nom]);
 
         // Comme sur l'écran : le choix survit à la déconnexion. Sans quoi
