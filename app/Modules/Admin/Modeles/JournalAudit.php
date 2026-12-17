@@ -34,6 +34,42 @@ class JournalAudit extends Model
         'created_at'      => 'datetime',
     ];
 
+    /**
+     * Les secrets qui n'entrent pas au journal (17/12/2026).
+     *
+     * La modification d'un membre du personnel journalisait l'état avant et
+     * après, mot de passe compris : l'empreinte de l'ancien et du nouveau
+     * mot de passe restait lisible à l'écran du journal. Le journal garde
+     * qu'ils ont changé, jamais leur valeur.
+     */
+    public const SECRETS = ['password', 'mot_de_passe', 'remember_token', 'jeton_api', 'token', 'fne_mot_de_passe',
+        'comptaflow_sync_key', 'cle_reelle', 'cle_test', 'secret', 'api_key', 'cle_api'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $ligne) {
+            foreach (['ancienne_valeur', 'nouvelle_valeur'] as $champ) {
+                if (is_array($ligne->{$champ})) {
+                    $ligne->{$champ} = self::masquer($ligne->{$champ});
+                }
+            }
+        });
+    }
+
+    /** Remplace la valeur des secrets, à toute profondeur, par « (masqué) ». */
+    public static function masquer(array $valeurs): array
+    {
+        foreach ($valeurs as $cle => $valeur) {
+            if (is_string($cle) && in_array(strtolower($cle), self::SECRETS, true)) {
+                $valeurs[$cle] = $valeur === null || $valeur === '' ? $valeur : '(masqué)';
+            } elseif (is_array($valeur)) {
+                $valeurs[$cle] = self::masquer($valeur);
+            }
+        }
+
+        return $valeurs;
+    }
+
     public function utilisateur()
     {
         return $this->belongsTo(\App\Modules\Authentification\Modeles\Utilisateur::class, 'utilisateur_id');
