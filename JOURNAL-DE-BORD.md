@@ -13106,3 +13106,7 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 - **Inventaire et entrée** : un archivé porte la mention « Archivé » / « (archivé, hors catalogue) ».
 - **Commande** `selflow:produits-hors-catalogue {entreprise} --site=… [--appliquer]` : rejoue la requête du catalogue, liste ce que le site porte (quantité ou mouvements) et que le catalogue ne rend pas, avec la cause ; relève les références vides ou en double et les N° de site manquants ou en double. Simulation par défaut. `--appliquer` (une transaction) : archivé encore en stock remis actif, statut inconnu remis actif, fiche référencée et numérotée, fiche créée d'après le dernier mouvement (quantité et CUMP repris tels quels), nouvelle référence pour un doublon (le plus ancien garde la sienne), N° suivant du site. Un archivé sans stock reste rangé ; un article d'une autre entreprise ou supprimé est seulement signalé. Quantités et prix jamais modifiés ni arrondis.
 - Tests : `ProduitsHorsCatalogueTest` (4).
+
+### 17/12/2026 (suite) — Point de vente introuvable (branche `produits-hors-catalogue-sites-introuvables`)
+- Sur le serveur, l'entreprise 28 n'a que ABENGOUROU (42) et MBATTO (53) : « EDEN 1 » n'y est pas.
+- `selflow:produits-hors-catalogue` ne s'arrête plus sur un point de vente introuvable : elle le signale, montre dans quelle(s) autre(s) entreprise(s) ce nom existe (sans rien y traiter) et continue avec les points de vente trouvés. Elle échoue seulement si aucun n'est trouvé.

@@ -183,6 +183,29 @@ class ProduitsHorsCatalogueTest extends TestCase
             ->expectsOutputToContain('GLOIRE DISTRIBUSTION SARL 2');
     }
 
+    public function test_point_de_vente_d_une_autre_entreprise_est_signale_et_les_autres_sont_traites(): void
+    {
+        $this->eden->delete();
+        $soeur = Entreprise::create(['nom' => 'LA GLOIRE DISTRIBUTION 2', 'modules_actifs' => ['principal']]);
+        PointDeVente::create(['entreprise_id' => $soeur->id, 'nom' => 'EDEN 1', 'ville' => 'EDEN', 'commune' => 'Centre']);
+
+        $p = $this->article('RIZ 25KG', 'RI-00001', ['statut' => 'archive']);
+        $this->fiche($p, $this->mbatto, 4, true, 1);
+
+        $this->artisan('selflow:produits-hors-catalogue', ['entreprise' => (string) $this->entreprise->id, '--site' => ['MBATTO', 'EDEN 1']])
+            ->assertSuccessful()
+            ->expectsOutputToContain('Introuvable dans cette entreprise : EDEN 1')
+            ->expectsOutputToContain('LA GLOIRE DISTRIBUTION 2')
+            ->expectsOutputToContain('RIZ 25KG')
+            ->expectsOutputToContain('Bilan : 1 article(s) absent(s) du catalogue');
+
+        // Rien n'est écrit en simulation.
+        $this->assertSame('archive', $p->fresh()->statut);
+
+        $this->artisan('selflow:produits-hors-catalogue', ['entreprise' => (string) $this->entreprise->id, '--site' => ['EDEN 1']])
+            ->assertFailed();
+    }
+
     public function test_le_catalogue_montre_les_archives_du_site_et_cherche_par_numero(): void
     {
         $utilisateur = \App\Modules\Authentification\Modeles\Utilisateur::create([
