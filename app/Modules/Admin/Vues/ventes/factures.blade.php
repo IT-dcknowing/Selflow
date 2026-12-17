@@ -428,7 +428,7 @@
                     <th style="white-space: nowrap;">Date d’enregistrement</th>
                     <th style="white-space: nowrap;">Client</th>
                     <th style="white-space: nowrap;">Point de vente</th>
-                    <th style="white-space: nowrap;">HT</th>
+                    <th style="white-space: nowrap;" title="HT après remise, comme la TVA et le TTC">HT</th>
                     <th style="white-space: nowrap;">TVA</th>
                     <th style="white-space: nowrap;" title="Timbre de quittance (règlement en espèces), retenu par la DGI">Timbre</th>
                     <th style="white-space: nowrap;" title="HT + TVA. Le net à payer (timbre et taxes compris) est indiqué dessous.">TTC</th>
@@ -504,8 +504,14 @@
                         @endif</td>
                     <td style="font-weight:500; color:var(--text-2); white-space: nowrap;"><i class="fas fa-store" style="font-size:11px; margin-right:4px;"></i>{{ $vente->pointDeVente->nom }}</td>
                     @php
-                        // La colonne HT : sous-total HT brut de la facture.
-                        $montantHtLigne = $vente->montant_ht ?? ($vente->montant_ttc - ($vente->montant_tva ?? 0));
+                        // La colonne HT : le HT net de la remise globale
+                        // (ANO-SF-05, 17/12/2026). `montant_ht` est enregistré
+                        // avant elle, quand la TVA et le TTC de la ligne sont
+                        // déjà nets : la colonne ne se recoupait pas avec ses
+                        // voisines. La base ne change pas.
+                        $montantHtLigne = $vente->montant_ht !== null
+                            ? max(0, (float) $vente->montant_ht - (float) ($vente->remise ?? 0))
+                            : (float) $vente->montant_ttc - (float) ($vente->montant_tva ?? 0);
                         // La colonne TTC doit afficher le NET À PAYER réel :
                         // TTC + timbre de quittance. Sans le timbre, la liste
                         // annonce 6 000 F là où le client paie 6 100 F.
@@ -513,7 +519,7 @@
                         $netAPayerLigne = $vente->montant_ttc + ($vente->montant_autres_taxes ?? 0) + $timbreLigne;
                     @endphp
                     <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">
-                        {{ number_format($montantHtLigne, 0, ',', ' ') }} F
+                        @montant($montantHtLigne) F
                     </td>
                     {{-- 02/12/2026 : chaque montant à sa place. La TVA vient des
                          lignes (0 quand il n'y en a pas) ; le timbre a sa colonne
