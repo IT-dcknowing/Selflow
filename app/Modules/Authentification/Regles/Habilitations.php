@@ -733,8 +733,8 @@ class Habilitations
         'admin.pdv.activer'           => 'Choisir le point de vente sur lequel on travaille (20/10/2026) : le contrôleur vérifie que le site est de l\'entreprise, et un membre affecté ne quitte pas le sien.',
         'admin.periods.switch'        => 'Choisir la période affichée ne donne accès à aucun écran de plus : chaque écran garde son propre contrôle.',
         'admin.onboarding.entreprise_nom' => 'Étape de la première configuration, avant qu\'aucune habilitation ne soit posée.',
-        'admin.abonnement.choisir'    => 'Les offres d\'abonnement de sa propre entreprise, juste après l\'inscription (15/10/2026) : la route est réservée au rôle admin.',
-        'admin.abonnement.renouveler' => 'Renouveler l\'offre de sa propre entreprise (route réservée au rôle admin).',
+        'admin.abonnement.choisir'    => 'Les offres d\'abonnement de sa propre entreprise, juste après l\'inscription (15/10/2026) : la route est réservée à l\'administrateur, délégués exclus (`admin.titulaire`).',
+        'admin.abonnement.renouveler' => 'Renouveler l\'offre de sa propre entreprise (route réservée à l\'administrateur, délégués exclus).',
         'admin.abonnement.enregistrer' => 'Retenir l\'offre de sa propre entreprise ; ses limites viennent de l\'offre, jamais du formulaire.',
         'admin.abonnement.etat'       => 'Où en est l\'abonnement de sa propre entreprise (22/10/2026) : la fenêtre « En attente de confirmation » le lit pour se recharger ; ne rend qu\'un statut.',
         'admin.abonnement.confirmation_vue' => 'Marquer « Abonnement confirmé » comme lu, pour sa propre entreprise (22/10/2026).',
@@ -882,10 +882,73 @@ class Habilitations
     }
 
     /**
-     * Les routes `caissier.` sont les mêmes écrans que les routes `admin.`.
+     * L'écran web auquel chaque route de l'API mobile équivaut (17/12/2026).
+     *
+     * L'API ne vérifiait que le rôle : un délégué y faisait tout ce que
+     * l'écran lui refuse. Chaque route d'API exige désormais le droit de son
+     * écran. Une route d'API absente de cette table n'est classée nulle part,
+     * et donc refusée à tout délégué.
+     *
+     * Le règlement d'une facture (`modifier_statut`) enregistre un
+     * encaissement ou un décaissement : c'est l'écran des règlements.
+     *
+     * @var array<string, string>
+     */
+    public const API = [
+        'api.admin.tableau_de_bord'             => 'admin.tableau_de_bord',
+        'api.admin.ventes.donnees_formulaire'   => 'admin.ventes.nouvelle',
+        'api.admin.ventes.enregistrer'          => 'admin.ventes.enregistrer',
+        'api.admin.ventes.factures'             => 'admin.ventes.factures',
+        'api.admin.ventes.devis'                => 'admin.ventes.factures',
+        'api.admin.ventes.commandes'            => 'admin.ventes.factures',
+        'api.admin.ventes.details'              => 'admin.ventes.factures.details',
+        'api.admin.ventes.modifier_statut'      => 'admin.comptabilite.enregistrer_reglement',
+        'api.admin.achats.donnees_formulaire'   => 'admin.achats.nouveau',
+        'api.admin.achats.enregistrer'          => 'admin.achats.enregistrer',
+        'api.admin.achats.factures'             => 'admin.achats.factures',
+        'api.admin.achats.details'              => 'admin.achats.imprimer',
+        'api.admin.achats.modifier_statut'      => 'admin.comptabilite.enregistrer_reglement',
+        'api.admin.stock.index'                 => 'admin.stock.index',
+        'api.admin.stock.mouvements'            => 'admin.stock.mouvements',
+        'api.admin.tresorerie.encaissements'    => 'admin.tresorerie.encaissements',
+        'api.admin.tresorerie.decaissements'    => 'admin.tresorerie.decaissements',
+        'api.admin.tresorerie.journal'          => 'admin.tresorerie.journal',
+        'api.admin.tresorerie.codes_journaux'   => 'admin.tresorerie.codes_journaux',
+        'api.admin.tresorerie.creer_code_journal'     => 'admin.tresorerie.creer_code_journal',
+        'api.admin.tresorerie.supprimer_code_journal' => 'admin.tresorerie.supprimer_code_journal',
+        'api.admin.banques.creer'               => 'admin.banques.creer',
+        'api.admin.pdv.index'                   => 'admin.pdv.index',
+        'api.admin.pdv.creer'                   => 'admin.pdv.creer',
+        'api.admin.pdv.activer'                 => 'admin.pdv.activer',
+        'api.admin.pdv.activer_apercu'          => 'admin.pdv.activer_apercu',
+        'api.admin.pdv.desactiver_apercu'       => 'admin.pdv.desactiver_apercu',
+        'api.admin.personnel.index'             => 'admin.personnel.index',
+        'api.admin.personnel.creer'             => 'admin.personnel.creer',
+        'api.admin.personnel.details'           => 'admin.personnel.details',
+        'api.admin.personnel.modifier'          => 'admin.personnel.modifier',
+        'api.admin.personnel.statut'            => 'admin.personnel.statut',
+        'api.admin.personnel.supprimer'         => 'admin.personnel.supprimer',
+        'api.admin.produits.index'              => 'admin.produits.index',
+        'api.admin.produits.creer'              => 'admin.produits.creer',
+        'api.admin.produits.modifier'           => 'admin.produits.modifier',
+        'api.admin.clients.index'               => 'admin.clients.index',
+        'api.admin.clients.creer'               => 'admin.clients.creer',
+        'api.admin.fournisseurs.index'          => 'admin.fournisseurs.index',
+        'api.admin.fournisseurs.creer'          => 'admin.fournisseurs.creer',
+        'api.admin.entreprise.parametres'       => 'admin.entreprise.parametres',
+        'api.admin.entreprise.parametres.enregistrer' => 'admin.entreprise.parametres.enregistrer',
+    ];
+
+    /**
+     * Les routes `caissier.` sont les mêmes écrans que les routes `admin.`,
+     * et chaque route de l'API mobile équivaut à l'écran que `API` lui donne.
      */
     public static function normaliser(string $nomRoute): string
     {
+        if (str_starts_with($nomRoute, 'api.')) {
+            return self::API[$nomRoute] ?? $nomRoute;
+        }
+
         return str_starts_with($nomRoute, 'caissier.')
             ? 'admin.' . substr($nomRoute, strlen('caissier.'))
             : $nomRoute;

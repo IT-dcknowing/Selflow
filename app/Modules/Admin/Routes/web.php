@@ -681,8 +681,10 @@ Route::prefix('admin/visite')
 // configure n'a aucun module actif, et le middleware la rejetterait de son
 // propre parcours de configuration.
 // ───────────────────────────────────────────────────────────────────────
+// Réservé à l'administrateur (17/12/2026) : `role:admin` laisse passer les
+// délégués, et le parcours ouvre ou ferme les modules du dossier.
 Route::prefix('admin/souscription')
-    ->middleware(['auth', 'role:admin', 'abonnement.actif'])
+    ->middleware(['auth', 'role:admin', 'admin.titulaire', 'abonnement.actif'])
     ->name('admin.souscription.')
     ->group(function () {
         Route::get('/', [\App\Modules\Admin\Controleurs\SouscriptionControleur::class, 'index'])->name('index');
@@ -695,8 +697,9 @@ Route::prefix('admin/souscription')
 // choix pour l'entreprise juste inscrite.
 // ───────────────────────────────────────────────────────────────────────
 Route::get('/offres', [\App\Modules\Admin\Controleurs\AbonnementControleur::class, 'vitrine'])->name('offres');
+// Changer d'offre engage l'entreprise : l'administrateur seul (17/12/2026).
 Route::prefix('admin/abonnement')
-    ->middleware(['auth', 'role:admin'])
+    ->middleware(['auth', 'role:admin', 'admin.titulaire'])
     ->name('admin.abonnement.')
     ->group(function () {
         Route::get('/', [\App\Modules\Admin\Controleurs\AbonnementControleur::class, 'choisir'])->name('choisir');

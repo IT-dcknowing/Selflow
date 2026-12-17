@@ -183,7 +183,6 @@
                     <div class="form-group">
                         <label class="form-label" style="font-weight:600;">Rôle de l'utilisateur</label>
                         <select name="role" id="modal_role" class="form-control" required style="border-radius:8px;">
-                            <option value="superadmin">SuperAdmin</option>
                             <option value="admin">Administrateur</option>
                             <option value="admin_secondaire">Administrateur Secondaire</option>
                             <option value="responsable_pdv">Responsable Point de Vente</option>

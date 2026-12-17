@@ -67,9 +67,17 @@ class ConnexionApiControleur
             'jeton_api' => hash('sha256', $jeton)
         ]);
 
+        // Le jeton expire (17/12/2026) : il n'avait pas d'échéance.
+        $expireLe = null;
+        if (Utilisateur::expirationDuJetonApiEnPlace()) {
+            $expireLe = now()->addDays(Utilisateur::DUREE_JETON_API_JOURS);
+            $utilisateur->forceFill(['jeton_api_expire_le' => $expireLe])->save();
+        }
+
         return response()->json([
             'statut' => 'succes',
             'token' => $jeton,
+            'token_expire_le' => $expireLe?->toIso8601String(),
             'utilisateur' => [
                 'id' => $utilisateur->id,
                 'nom' => $utilisateur->nom,
@@ -108,6 +116,9 @@ class ConnexionApiControleur
             $utilisateur->update([
                 'jeton_api' => null
             ]);
+            if (Utilisateur::expirationDuJetonApiEnPlace()) {
+                $utilisateur->forceFill(['jeton_api_expire_le' => null])->save();
+            }
         }
 
         return response()->json([

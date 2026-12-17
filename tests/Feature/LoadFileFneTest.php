@@ -27,7 +27,8 @@ use Tests\TestCase;
  * Les trois règles qui gouvernent l'écriture :
  *
  * 1. **Le NCC vient du nom du fichier** (`NCC_AAAAMMJJ.<ext>`) et se retrouve
- *    dans chaque ligne enregistrée. Aucun login n'est vérifié.
+ *    dans chaque ligne enregistrée. Il doit être celui de l'entreprise
+ *    connectée (17/12/2026) ; aucun autre login n'est vérifié.
  * 2. **Une ligne qui existe est mise à jour**, jamais dupliquée. La fiche
  *    n'existe qu'une fois par NCC ; un point de facturation, une fois par NCC
  *    et par nom.
@@ -46,7 +47,7 @@ class LoadFileFneTest extends TestCase
         parent::setUp();
 
         // Un utilisateur connecté : la route vit dans l'espace admin. Son
-        // entreprise ne sert à rien d'autre — `LoadFileFne` ne la regarde pas.
+        // entreprise donne le seul NCC accepté (17/12/2026).
         $entreprise = Entreprise::create([
             'nom' => 'DC-KNOWING CGA', 'regime_imposition' => 'RNI', 'adresse' => 'Abidjan',
             'rccm' => 'CI-ABJ-2026-B-01111', 'ncc' => self::NCC, 'gerant_fonction' => 'Gérant',
@@ -184,23 +185,44 @@ class LoadFileFneTest extends TestCase
     }
 
     /**
-     * Deux NCC, deux jeux de lignes : la mise à jour ne franchit pas le NCC.
+     * **Le NCC du fichier doit être celui de l'entreprise connectée**
+     * (17/12/2026). Renommer un relevé au NCC d'une autre entreprise écrasait
+     * sa fiche du portail et ses points de facturation : il est refusé, et rien
+     * n'est écrit ni déposé.
      */
-    public function test_un_autre_ncc_ecrit_ses_propres_lignes(): void
+    public function test_un_releve_au_ncc_d_une_autre_entreprise_est_refuse(): void
     {
-        $this->post(route('admin.pdv.load_file_fne'), [
-            'fichier_fne' => $this->unClasseur('1864699A_20260831.xlsx', ['FACTURATION SIEGE']),
-        ])->assertSessionHas('succes');
+        $voisine = Entreprise::create(['nom' => 'Voisine', 'ncc' => '9999999Z']);
 
         $this->post(route('admin.pdv.load_file_fne'), [
             'fichier_fne' => $this->unClasseur('9999999Z_20260831.xlsx', ['FACTURATION SIEGE']),
-        ])->assertSessionHas('succes');
+        ])->assertSessionHas('erreur', fn ($m) => str_contains($m, '9999999Z') && str_contains($m, self::NCC));
 
-        $this->assertSame(2, PortailFnePointFacturation::count());
-        $this->assertEqualsCanonicalizing(
-            [self::NCC, '9999999Z'],
-            PortailFnePointFacturation::pluck('login')->all()
-        );
+        $this->post(route('admin.pdv.load_file_fne'), [
+            'fichier_fne' => $this->uneFiche('9999999Z_20260831.json'),
+        ])->assertSessionHas('erreur');
+
+        $this->assertSame(0, PortailFnePointFacturation::count());
+        $this->assertSame(0, PortailFneFiche::count());
+        $this->assertFalse(is_dir($this->dossier . DIRECTORY_SEPARATOR . '9999999Z'));
+        $this->assertSame(0, PointDeVente::where('entreprise_id', $voisine->id)->count());
+
+        // Le sien passe toujours.
+        $this->post(route('admin.pdv.load_file_fne'), [
+            'fichier_fne' => $this->unClasseur('1864699A_20260831.xlsx', ['FACTURATION SIEGE']),
+        ])->assertSessionHas('succes');
+        $this->assertSame([self::NCC], PortailFnePointFacturation::pluck('login')->all());
+    }
+
+    public function test_sans_ncc_d_entreprise_le_releve_est_refuse(): void
+    {
+        auth()->user()->entreprise->update(['ncc' => null]);
+
+        $this->post(route('admin.pdv.load_file_fne'), [
+            'fichier_fne' => $this->unClasseur('1864699A_20260831.xlsx', ['FACTURATION SIEGE']),
+        ])->assertSessionHas('erreur');
+
+        $this->assertSame(0, PortailFnePointFacturation::count());
     }
 
     public function test_le_fichier_est_depose_dans_un_dossier_qui_porte_le_ncc(): void

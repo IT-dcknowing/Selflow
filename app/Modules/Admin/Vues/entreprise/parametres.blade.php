@@ -921,7 +921,7 @@
                             </div>
                         @endif
                         <input type="file" name="logo" id="logo" class="form-control"
-                            accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp" style="margin-top:8px;">
+                            accept="image/png,image/jpeg,image/jpg,image/webp" style="margin-top:8px;">
                         <small style="color:var(--text-3);font-size:11px;">PNG, JPG ou SVG · Max 2 Mo. Ce logo apparaît en
                             haut à gauche des factures.</small>
                     </div>
