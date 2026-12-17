@@ -13150,3 +13150,7 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 ### 17/12/2026 (suite) — Point de vente introuvable (branche `produits-hors-catalogue-sites-introuvables`)
 - Sur le serveur, l'entreprise 28 n'a que ABENGOUROU (42) et MBATTO (53) : « EDEN 1 » n'y est pas.
 - `selflow:produits-hors-catalogue` ne s'arrête plus sur un point de vente introuvable : elle le signale, montre dans quelle(s) autre(s) entreprise(s) ce nom existe (sans rien y traiter) et continue avec les points de vente trouvés. Elle échoue seulement si aucun n'est trouvé.
+
+### 17/12/2026 (suite) — Retrouver un point de vente renommé (branche `chercher-point-de-vente`)
+- Le client parle d'« EDEN 1 », que l'entreprise 28 n'a plus sous ce nom (renommé selon l'utilisateur).
+- Nouvelle commande en lecture seule `selflow:chercher-point-de-vente "EDEN 1" --entreprise=28` : cherche le nom dans le nom, la ville, la commune et le responsable de tous les points de vente, dans le journal d'audit (ancien et nouveau nom), et liste les points de vente de l'entreprise avec leur activité (fiches de stock, mouvements, dernier mouvement).
