@@ -419,15 +419,18 @@
 
 {{-- Options produits pour JS --}}
 <script>
+{{-- Le nom et la référence sont échappés ici (17/12/2026) : le script les
+     place tels quels dans le HTML des lignes (innerHTML), et un nom d'article
+     piégé y devenait du code exécuté chez celui qui saisit l'achat. --}}
 const produits = {!! json_encode($produits->map(function($p) {
     return [
         'id' => $p->id,
-        'nom' => $p->nom,
+        'nom' => e($p->nom),
         'prix' => $p->prix_achat,
         // Le taux du catalogue : c'est celui que le serveur applique, et
         // l'ecran doit annoncer le meme total que la piece enregistree.
         'tva' => (float) ($p->taux_tva ?? 0),
-        'ref' => $p->reference
+        'ref' => e($p->reference)
     ];
 })->toArray()) !!};
 let idx = 0;

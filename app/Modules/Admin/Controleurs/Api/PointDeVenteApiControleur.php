@@ -2,7 +2,9 @@
 
 namespace App\Modules\Admin\Controleurs\Api;
 
+use App\Modules\Admin\Controleurs\PointDeVenteControleur;
 use App\Modules\Admin\Modeles\PointDeVente;
+use App\Modules\Admin\Services\CacheService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -59,12 +61,20 @@ class PointDeVenteApiControleur
             ], 400);
         }
 
+        // Les mêmes gardes que l'écran (17/12/2026) : un nom déjà pris faisait
+        // tomber l'API en erreur 500 sur l'index unique, et la commune omise
+        // aussi (elle est obligatoire en base).
+        if ($refus = PointDeVenteControleur::doublon($entreprise->id, (string) $request->nom, null, $request->boolean('confirmer_distinct'))) {
+            return response()->json(['statut' => 'erreur', 'message' => $refus, 'doublon_possible' => true], 422);
+        }
+
         $pdv = PointDeVente::create(array_merge(
             $request->only(['nom', 'ville', 'commune', 'responsable', 'telephone']),
-            ['entreprise_id' => $entreprise->id, 'statut' => 'Ouvert']
+            ['commune' => (string) $request->input('commune', ''), 'entreprise_id' => $entreprise->id, 'statut' => 'Ouvert']
         ));
 
         $pdv->initialiserLesFichesDeStock();
+        CacheService::invaliderPointsDeVente($entreprise->id);
 
         return response()->json([
             'statut' => 'succes',
@@ -84,6 +94,17 @@ class PointDeVenteApiControleur
             return response()->json([
                 'statut' => 'erreur',
                 'message' => 'Accès non autorisé.'
+            ], 403);
+        }
+
+        // Un membre affecté à un site n'en change pas, par l'API pas plus que
+        // par l'écran (17/12/2026) : la règle n'était posée que côté web, et
+        // un responsable de point de vente retenait par le mobile le site de
+        // son choix.
+        if (Auth::user()->estAffecteAUnSite() && (int) Auth::user()->point_de_vente_id !== (int) $pdv->id) {
+            return response()->json([
+                'statut' => 'erreur',
+                'message' => 'Vous êtes affecté à un point de vente : votre activité reste limitée à celui-ci.',
             ], 403);
         }
 

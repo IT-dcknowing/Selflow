@@ -145,6 +145,23 @@ class SuperadminTracabiliteControleur
     }
 
     /**
+     * Une date de filtre, ou rien si elle ne se lit pas (17/12/2026) : une
+     * valeur quelconque dans « du » ou « au » faisait tomber l'écran en
+     * erreur 500 au lieu d'être ignorée.
+     */
+    private static function dateLue(mixed $valeur): ?string
+    {
+        if (! is_string($valeur) || trim($valeur) === '') {
+            return null;
+        }
+        try {
+            return \Illuminate\Support\Carbon::parse($valeur)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * La traçabilité par entreprise (16/10/2026) : tout ce qui se fait —
      * création, modification, suppression — qui l'a fait, quand, et d'où.
      */
@@ -158,8 +175,8 @@ class SuperadminTracabiliteControleur
             ->when($request->filled('type'), fn ($q) => $q->where('action', 'like', $request->string('type') . '%'))
             ->when($request->filled('q') && \App\Support\Structure::aColonne('journal_audit', 'description'),
                 fn ($q) => $q->where('description', 'like', '%' . $request->string('q') . '%'))
-            ->when($request->filled('du'), fn ($q) => $q->whereDate('created_at', '>=', $request->date('du')))
-            ->when($request->filled('au'), fn ($q) => $q->whereDate('created_at', '<=', $request->date('au')))
+            ->when(self::dateLue($request->input('du')), fn ($q, $du) => $q->whereDate('created_at', '>=', $du))
+            ->when(self::dateLue($request->input('au')), fn ($q, $au) => $q->whereDate('created_at', '<=', $au))
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();

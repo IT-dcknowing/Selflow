@@ -169,6 +169,8 @@ class PasswordResetControleur extends Controller
         $utilisateur->update([
             'password' => Hash::make($request->password),
         ]);
+        // Le mot de passe repris, les accès ouverts avec l'ancien se ferment.
+        $utilisateur->revoquerLesAccesOuverts();
 
         // Supprimer le jeton
         DB::table('password_reset_tokens')->where('email', $request->email)->delete();

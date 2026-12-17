@@ -29,8 +29,13 @@ class ConnexionApiControleur
 
         // Protection contre brute force
         $cleThrottling = $this->cléThrottling($request);
-        if (RateLimiter::tooManyAttempts($cleThrottling, 5)) {
-            $secondes = RateLimiter::availableIn($cleThrottling);
+        // Même second compteur que l'écran (17/12/2026) : par poste seul, il
+        // arrête l'essai d'un mot de passe sur de nombreuses adresses.
+        $clePoste = 'connexion-poste|' . $request->ip();
+        $bloque = RateLimiter::tooManyAttempts($clePoste, \App\Modules\Authentification\Controleurs\ConnexionControleur::ECHECS_PAR_POSTE)
+            ? $clePoste : (RateLimiter::tooManyAttempts($cleThrottling, 5) ? $cleThrottling : null);
+        if ($bloque !== null) {
+            $secondes = RateLimiter::availableIn($bloque);
             return response()->json([
                 'statut' => 'erreur',
                 'message' => sprintf('Trop de tentatives de connexion. Veuillez réessayer dans %d secondes.', $secondes)
@@ -42,6 +47,7 @@ class ConnexionApiControleur
 
         if (!$utilisateur || !Hash::check($request->password, $utilisateur->password)) {
             RateLimiter::hit($cleThrottling);
+            RateLimiter::hit($clePoste, 900);
             return response()->json([
                 'statut' => 'erreur',
                 'message' => 'Identifiants incorrects. Veuillez vérifier votre email et mot de passe.'

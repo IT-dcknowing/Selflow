@@ -105,7 +105,7 @@ class PropagationComptesService
      *
      * @return array{lignes:int,remplacements:array<int,array{ancien_numero:string,nouveau_numero:string}>}
      */
-    public static function propagerEcritures(int $entrepriseId, array $avant): int
+    public static function propagerEcritures(int $entrepriseId, array $avant): array
     {
         $apres = self::capturer($entrepriseId);
         $correspondances = [];

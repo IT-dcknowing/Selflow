@@ -64,6 +64,7 @@ class ConnexionControleur
         if (! Auth::attempt($identifiants, $request->boolean('se_souvenir'))) {
             // Incrémenter le compteur de tentatives
             RateLimiter::hit($this->cléThrottling($request));
+            RateLimiter::hit($this->cléDeLAdresse($request), 900);
 
             // Journaliser la tentative échouée
             $this->journaliser('connexion_echec', 'Utilisateur', null, null, ['email' => $request->email]);
@@ -87,6 +88,7 @@ class ConnexionControleur
         if ($espace && ! Auth::user()->estSuperAdmin() && (int) Auth::user()->entreprise_id !== (int) $espace->entreprise_id) {
             Auth::logout();
             RateLimiter::hit($this->cléThrottling($request));
+            RateLimiter::hit($this->cléDeLAdresse($request), 900);
             throw ValidationException::withMessages([
                 'connexion_erreur' => 'Les informations de connexion saisies sont incorrectes.',
             ]);
@@ -191,7 +193,15 @@ class ConnexionControleur
     {
         $cle = $this->cléThrottling($request);
 
-        if (! RateLimiter::tooManyAttempts($cle, 5)) {
+        // Le compteur par adresse et par poste ne voit pas l'essai d'un même
+        // mot de passe sur cent adresses différentes depuis un seul poste
+        // (17/12/2026) : un second compteur, par poste seul, l'arrête au-delà
+        // de vingt échecs en un quart d'heure. Une connexion réussie ne le
+        // remet pas à zéro, sans quoi l'attaquant le viderait avec son propre
+        // compte.
+        if (RateLimiter::tooManyAttempts($this->cléDeLAdresse($request), self::ECHECS_PAR_POSTE)) {
+            $cle = $this->cléDeLAdresse($request);
+        } elseif (! RateLimiter::tooManyAttempts($cle, 5)) {
             return;
         }
 
@@ -203,6 +213,15 @@ class ConnexionControleur
                 $secondes
             ),
         ]);
+    }
+
+    /** Échecs tolérés depuis un même poste, toutes adresses confondues, en quinze minutes. */
+    public const ECHECS_PAR_POSTE = 20;
+
+    /** Le compteur d'échecs du poste, quelle que soit l'adresse essayée. */
+    private function cléDeLAdresse(Request $request): string
+    {
+        return 'connexion-poste|' . $request->ip();
     }
 
     /**

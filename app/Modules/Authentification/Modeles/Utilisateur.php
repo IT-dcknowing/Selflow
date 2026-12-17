@@ -82,6 +82,18 @@ class Utilisateur extends Authenticatable
         return $existe;
     }
 
+    /**
+     * Fermer les accès ouverts avec l'ancien mot de passe (17/12/2026) :
+     * le jeton de l'application mobile et le « se souvenir de moi ». Après
+     * une réinitialisation, ou un mot de passe changé par l'administrateur,
+     * celui qui détenait l'un ou l'autre gardait la main jusqu'à trente jours.
+     */
+    public function revoquerLesAccesOuverts(): void
+    {
+        $this->forceFill(['jeton_api' => null, 'remember_token' => \Illuminate\Support\Str::random(60)]
+            + (self::expirationDuJetonApiEnPlace() ? ['jeton_api_expire_le' => null] : []))->save();
+    }
+
     public function entreprise(): BelongsTo
     {
         return $this->belongsTo(\App\Modules\Admin\Modeles\Entreprise::class, 'entreprise_id');
