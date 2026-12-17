@@ -50,7 +50,7 @@ trait DeuxEntreprisesCompletes
         foreach ([[&$this->moi, 'ATTAQUANT'], [&$this->lui, $this->marque]] as [&$monde, $nom]) {
             $monde['negociation'] = \App\Modules\Admin\Modeles\B2bNegotiation::forceCreate([
                 'entreprise_client_id' => $monde['entreprise']->id, 'entreprise_fournisseur_id' => $tiers->id,
-                'statut' => 'en_attente', 'produits_demandes' => [['nom' => 'B2B ' . $nom, 'quantite' => 1]],
+                'statut' => 'en_attente', 'produits_demandes' => [['nom' => 'B2B ' . $nom, 'quantite' => 1, 'prix_propose' => 1500]],
             ]);
         }
         unset($monde);
@@ -246,7 +246,7 @@ trait DeuxEntreprisesCompletes
         return match ($nom) {
             'id' => $monde['client']->id,
             'type' => str_contains((string) $route->getName(), 'releve_tiers') ? 'client' : 'clients',
-            'format' => 'xlsx',
+            'format' => 'excel',
             'etape' => 1,
             'rang' => 0,
             'notification' => $monde['notification'],
