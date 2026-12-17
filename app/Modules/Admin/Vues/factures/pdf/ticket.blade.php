@@ -6,7 +6,7 @@
     certifiée, et **pas du tout** quand elle ne l'est pas.
 --}}
 @php
-    $f = fn ($n) => number_format((float) $n, 0, ',', ' ') . ' F';
+    $f = fn ($n) => \App\Providers\AppServiceProvider::montant($n) . ' F';
 @endphp
 <!doctype html>
 <html lang="fr">

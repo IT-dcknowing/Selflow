@@ -316,7 +316,7 @@ class DocumentPdfService
                 'mode'      => $vente->mode_paiement,
                 'moyen'     => $vente->moyen_bancaire,
                 'reference' => $vente->reference_paiement,
-                'statut'    => $vente->statut,
+                'statut'    => $vente->libelleStatut(),
                 'recu'      => $vente->montant_recu !== null ? (float) $vente->montant_recu : null,
                 'rendu'     => $vente->monnaieRendue(),
             ],

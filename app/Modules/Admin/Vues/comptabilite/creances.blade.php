@@ -110,13 +110,13 @@
                         <td>
                             @foreach($cc['invoices'] as $inv)
                             <span class="badge-invoice" title="{{ !empty($inv['solde_de_depart']) ? 'Solde de départ au' : 'Émise le' }} {{ $inv['date'] }}" @if(!empty($inv['solde_de_depart'])) style="background:#fef3c7; color:#92400e;" @endif>
-                                {{ !empty($inv['solde_de_depart']) ? 'Solde de départ' : $inv['numero'] }} (Reste: {{ number_format($inv['reste'], 0, ',', ' ') }} F)
+                                {{ !empty($inv['solde_de_depart']) ? 'Solde de départ' : $inv['numero'] }} (Reste: @montant($inv['reste']) F)
                             </span>
                             @endforeach
                         </td>
-                        <td style="text-align: right; font-weight: 600;">{{ number_format($cc['total_ttc'], 0, ',', ' ') }} F</td>
-                        <td style="text-align: right; color: var(--success); font-weight: 600;">{{ number_format($cc['total_regle'], 0, ',', ' ') }} F</td>
-                        <td style="text-align: right; color: var(--danger); font-weight: 700; font-size: 15px;">{{ number_format($cc['solde'], 0, ',', ' ') }} F</td>
+                        <td style="text-align: right; font-weight: 600;">@montant($cc['total_ttc']) F</td>
+                        <td style="text-align: right; color: var(--success); font-weight: 600;">@montant($cc['total_regle']) F</td>
+                        <td style="text-align: right; color: var(--danger); font-weight: 700; font-size: 15px;">@montant($cc['solde']) F</td>
                         <td style="text-align: center;">
                             <div style="display: flex; gap: 8px; justify-content: center;">
                                 {{-- Une vente au comptoir n'a pas de fiche client :
@@ -158,16 +158,16 @@
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px;">
             <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px;">
                 <div style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3);">Solde initial</div>
-                <div style="font-size:19px; font-weight:800;" data-kpi="client-initial">{{ number_format($k['initial'], 0, ',', ' ') }} F</div>
+                <div style="font-size:19px; font-weight:800;" data-kpi="client-initial">@montant($k['initial']) F</div>
                 <div style="font-size:11px; color:var(--text-3);">{{ $k['nombre'] }} client(s)</div>
             </div>
             <div style="border:1px solid #bbf7d0; background:#f0fdf4; border-radius:10px; padding:12px 14px;">
                 <div style="font-size:11px; text-transform:uppercase; font-weight:700; color:#166534;">Réglé</div>
-                <div style="font-size:19px; font-weight:800; color:#15803d;" data-kpi="client-regle">{{ number_format($k['regle'], 0, ',', ' ') }} F</div>
+                <div style="font-size:19px; font-weight:800; color:#15803d;" data-kpi="client-regle">@montant($k['regle']) F</div>
             </div>
             <div style="border:1px solid #fecaca; background:#fef2f2; border-radius:10px; padding:12px 14px;">
                 <div style="font-size:11px; text-transform:uppercase; font-weight:700; color:#991b1b;">Reste</div>
-                <div style="font-size:19px; font-weight:800; color:#b91c1c;" data-kpi="client-reste">{{ number_format($k['reste'], 0, ',', ' ') }} F</div>
+                <div style="font-size:19px; font-weight:800; color:#b91c1c;" data-kpi="client-reste">@montant($k['reste']) F</div>
             </div>
         </div>
 
@@ -185,7 +185,7 @@
             </div>
             <div class="form-group" style="margin:0;">
                 <label class="form-label" style="font-size:11px;">Montant initial <span style="color:var(--danger)">*</span></label>
-                <input type="number" name="montant" class="form-control" min="1" step="1" required placeholder="0">
+                <input type="number" name="montant" class="form-control" min="0.01" step="0.01" required placeholder="0">
             </div>
             <div class="form-group" style="margin:0;">
                 <label class="form-label" style="font-size:11px;">Au</label>
@@ -208,9 +208,9 @@
                 <tr>
                     <td style="font-weight:700;">{{ $sd->nomDuTiers() }}@if($sd->libelle)<div style="font-size:11px; color:var(--text-3); font-weight:400;">{{ $sd->libelle }}</div>@endif</td>
                     <td>{{ $sd->date_solde->format('d/m/Y') }}</td>
-                    <td style="text-align:right;">{{ number_format((float) $sd->montant, 0, ',', ' ') }} F</td>
-                    <td style="text-align:right; color:var(--success); font-weight:600;">{{ number_format($sd->regle_calcule, 0, ',', ' ') }} F</td>
-                    <td style="text-align:right; color:var(--danger); font-weight:700;">{{ number_format($sd->reste_calcule, 0, ',', ' ') }} F</td>
+                    <td style="text-align:right;">@montant((float) $sd->montant) F</td>
+                    <td style="text-align:right; color:var(--success); font-weight:600;">@montant($sd->regle_calcule) F</td>
+                    <td style="text-align:right; color:var(--danger); font-weight:700;">@montant($sd->reste_calcule) F</td>
                     <td style="text-align:right;">
                         @if($sd->regle_calcule <= 0)
                         <form method="POST" action="{{ route($__pre . '.comptabilite.soldes_initiaux.supprimer', $sd) }}" style="margin:0;">
@@ -258,13 +258,13 @@
                         <td>
                             @foreach($df['invoices'] as $inv)
                             <span class="badge-invoice" title="{{ !empty($inv['solde_de_depart']) ? 'Solde de départ au' : 'Émise le' }} {{ $inv['date'] }}" @if(!empty($inv['solde_de_depart'])) style="background:#fef3c7; color:#92400e;" @endif>
-                                {{ !empty($inv['solde_de_depart']) ? 'Solde de départ' : $inv['numero'] }} (Reste: {{ number_format($inv['reste'], 0, ',', ' ') }} F)
+                                {{ !empty($inv['solde_de_depart']) ? 'Solde de départ' : $inv['numero'] }} (Reste: @montant($inv['reste']) F)
                             </span>
                             @endforeach
                         </td>
-                        <td style="text-align: right; font-weight: 600;">{{ number_format($df['total_ttc'], 0, ',', ' ') }} F</td>
-                        <td style="text-align: right; color: var(--success); font-weight: 600;">{{ number_format($df['total_regle'], 0, ',', ' ') }} F</td>
-                        <td style="text-align: right; color: var(--danger); font-weight: 700; font-size: 15px;">{{ number_format($df['solde'], 0, ',', ' ') }} F</td>
+                        <td style="text-align: right; font-weight: 600;">@montant($df['total_ttc']) F</td>
+                        <td style="text-align: right; color: var(--success); font-weight: 600;">@montant($df['total_regle']) F</td>
+                        <td style="text-align: right; color: var(--danger); font-weight: 700; font-size: 15px;">@montant($df['solde']) F</td>
                         <td style="text-align: center;">
                             <div style="display: flex; gap: 8px; justify-content: center;">
                                 {{-- Meme regle du cote fournisseur : un achat sans
@@ -302,16 +302,16 @@
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px;">
             <div style="border:1px solid var(--border); border-radius:10px; padding:12px 14px;">
                 <div style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3);">Solde initial</div>
-                <div style="font-size:19px; font-weight:800;" data-kpi="fournisseur-initial">{{ number_format($k['initial'], 0, ',', ' ') }} F</div>
+                <div style="font-size:19px; font-weight:800;" data-kpi="fournisseur-initial">@montant($k['initial']) F</div>
                 <div style="font-size:11px; color:var(--text-3);">{{ $k['nombre'] }} fournisseur(s)</div>
             </div>
             <div style="border:1px solid #bbf7d0; background:#f0fdf4; border-radius:10px; padding:12px 14px;">
                 <div style="font-size:11px; text-transform:uppercase; font-weight:700; color:#166534;">Réglé</div>
-                <div style="font-size:19px; font-weight:800; color:#15803d;" data-kpi="fournisseur-regle">{{ number_format($k['regle'], 0, ',', ' ') }} F</div>
+                <div style="font-size:19px; font-weight:800; color:#15803d;" data-kpi="fournisseur-regle">@montant($k['regle']) F</div>
             </div>
             <div style="border:1px solid #fecaca; background:#fef2f2; border-radius:10px; padding:12px 14px;">
                 <div style="font-size:11px; text-transform:uppercase; font-weight:700; color:#991b1b;">Reste</div>
-                <div style="font-size:19px; font-weight:800; color:#b91c1c;" data-kpi="fournisseur-reste">{{ number_format($k['reste'], 0, ',', ' ') }} F</div>
+                <div style="font-size:19px; font-weight:800; color:#b91c1c;" data-kpi="fournisseur-reste">@montant($k['reste']) F</div>
             </div>
         </div>
 
@@ -329,7 +329,7 @@
             </div>
             <div class="form-group" style="margin:0;">
                 <label class="form-label" style="font-size:11px;">Montant initial <span style="color:var(--danger)">*</span></label>
-                <input type="number" name="montant" class="form-control" min="1" step="1" required placeholder="0">
+                <input type="number" name="montant" class="form-control" min="0.01" step="0.01" required placeholder="0">
             </div>
             <div class="form-group" style="margin:0;">
                 <label class="form-label" style="font-size:11px;">Au</label>
@@ -352,9 +352,9 @@
                 <tr>
                     <td style="font-weight:700;">{{ $sd->nomDuTiers() }}@if($sd->libelle)<div style="font-size:11px; color:var(--text-3); font-weight:400;">{{ $sd->libelle }}</div>@endif</td>
                     <td>{{ $sd->date_solde->format('d/m/Y') }}</td>
-                    <td style="text-align:right;">{{ number_format((float) $sd->montant, 0, ',', ' ') }} F</td>
-                    <td style="text-align:right; color:var(--success); font-weight:600;">{{ number_format($sd->regle_calcule, 0, ',', ' ') }} F</td>
-                    <td style="text-align:right; color:var(--danger); font-weight:700;">{{ number_format($sd->reste_calcule, 0, ',', ' ') }} F</td>
+                    <td style="text-align:right;">@montant((float) $sd->montant) F</td>
+                    <td style="text-align:right; color:var(--success); font-weight:600;">@montant($sd->regle_calcule) F</td>
+                    <td style="text-align:right; color:var(--danger); font-weight:700;">@montant($sd->reste_calcule) F</td>
                     <td style="text-align:right;">
                         @if($sd->regle_calcule <= 0)
                         <form method="POST" action="{{ route($__pre . '.comptabilite.soldes_initiaux.supprimer', $sd) }}" style="margin:0;">
@@ -408,7 +408,7 @@
 
             <div class="form-group">
                 <label class="form-label">Montant du règlement <span style="color:var(--danger)">*</span></label>
-                <input type="number" name="montant" id="reglementMontantInput" class="form-control" min="1" required placeholder="Ex: 5000">
+                <input type="number" name="montant" id="reglementMontantInput" class="form-control" min="0.01" step="0.01" required placeholder="Ex: 5000">
             </div>
 
             <div class="form-group">
@@ -495,7 +495,7 @@ function ouvrirModalReglement(type, btn) {
     tierData.invoices.forEach(inv => {
         const opt = document.createElement('option');
         opt.value = inv.numero;
-        opt.textContent = `${inv.solde_de_depart ? 'Solde de départ' : inv.numero} (Restant: ${inv.reste.toLocaleString('fr-FR')} F)`;
+        opt.textContent = `${inv.solde_de_depart ? 'Solde de départ' : inv.numero} (Restant: ${fmtMontant(inv.reste)} F)`;
         opt.dataset.reste = inv.reste;
         select.appendChild(opt);
     });
@@ -511,11 +511,19 @@ function changerFactureReglement(select) {
     const opt = select.options[select.selectedIndex];
     const reste = opt.dataset.reste ? parseFloat(opt.dataset.reste) : 0;
     
-    document.getElementById('reglementMontantDu').textContent = reste.toLocaleString('fr-FR') + ' F';
+    document.getElementById('reglementMontantDu').textContent = fmtMontant(reste) + ' F';
     
+    // Le reste exact, au centime : 4 719,99 se solde par 4 719,99.
     const inp = document.getElementById('reglementMontantInput');
-    inp.value = reste;
-    inp.max = reste;
+    inp.value = reste ? reste.toFixed(2).replace(/\.00$/, '') : '';
+    inp.max = reste ? reste.toFixed(2) : '';
+}
+
+/** Un montant : centimes s'il y en a (deux), aucun sinon — comme côté serveur. */
+function fmtMontant(n) {
+    const c = Math.round((Number(n) || 0) * 100) / 100;
+    const d = Math.abs(c - Math.round(c)) >= 0.005 ? 2 : 0;
+    return c.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 
 function toggleReglementBanque(val) {

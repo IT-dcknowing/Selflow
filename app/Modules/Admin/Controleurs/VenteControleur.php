@@ -142,10 +142,12 @@ class VenteControleur
 
         if ($request->mode_paiement !== 'Crédit') {
             $request->validate([
-                'montant_paye' => ['nullable', 'numeric', 'min:0'],
+                // Au centime (ANO-SF-06) : 4 719,99 F se saisit tel quel.
+                'montant_paye' => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
             ], [
                 'montant_paye.numeric' => 'Le montant payé doit être un nombre.',
                 'montant_paye.min' => 'Le montant payé doit être supérieur ou égal à 0.',
+                'montant_paye.decimal' => 'Le montant payé se saisit au centime près (deux décimales au plus).',
             ]);
         }
 
@@ -316,11 +318,15 @@ class VenteControleur
                 $statutVente = 'Crédit';
             } else {
                 $netAPayer = $montantTtc + $montantAutresTaxes;
+                // Comparé au centime (ANO-SF-06) : le total se calcule en
+                // flottant (4 719,9882…) et s'enregistre à 4 719,99 ; c'est
+                // ce montant que l'écran affiche et que le caissier saisit.
+                // Arrondir les deux côtés sert à comparer, jamais à enregistrer.
                 if ($request->filled('montant_paye')
-                    && (float) $request->input('montant_paye') > $netAPayer + 0.001) {
+                    && round((float) $request->input('montant_paye'), 2) > round($netAPayer, 2)) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'montant_paye' => 'Le montant payé ne peut pas dépasser le montant total à payer de '
-                            . number_format($netAPayer, 0, ',', ' ') . ' F CFA.',
+                            . \App\Providers\AppServiceProvider::montant($netAPayer) . ' F CFA.',
                     ]);
                 }
                 // Ce que le client tend, et qui n'est pas ce qu'on encaisse :
@@ -338,7 +344,7 @@ class VenteControleur
                 if ($montantPaye <= 0) {
                     $statutVente = 'Crédit';
                     $montantPaye = 0;
-                } elseif ($montantPaye >= $netAPayer) {
+                } elseif (round($montantPaye, 2) >= round($netAPayer, 2)) {
                     $statutVente = 'Payé';
                 } else {
                     $statutVente = 'Avance';
@@ -767,7 +773,13 @@ class VenteControleur
                 });
             }
             if (request()->filled('statut_filtre')) {
-                $baseQuery->where('statut', request('statut_filtre'));
+                // « Confirmé » couvre aussi les avoirs enregistrés « Payé »
+                // avant le 17/12/2026 : c'est ainsi que l'écran les montre.
+                if (request('statut_filtre') === Vente::STATUT_AVOIR) {
+                    $baseQuery->where('type_facture', 'avoir')->whereIn('statut', [Vente::STATUT_AVOIR, 'Payé']);
+                } else {
+                    $baseQuery->where('statut', request('statut_filtre'));
+                }
             }
             if (request()->filled('apporteur_filtre') && Auth::user()->entreprise?->aAttribution('apporteurs')) {
                 $baseQuery->where('apporteur_id', (int) request('apporteur_filtre'));
@@ -934,6 +946,11 @@ class VenteControleur
 
         // Le solde du client, si l'entreprise l'imprime (26/10/2026).
         $soldeClient = \App\Modules\Admin\Services\SoldeClientService::pourFacture($vente);
+
+        // Un avoir enregistré « Payé » avant le 17/12/2026 s'imprime
+        // « Confirmé ». En mémoire seulement : la pièce n'est pas réenregistrée,
+        // et ce statut ne part pas à la DGI.
+        $vente->setAttribute('statut', $vente->libelleStatut());
 
         return view('admin::factures.vente', compact('vente', 'vendeur', 'dejaPaye', 'banques', 'soldeClient'));
     }
@@ -1209,7 +1226,7 @@ class VenteControleur
                 if ($montantPaye <= 0) {
                     $statutVente = 'Crédit';
                     $montantPaye = 0;
-                } elseif ($montantPaye >= $montantTtc) {
+                } elseif (round($montantPaye, 2) >= round($montantTtc, 2)) {
                     $statutVente = 'Payé';
                 } else {
                     $statutVente = 'Avance';
@@ -1598,7 +1615,7 @@ class VenteControleur
     {
         $request->validate([
             'mode_paiement'      => ['nullable', 'string', 'max:50'],
-            'montant_paye'       => ['nullable', 'numeric', 'min:0'],
+            'montant_paye'       => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
             'banque_id'          => ['required_if:mode_paiement,Banque', 'nullable', 'integer', Appartenance::a('codes_journaux', 'id')],
             'moyen_bancaire'     => ['required_if:mode_paiement,Banque', 'nullable', 'string', 'in:carte,virement,cheque'],
             'reference_paiement' => ['required_if:mode_paiement,Banque', 'nullable', 'string', 'max:255'],
@@ -1756,8 +1773,8 @@ class VenteControleur
                 'items' => sprintf(
                     "Cette facture a déjà été avoirée en partie : il reste %s F sur %s F. "
                     . "Établissez un avoir sur le reste, ligne par ligne.",
-                    number_format($vente->resteAAvoirer(), 0, ',', ' '),
-                    number_format((float) $vente->montant_ttc, 0, ',', ' ')
+                    \App\Providers\AppServiceProvider::montant($vente->resteAAvoirer()),
+                    \App\Providers\AppServiceProvider::montant((float) $vente->montant_ttc)
                 ),
             ]);
         }
@@ -1915,7 +1932,7 @@ class VenteControleur
                 'remise' => $vente->remise,
                 'remise_taux' => $vente->remise_taux,
                 'montant_ttc' => $vente->montant_ttc,
-                'statut' => 'Payé',
+                'statut' => Vente::STATUT_AVOIR,
                 'type_facture' => 'avoir',
                 'etape' => 'Facture',
                 'parent_id' => $vente->id,
@@ -2846,6 +2863,19 @@ class VenteControleur
             'parent_id' => ['required', 'uuid', Appartenance::a('ventes', 'uuid')],
             'raison' => ['required', 'string', 'max:255'],
             'items' => ['required', 'array'],
+            // L'article d'une ligne ajoutée à l'avoir doit être de l'entreprise
+            // connectée (17/12/2026) : celui d'une autre entrait en stock chez
+            // elle, au coût de sa propre sortie, que l'écran révélait.
+            'items.*.produit_id' => ['nullable', 'integer', Appartenance::a('produits')],
+            // Le prix se saisit au centime (ANO-SF-08) : 1 234,56 F est un
+            // prix, 1 234,567 n'en est pas un. Jamais négatif.
+            'items.*.prix_unitaire' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
+        ], [
+            'items.*.produit_id.exists' => 'Un article de l\'avoir est inconnu.',
+            'items.*.prix_unitaire.required' => 'Chaque ligne de l\'avoir porte un prix unitaire.',
+            'items.*.prix_unitaire.numeric' => 'Le prix unitaire d\'une ligne de l\'avoir doit être un nombre.',
+            'items.*.prix_unitaire.min' => 'Le prix unitaire d\'une ligne de l\'avoir ne peut pas être négatif.',
+            'items.*.prix_unitaire.decimal' => 'Le prix unitaire d\'une ligne de l\'avoir se saisit au centime (deux décimales au plus).',
         ]);
 
         $parent = Vente::where('uuid', $request->parent_id)->firstOrFail();
@@ -2927,7 +2957,7 @@ class VenteControleur
                 'mode_paiement' => $parent->mode_paiement,
                 'moyen_bancaire' => $parent->moyen_bancaire,
                 'reference_paiement' => $request->raison,
-                'statut' => 'Payé',
+                'statut' => Vente::STATUT_AVOIR,
                 'type_facture' => 'avoir',
                 'etape' => 'Facture',
                 'parent_id' => $parent->id,
@@ -2956,9 +2986,12 @@ class VenteControleur
                     $produitId = $itemData['produit_id'] ?? null;
                     $libelle = $itemData['libelle_virtuel'] ?? 'Article';
 
+                    // Cloisonné ici aussi : l'article se cherche dans
+                    // l'entreprise de la facture, jamais par son seul numéro.
                     $produit = null;
                     if ($produitId) {
-                        $produit = \App\Modules\Admin\Modeles\Produit::find($produitId);
+                        $produit = \App\Modules\Admin\Modeles\Produit::where('entreprise_id', $parent->pointDeVente->entreprise_id)
+                            ->findOrFail($produitId);
                     }
 
                     $tvaRate = (floatval($itemData['taux_tva'] ?? 18.0)) / 100;

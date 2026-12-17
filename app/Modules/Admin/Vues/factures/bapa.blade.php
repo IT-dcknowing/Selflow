@@ -252,9 +252,9 @@
                         <td style="font-weight:600;">{{ $d->produit ? $d->produit->nom : $d->libelle_virtuel }}</td>
                         <td style="text-align:center;">{{ $d->quantite }}</td>
                         <td style="text-align:center;">{{ $d->unite }}</td>
-                        <td style="text-align:right;">{{ number_format($d->prix_unitaire, 0, ',', ' ') }} F</td>
+                        <td style="text-align:right;">@montant($d->prix_unitaire) F</td>
                         <td style="text-align:right;">{{ rtrim(rtrim(number_format((float) ($d->remise_taux ?? 0), 2, ',', ' '), '0'), ',') }} %</td>
-                        <td style="text-align:right; font-weight:700;">{{ number_format($d->montant_ttc, 0, ',', ' ') }} F</td>
+                        <td style="text-align:right; font-weight:700;">@montant($d->montant_ttc) F</td>
                     </tr>
                 @endforeach
             </tbody>
@@ -269,13 +269,13 @@
                         {{-- Le brut est bien celui d'avant remise : afficher ici le
                              montant deja net, suivi d'une ligne « Remise », laissait
                              croire a une double deduction. --}}
-                        {{ number_format($achat->montant_ttc + ($achat->remise ?? 0), 0, ',', ' ') }} F
+                        @montant($achat->montant_ttc + ($achat->remise ?? 0)) F
                     </td>
                 </tr>
                 @if(($achat->remise ?? 0) > 0)
                 <tr style="border-bottom:1px solid #000; color:#dc2626;">
                     <td style="padding:6px 0; font-weight:600;">Remise ({{ rtrim(rtrim(number_format((float) $achat->remise_taux, 2, ',', ' '), '0'), ',') }} %)</td>
-                    <td style="padding:6px 0; text-align:right; font-weight:700;">-{{ number_format($achat->remise, 0, ',', ' ') }} F</td>
+                    <td style="padding:6px 0; text-align:right; font-weight:700;">-@montant($achat->remise) F</td>
                 </tr>
                 @endif
                 <tr style="border-bottom:1px solid #000;">
@@ -298,13 +298,13 @@
                             <span style="font-weight:400; font-size:10px;">(barème, avant certification)</span>
                         @endif
                     </td>
-                    <td style="padding:6px 0; text-align:right; font-weight:700;">{{ number_format($timbreBapa, 0, ',', ' ') }} F</td>
+                    <td style="padding:6px 0; text-align:right; font-weight:700;">@montant($timbreBapa) F</td>
                 </tr>
                 @endif
                 <tr style="background:#f1f5f9; font-weight:800; font-size:15px; border:1px solid #000;">
                     <td style="padding:8px 10px;">Montant Net à Payer</td>
                     <td style="padding:8px 10px; text-align:right; color:var(--navy);">
-                        {{ number_format($achat->montant_ttc + $timbreBapa, 0, ',', ' ') }} FCFA
+                        @montant($achat->montant_ttc + $timbreBapa) FCFA
                     </td>
                 </tr>
             </table>

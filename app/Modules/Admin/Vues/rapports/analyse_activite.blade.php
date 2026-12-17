@@ -74,31 +74,31 @@
                 <div class="kpi-icon"><i class="fas fa-arrow-trend-up"></i></div>
                 <div class="kpi-body">
                     <div class="kpi-label">Chiffre d'affaires TTC</div>
-                    <div class="kpi-value">{{ number_format($totalVentes, 0, ',', ' ') }} FCFA</div>
-                    <div class="kpi-sub">{{ $nbVentes }} ventes facturées</div>
+                    <div class="kpi-value">@montant($totalVentes) FCFA</div>
+                    <div class="kpi-sub">{{ $nbVentes }} ventes facturées · avoirs déduits</div>
                 </div>
             </div>
             <div class="kpi-card kpi-red">
                 <div class="kpi-icon"><i class="fas fa-cart-shopping"></i></div>
                 <div class="kpi-body">
                     <div class="kpi-label">Dépenses achats TTC</div>
-                    <div class="kpi-value">{{ number_format($totalAchats, 0, ',', ' ') }} FCFA</div>
-                    <div class="kpi-sub">{{ $nbAchats }} achats facturés</div>
+                    <div class="kpi-value">@montant($totalAchats) FCFA</div>
+                    <div class="kpi-sub">{{ $nbAchats }} achats facturés · avoirs déduits</div>
                 </div>
             </div>
             <div class="kpi-card {{ $margeBrute >= 0 ? 'kpi-green' : 'kpi-danger' }}">
                 <div class="kpi-icon"><i class="fas fa-scale-balanced"></i></div>
                 <div class="kpi-body">
                     <div class="kpi-label">Marge brute</div>
-                    <div class="kpi-value">{{ number_format($margeBrute, 0, ',', ' ') }} FCFA</div>
-                    <div class="kpi-sub">Taux : {{ $tauxMarge }}%</div>
+                    <div class="kpi-value">@montant($margeBrute) FCFA</div>
+                    <div class="kpi-sub" title="Ventes HT − achats HT de la période, remises et avoirs déduits">Taux de marque : {{ $tauxMarge }}%</div>
                 </div>
             </div>
             <div class="kpi-card kpi-purple">
                 <div class="kpi-icon"><i class="fas fa-receipt"></i></div>
                 <div class="kpi-body">
                     <div class="kpi-label">Panier moyen</div>
-                    <div class="kpi-value">{{ number_format($panierMoyen, 0, ',', ' ') }} FCFA</div>
+                    <div class="kpi-value">@montant($panierMoyen) FCFA</div>
                     <div class="kpi-sub">Par vente facturée</div>
                 </div>
             </div>
@@ -117,7 +117,7 @@
             <div class="rapport-card" style="flex:1;">
                 <div class="rc-header">
                     <i class="fas fa-percent"></i>
-                    Rentabilité globale
+                    Rentabilité globale (taux de marque)
                 </div>
                 <div class="rentabilite-wrap">
                     @php $pct = min(max($tauxMarge, 0), 100); @endphp
@@ -213,7 +213,7 @@
                                 <th class="text-right">CA TTC</th>
                                 <th class="text-right">Coût achat</th>
                                 <th class="text-right">Marge</th>
-                                <th class="text-right">Taux</th>
+                                <th class="text-right" title="Marge rapportée au chiffre d'affaires HT">Taux de marque</th>
                                 <th>Barre</th>
                             </tr>
                         </thead>
