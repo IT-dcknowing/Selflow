@@ -144,7 +144,7 @@ class VitrineControleur
             'media_type'    => ['nullable', 'string', 'in:' . implode(',', array_keys(VitrineSection::MEDIAS))],
             'media_url'     => ['nullable', 'string', 'max:255', 'regex:#^(https?://|/)#i'],
             'media_legende' => ['nullable', 'string', 'max:255'],
-            'media'         => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,svg,mp4,webm', 'max:20480'],
+            'media'         => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,mp4,webm', 'max:20480'],
 
             'action_libelle' => ['nullable', 'string', 'max:64'],
             // Même règle que pour les cartes : un `javascript:` déposé ici
@@ -155,7 +155,7 @@ class VitrineControleur
             'cle.unique'      => 'Une section porte déjà cette clé.',
             'media_url.regex' => 'L\'adresse du média doit être un lien http(s) ou un chemin interne.',
             'action_url.regex'=> 'Le lien du bouton doit être une adresse http(s), un chemin interne, ou une ancre (#produits).',
-            'media.mimes'     => 'Le média doit être une image (png, jpg, webp, svg) ou une vidéo (mp4, webm).',
+            'media.mimes'     => 'Le média doit être une image (png, jpg, webp) ou une vidéo (mp4, webm).',
             'media.max'       => 'Le fichier ne peut pas dépasser 20 Mo. Au-delà, hébergez la vidéo ailleurs et collez son adresse.',
         ]);
     }
@@ -260,7 +260,7 @@ class VitrineControleur
             'valeur'       => ['nullable', 'string', 'max:64'],
             'mention'      => ['nullable', 'string', 'max:255'],
             'ordre'        => ['nullable', 'integer', 'min:0', 'max:999'],
-            'image'        => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:2048'],
+            'image'        => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ]);
     }
 }

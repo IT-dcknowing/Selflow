@@ -57,8 +57,8 @@ class EntrepriseApiControleur
             'regime_imposition' => ['nullable', 'string', 'max:100'],
             'centre_impots'     => ['nullable', 'string', 'max:150'],
             'ref_bancaire'      => ['nullable', 'string', 'max:1000'],
-            'logo'              => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:2048'],
-            'logo_fne'          => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:2048'],
+            'logo'              => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
+            'logo_fne'          => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ]);
 
         $data = $request->only([
