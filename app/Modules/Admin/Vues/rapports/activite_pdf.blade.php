@@ -7,7 +7,7 @@
     dessinées en blocs de hauteur proportionnelle.
 --}}
 @php
-    $f = fn ($n) => number_format((float) $n, 0, ',', ' ');
+    $f = fn ($n) => \App\Providers\AppServiceProvider::montant($n);
     $bleu = '#002B5C';
     $bleuClair = '#2563eb';
     $orange = '#f08a1c';
@@ -117,7 +117,7 @@
         <tr>
             <td><div class="tuile"><div class="etiquette">Chiffre d'affaires TTC</div><div class="valeur">{{ $f($totalVentes) }} F</div><div class="detail">{{ $nbVentes }} facture(s)</div></div></td>
             <td><div class="tuile orange"><div class="etiquette">Achats TTC</div><div class="valeur">{{ $f($totalAchats) }} F</div><div class="detail">{{ $nbAchats }} facture(s) d'achat</div></div></td>
-            <td><div class="tuile {{ $margeBrute >= 0 ? 'vert' : 'rouge' }}"><div class="etiquette">Marge brute</div><div class="valeur">{{ $f($margeBrute) }} F</div><div class="detail">Taux de marge : {{ number_format((float) $tauxMarge, 1, ',', ' ') }} %</div></div></td>
+            <td><div class="tuile {{ $margeBrute >= 0 ? 'vert' : 'rouge' }}"><div class="etiquette">Marge brute</div><div class="valeur">{{ $f($margeBrute) }} F</div><div class="detail">Taux de marque : {{ number_format((float) $tauxMarge, 1, ',', ' ') }} %</div></div></td>
         </tr>
         <tr>
             <td><div class="tuile"><div class="etiquette">Panier moyen</div><div class="valeur">{{ $f($panierMoyen) }} F</div><div class="detail">par facture</div></div></td>
