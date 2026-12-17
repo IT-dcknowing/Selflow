@@ -209,7 +209,7 @@
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut</label>
         <select name="statut_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
             <option value="">Tous</option>
-            @foreach(['Payé', 'Avance', 'Crédit'] as $s)
+            @foreach(request('type') === 'avoir' ? [\App\Modules\Admin\Modeles\Vente::STATUT_AVOIR] : ['Payé', 'Avance', 'Crédit'] as $s)
                 <option value="{{ $s }}" {{ request('statut_filtre') === $s ? 'selected' : '' }}>{{ $s }}</option>
             @endforeach
         </select>
@@ -555,6 +555,10 @@
                         @else
                             @if($vente->estAnnulee())
                                 <span style="background:#dc2626; color:#fff; padding:4px 10px; border-radius:20px; font-weight:700;">Annulée</span>
+                            @elseif($vente->type_facture === 'avoir')
+                                {{-- Un avoir ne s'encaisse pas : il est « Confirmé »,
+                                     même enregistré « Payé » avant le 17/12/2026. --}}
+                                <span style="background:#eff6ff; color:#1d4ed8; padding:4px 10px; border-radius:20px; font-weight:700;">{{ $vente->libelleStatut() }}</span>
                             @elseif($vente->statut === 'Payé')
                                 <span style="background:#e6fdf5; color:#0f766e; padding:4px 10px; border-radius:20px; font-weight:700;">Payé</span>
                             @elseif($vente->statut === 'Crédit')

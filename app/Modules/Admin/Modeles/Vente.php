@@ -588,6 +588,28 @@ class Vente extends Model
     /** Statut d'une facture non normalisée annulée (16/10/2026). */
     public const STATUT_ANNULEE = 'Annulée';
 
+    /**
+     * Statut d'un avoir établi (17/12/2026, propriétaire).
+     *
+     * Un avoir ne s'encaisse pas : il réduit la créance du client, ou se
+     * rembourse à part (sortie de caisse sous son propre numéro). Il naissait
+     * pourtant « Payé », ce qui faisait croire à un encaissement. Les avoirs
+     * plus anciens gardent « Payé » en base ; `libelleStatut()` les montre
+     * « Confirmé ». Le statut d'un avoir ne part pas à la DGI et n'entre dans
+     * aucun total.
+     */
+    public const STATUT_AVOIR = 'Confirmé';
+
+    /** Le statut à afficher : un avoir enregistré « Payé » se lit « Confirmé ». */
+    public function libelleStatut(): ?string
+    {
+        if ($this->type_facture === 'avoir' && $this->statut === 'Payé') {
+            return self::STATUT_AVOIR;
+        }
+
+        return $this->statut;
+    }
+
     public function estAnnulee(): bool
     {
         return $this->statut === self::STATUT_ANNULEE;

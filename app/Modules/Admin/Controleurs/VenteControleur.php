@@ -767,7 +767,13 @@ class VenteControleur
                 });
             }
             if (request()->filled('statut_filtre')) {
-                $baseQuery->where('statut', request('statut_filtre'));
+                // « Confirmé » couvre aussi les avoirs enregistrés « Payé »
+                // avant le 17/12/2026 : c'est ainsi que l'écran les montre.
+                if (request('statut_filtre') === Vente::STATUT_AVOIR) {
+                    $baseQuery->where('type_facture', 'avoir')->whereIn('statut', [Vente::STATUT_AVOIR, 'Payé']);
+                } else {
+                    $baseQuery->where('statut', request('statut_filtre'));
+                }
             }
             if (request()->filled('apporteur_filtre') && Auth::user()->entreprise?->aAttribution('apporteurs')) {
                 $baseQuery->where('apporteur_id', (int) request('apporteur_filtre'));
@@ -934,6 +940,11 @@ class VenteControleur
 
         // Le solde du client, si l'entreprise l'imprime (26/10/2026).
         $soldeClient = \App\Modules\Admin\Services\SoldeClientService::pourFacture($vente);
+
+        // Un avoir enregistré « Payé » avant le 17/12/2026 s'imprime
+        // « Confirmé ». En mémoire seulement : la pièce n'est pas réenregistrée,
+        // et ce statut ne part pas à la DGI.
+        $vente->setAttribute('statut', $vente->libelleStatut());
 
         return view('admin::factures.vente', compact('vente', 'vendeur', 'dejaPaye', 'banques', 'soldeClient'));
     }
@@ -1915,7 +1926,7 @@ class VenteControleur
                 'remise' => $vente->remise,
                 'remise_taux' => $vente->remise_taux,
                 'montant_ttc' => $vente->montant_ttc,
-                'statut' => 'Payé',
+                'statut' => Vente::STATUT_AVOIR,
                 'type_facture' => 'avoir',
                 'etape' => 'Facture',
                 'parent_id' => $vente->id,
@@ -2927,7 +2938,7 @@ class VenteControleur
                 'mode_paiement' => $parent->mode_paiement,
                 'moyen_bancaire' => $parent->moyen_bancaire,
                 'reference_paiement' => $request->raison,
-                'statut' => 'Payé',
+                'statut' => Vente::STATUT_AVOIR,
                 'type_facture' => 'avoir',
                 'etape' => 'Facture',
                 'parent_id' => $parent->id,

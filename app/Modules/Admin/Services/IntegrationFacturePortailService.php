@@ -622,7 +622,7 @@ class IntegrationFacturePortailService
                 'montant_ttc'         => (float) $facture->montant_ttc,
                 'montant_autres_taxes'=> (float) ($facture->autres_taxes ?? 0),
                 'remise'              => 0,
-                'statut'              => 'Payé',
+                'statut'              => Vente::STATUT_AVOIR,
                 'type_facture'        => 'avoir',
                 'etape'               => 'Facture',
                 'parent_id'           => $parent?->id,
