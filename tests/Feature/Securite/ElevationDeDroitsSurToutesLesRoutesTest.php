@@ -169,6 +169,59 @@ class ElevationDeDroitsSurToutesLesRoutesTest extends TestCase
         $this->assertSame([], $reussies, "Écritures de plateforme réussies par un administrateur d'entreprise :\n" . print_r($reussies, true));
     }
 
+    /** Ce qu'un compte sans aucune habilitation peut ouvrir, et pourquoi. */
+    private const LISIBLES_PAR_TOUS = [
+        'admin.mon_profil'          => 'son propre profil',
+        'admin.abonnement.etat'     => 'l\'état de l\'abonnement (un mot : actif, à terme…) pour le bandeau',
+        'password.changer.afficher' => 'changer son propre mot de passe',
+        'conditions.afficher'       => 'les conditions d\'utilisation à accepter',
+    ];
+
+    /** @return string[] Les écrans de l'entreprise qu'un compte ouvre (réponse 2xx). */
+    private function ecransOuverts(Utilisateur $compte): array
+    {
+        $jeton = \Illuminate\Support\Str::random(80);
+        $compte->forceFill(['jeton_api' => hash('sha256', $jeton), 'jeton_api_expire_le' => now()->addDays(30)])->save();
+
+        $ouverts = [];
+        foreach (app('router')->getRoutes() as $route) {
+            $nom = (string) $route->getName();
+            $uri = $route->uri();
+            $middleware = $route->gatherMiddleware();
+            if (! in_array('GET', $route->methods(), true) || self::horsDePortee($route) || str_starts_with($nom, 'superadmin.')
+                || (! in_array('auth', $middleware, true) && ! in_array('auth.api', $middleware, true))
+                || in_array($uri, ['deconnexion', 'logout', 'api/deconnexion', 'assistance/quitter'], true)
+                || isset(self::LISIBLES_PAR_TOUS[$nom])) {
+                continue;
+            }
+            $this->connecter($compte);
+            $adresse = preg_replace('#/\{\w+\?\}#', '', $this->adresse($route, $this->moi));
+            $reponse = str_starts_with($uri, 'api/') ? $this->withToken($jeton)->getJson($adresse) : $this->get($adresse);
+            if ($reponse->getStatusCode() < 300 || $reponse->getStatusCode() === 500) {
+                $ouverts[] = ($nom ?: $uri) . ' → ' . $reponse->getStatusCode();
+            }
+        }
+
+        return $ouverts;
+    }
+
+    /**
+     * La lecture, pas seulement l'écriture (17/12/2026) : un compte sans
+     * habilitation n'ouvre aucun écran ni aucune liste de l'API, hormis son
+     * profil et ce que tout compte doit voir.
+     */
+    public function test_un_compte_sans_habilitation_ne_lit_aucun_ecran(): void
+    {
+        $ouverts = [];
+        foreach (['caissier_nu', 'delegue', 'responsable'] as $qui) {
+            foreach ($this->ecransOuverts($this->moi[$qui]) as $ecran) {
+                $ouverts[] = "{$qui} : {$ecran}";
+            }
+        }
+
+        $this->assertSame([], $ouverts, "Écrans ouverts sans habilitation :\n" . implode("\n", $ouverts));
+    }
+
     public function test_un_administrateur_d_entreprise_ne_lit_aucun_ecran_de_la_plateforme(): void
     {
         $ouverts = [];
