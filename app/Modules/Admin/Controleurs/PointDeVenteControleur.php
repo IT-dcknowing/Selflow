@@ -294,6 +294,23 @@ class PointDeVenteControleur
 
         [$ncc, $date, $extension] = [$nomenclature['ncc'], $nomenclature['date'], $nomenclature['extension']];
 
+        // **Le NCC du fichier doit être celui de l'entreprise connectée**
+        // (17/12/2026). Il était pris tel quel dans le nom du fichier : renommer
+        // un relevé au NCC d'une autre entreprise écrasait sa fiche du portail
+        // et ses points de facturation.
+        $nccEntreprise = strtoupper((string) preg_replace('/\s+/', '', (string) Auth::user()?->entreprise?->ncc));
+        if ($nccEntreprise === '') {
+            return back()->with('erreur',
+                'Renseignez d\'abord le NCC de votre entreprise dans ses paramètres : le relevé du portail FNE s\'y rattache.');
+        }
+        if (strtoupper((string) preg_replace('/\s+/', '', $ncc)) !== $nccEntreprise) {
+            return back()->with('erreur', sprintf(
+                'Ce relevé porte le NCC %s, qui n\'est pas celui de votre entreprise (%s). '
+                . 'Seuls les relevés de votre propre espace FNE peuvent être chargés ici.',
+                $ncc, $nccEntreprise
+            ));
+        }
+
         // Le dossier de dépôt porte le NCC : les relevés d'une entreprise se
         // retrouvent d'un coup d'œil, sans lire les noms un par un.
         $dossier = rtrim((string) config('selflow.portail_fne.dossier_import'), '/\\')
