@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'role'            => \App\Modules\Authentification\Middleware\VerifierRole::class,
+            // L'offre et les modules : l'administrateur, jamais un délégué (17/12/2026).
+            'admin.titulaire' => \App\Modules\Authentification\Middleware\ReserveeALAdministrateur::class,
             'apercu.readonly' => \App\Modules\Authentification\Middleware\ApercuLectureSeule::class,
             'caissier.acces'  => \App\Modules\Authentification\Middleware\VerifierAccesCaissier::class,
             'habilitation'    => \App\Modules\Authentification\Middleware\VerifierHabilitationRoute::class,
