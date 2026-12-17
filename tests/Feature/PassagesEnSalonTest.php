@@ -85,6 +85,21 @@ class PassagesEnSalonTest extends TestCase
         $this->assertEquals(8, (float) Stock::where('produit_id', $this->gel->id)->value('quantite_disponible'), 'Le stock sort au règlement.');
     }
 
+    /**
+     * La liste avec au moins un passage (17/12/2026) : la boucle de la vue
+     * écrasait `$p`, le préfixe des routes, et l'écran tombait en erreur 500
+     * dès le premier passage ouvert.
+     */
+    public function test_la_liste_s_ouvre_avec_des_passages_en_cours(): void
+    {
+        $this->moi()->post(route('admin.passages.creer'), ['client_nom' => 'Yao Serge', 'telephone' => '0707070707'])->assertRedirect();
+        $p = Passage::firstOrFail();
+
+        $this->moi()->get(route('admin.passages.index'))->assertOk()
+            ->assertSee('Yao Serge')->assertSee($p->numero())
+            ->assertSee(route('admin.passages.voir', $p), false);
+    }
+
     public function test_sans_le_module_les_passages_n_existent_pas(): void
     {
         EspaceSurMesure::where('entreprise_id', $this->salon->id)->update(['modules' => json_encode(['connexion'])]);

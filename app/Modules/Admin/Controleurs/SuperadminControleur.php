@@ -866,7 +866,9 @@ class SuperadminControleur
      */
     public function utilisateurs(Request $request): View
     {
-        $query = Utilisateur::with('entreprise');
+        // Les comptes de la plateforme ont leur propre écran (« Administration
+        // interne ») : ils ne se listent ni ne se modifient ici (17/12/2026).
+        $query = Utilisateur::with('entreprise')->where('role', '!=', 'superadmin');
 
         // Filtrer par nom/email d'utilisateur
         if ($request->filled('recherche_utilisateur')) {
@@ -905,10 +907,22 @@ class SuperadminControleur
         return view('admin::superadmin.utilisateurs.index', compact('utilisateurs', 'entreprises'));
     }
 
+    /**
+     * Modifier un compte d'entreprise.
+     *
+     * **Ni un compte superadmin, ni une promotion vers superadmin**
+     * (17/12/2026). Cette page relève de la gestion des entreprises : un
+     * superadministrateur qui n'avait que ce droit pouvait y donner le rôle
+     * superadmin avec toutes les habilitations, ou changer le mot de passe du
+     * superadministrateur principal. Les comptes de la plateforme se gèrent
+     * dans « Administration interne », sous son propre droit.
+     */
     public function modifierUtilisateur(Request $request, Utilisateur $utilisateur): RedirectResponse
     {
+        abort_if($utilisateur->estSuperAdmin(), 404);
+
         $request->validate([
-            'role'          => ['required', 'string', 'in:superadmin,admin,admin_secondaire,responsable_pdv,caissier'],
+            'role'          => ['required', 'string', 'in:admin,admin_secondaire,responsable_pdv,caissier'],
             'statut'        => ['required', 'string', 'in:actif,suspendu,inactif,en_attente'],
             'habilitations' => ['nullable', 'array'],
             'password'      => ['nullable', 'string', 'min:6'],

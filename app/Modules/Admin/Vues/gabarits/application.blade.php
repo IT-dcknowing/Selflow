@@ -1346,7 +1346,12 @@
                  caisse. Les appeler « Comptabilité » promettrait des livres
                  qu'on ne tient pas. --}}
             <div class="nav-section"><i class="fas fa-wallet nav-section-icone" aria-hidden="true"></i><span>{{ $comptabiliteOuverte ? 'Comptabilité' : 'Trésorerie' }}</span></div>
-            @if(auth()->user()->aHabilitation('tresorerie_journal'))
+            {{-- ANO-SF-02 (17/12/2026) : « Solde & journal » et « Moyens de
+                 paiement » vivent sous `modules:comptabilite`. La section
+                 s'ouvre aussi par le droit aux créances : sans le module, ces
+                 deux liens menaient à un 403. Même règle que la route. --}}
+            @php $__moduleComptabilite = \App\Modules\Authentification\Middleware\VerifierModulesActifs::ouvre(auth()->user(), 'comptabilite'); @endphp
+            @if($__moduleComptabilite && auth()->user()->aHabilitation('tresorerie_journal'))
             <a href="{{ route('admin.tresorerie.journal') }}" class="nav-item {{ request()->routeIs('admin.tresorerie.journal') ? 'active' : '' }}">
                 <i class="fas fa-wallet"></i> Solde &amp; journal
             </a>
@@ -1362,7 +1367,7 @@
                  même chose en plus complet : deux entrées pour une seule liste
                  inviteraient à les comparer, et elles ne peuvent que
                  concorder. --}}
-            @if(!$comptabiliteOuverte && auth()->user()->aHabilitation('tresorerie_codes_journaux'))
+            @if($__moduleComptabilite && !$comptabiliteOuverte && auth()->user()->aHabilitation('tresorerie_codes_journaux'))
             <a href="{{ route('admin.tresorerie.moyens_paiement') }}" class="nav-item {{ request()->routeIs('admin.tresorerie.moyens_paiement') ? 'active' : '' }}">
                 <i class="fas fa-credit-card"></i> Moyens de paiement
             </a>
@@ -1388,7 +1393,7 @@
 
                  Le menu dit ce qu'on propose ; c'est le middleware
                  `comptabilite` qui dit ce qu'on autorise. --}}
-            @if($comptabiliteOuverte)
+            @if($__moduleComptabilite && $comptabiliteOuverte)
             {{-- Encaissements : réservé au superadministrateur --}}
             @if((auth()->user()->estSuperAdmin() || $entreprise?->encaissementsAccordes()) && auth()->user()->aHabilitation('tresorerie_encaissements'))
             <a href="{{ route('admin.tresorerie.encaissements') }}" class="nav-item {{ request()->routeIs('admin.tresorerie.encaissements') ? 'active' : '' }}">

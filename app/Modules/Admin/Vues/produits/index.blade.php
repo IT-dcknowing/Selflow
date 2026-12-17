@@ -199,7 +199,7 @@
                     <th>Catégorie</th>
                     <th>Prix achat</th>
                     <th>Prix vente</th>
-                    <th>Marge</th>
+                    <th title="(Prix de vente − prix d'achat) ÷ prix d'achat">Marge sur coût</th>
                     <th>Stock</th>
                     <th>Prévision</th>
                     <th>Min.</th>

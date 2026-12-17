@@ -132,7 +132,7 @@ class SelflowCompleteSeeder extends Seeder
      * Le compte de la plateforme.
      *
      * Son mot de passe ne figure plus dans ce fichier. Il valait
-     * « 12345678SUPER@ », en clair, versionné sur un dépôt distant, et le
+     * « [retiré le 17/12/2026] », en clair, versionné sur un dépôt distant, et le
      * compte partait avec `doit_changer_password => false` : rien n'obligeait
      * jamais à le changer. Un déploiement qui exécutait ce seeder livrait donc
      * à quiconque a lu le dépôt un accès à **toutes les entreprises de la

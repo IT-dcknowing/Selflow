@@ -13,6 +13,7 @@ use Illuminate\Validation\Rule;
 use App\Modules\Admin\Traits\JournaliseActions;
 use Illuminate\View\View;
 use App\Modules\Admin\Regles\Appartenance;
+use App\Modules\Admin\Regles\GestionDuPersonnel;
 
 class PersonnelControleur
 {
@@ -48,6 +49,11 @@ class PersonnelControleur
             'notes'              => ['nullable', 'string'],
             'habilitations'      => ['nullable', 'array'],
         ]);
+
+        // Un délégué ne fabrique pas d'administrateur (17/12/2026).
+        if ($refus = GestionDuPersonnel::refusCreation(Auth::user(), $request->role)) {
+            return back()->withInput()->with('erreur', $refus);
+        }
 
         // Le nombre d'utilisateurs suit l'offre (15/10/2026) : SOLO n'en
         // compte qu'un, le gérant. Le superadministrateur peut le relever.
@@ -114,6 +120,12 @@ class PersonnelControleur
             'habilitations'      => ['nullable', 'array'],
         ]);
 
+        // Ni son propre rôle, ni un administrateur pour un délégué, ni
+        // l'administrateur principal pour un autre que lui (17/12/2026).
+        if ($refus = GestionDuPersonnel::refusModification(Auth::user(), $personnel, $request->role)) {
+            return back()->withInput()->with('erreur', $refus);
+        }
+
         $data = [
             'nom'                => $request->nom,
             'prenom'             => $request->prenom,
@@ -133,6 +145,11 @@ class PersonnelControleur
 
         $ancien = $personnel->only(array_keys($data));
         $personnel->update($data);
+        // Un mot de passe redonné par l'administrateur ferme les accès ouverts
+        // avec l'ancien (application mobile, « se souvenir de moi »).
+        if ($request->filled('password')) {
+            $personnel->revoquerLesAccesOuverts();
+        }
         $this->journaliser('modification_personnel', 'Utilisateur', $personnel->id, $ancien, $data);
  
         return redirect()->route('admin.personnel.index')->with('succes', 'Informations du personnel mises à jour.');
@@ -145,6 +162,10 @@ class PersonnelControleur
 
         if ($personnel->id === Auth::id()) {
             return back()->withErrors(['general' => 'Vous ne pouvez pas modifier votre propre statut.']);
+        }
+
+        if ($refus = GestionDuPersonnel::refusStatutOuSuppression(Auth::user(), $personnel)) {
+            return back()->withErrors(['general' => $refus]);
         }
 
         $ancienStatut = $personnel->statut;
@@ -164,6 +185,10 @@ class PersonnelControleur
 
         if ($personnel->id === Auth::id()) {
             return back()->withErrors(['general' => 'Vous ne pouvez pas supprimer votre propre compte.']);
+        }
+
+        if ($refus = GestionDuPersonnel::refusStatutOuSuppression(Auth::user(), $personnel)) {
+            return back()->withErrors(['general' => $refus]);
         }
 
         $ancien = $personnel->toArray();

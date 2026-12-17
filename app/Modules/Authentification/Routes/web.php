@@ -68,6 +68,12 @@ Route::get('/presentation/media/{fichier}', [\App\Modules\Admin\Controleurs\Vitr
     ->where('fichier', '.*')
     ->name('vitrine.media');
 
+// ANO-PREP-07 (17/12/2026) : /login, l'adresse que tout le monde essaie,
+// rendait 404. Elle mène à /connexion. Hors du groupe `guest` : un compte
+// déjà connecté suit la même redirection, et `guest` le renvoie chez lui.
+// Le nom `login` sert aussi à ce qui appellerait route('login') par défaut.
+Route::get('/login', fn () => redirect()->route('connexion'))->name('login');
+
 // -----------------------------------------------------------------------
 // Routes publiques (accès sans authentification)
 // -----------------------------------------------------------------------

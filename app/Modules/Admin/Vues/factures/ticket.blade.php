@@ -243,11 +243,11 @@
                     @if(isset($bl))
                         <span style="font-size:12.5px;">Quantité : {{ $qty }} {{ $d->unite }}</span>
                     @else
-                        <span style="font-size:12.5px;">{{ $qty }} x {{ number_format($d->prix_unitaire, 0, ',', ' ') }}</span>
+                        <span style="font-size:12.5px;">{{ $qty }} x @montant($d->prix_unitaire)</span>
                     @endif
                 </td>
                 <td class="text-right bold">
-                    {{ isset($bl) ? '' : number_format($d->montant_ttc, 0, ',', ' ') }}
+                    {{ isset($bl) ? '' : \App\Providers\AppServiceProvider::montant($d->montant_ttc) }}
                 </td>
             </tr>
         @endforeach
@@ -258,7 +258,7 @@
 
 @if(!isset($bl))
 <div class="total-box uppercase">
-    MONTANT : {{ number_format($vente->montant_ttc, 0, ',', ' ') }} XOF
+    MONTANT : @montant($vente->montant_ttc) XOF
 </div>
 {{-- Ce qu'on a rendu : le chiffre que le client verifie avant de partir.
      Absent quand il n'y a rien eu a rendre -- une ligne « monnaie rendue :
@@ -266,8 +266,8 @@
      lieu. --}}
 @if($vente->monnaieRendue() > 0)
 <div class="grid-info uppercase">
-    RECU : {{ number_format((float) $vente->montant_recu, 0, ',', ' ') }} XOF<br>
-    MONNAIE RENDUE : {{ number_format($vente->monnaieRendue(), 0, ',', ' ') }} XOF
+    RECU : @montant((float) $vente->montant_recu) XOF<br>
+    MONNAIE RENDUE : @montant($vente->monnaieRendue()) XOF
 </div>
 @endif
 @endif

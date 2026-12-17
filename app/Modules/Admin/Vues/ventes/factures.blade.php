@@ -209,7 +209,7 @@
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut</label>
         <select name="statut_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
             <option value="">Tous</option>
-            @foreach(['Payé', 'Avance', 'Crédit'] as $s)
+            @foreach(request('type') === 'avoir' ? [\App\Modules\Admin\Modeles\Vente::STATUT_AVOIR] : ['Payé', 'Avance', 'Crédit'] as $s)
                 <option value="{{ $s }}" {{ request('statut_filtre') === $s ? 'selected' : '' }}>{{ $s }}</option>
             @endforeach
         </select>
@@ -428,7 +428,7 @@
                     <th style="white-space: nowrap;">Date d’enregistrement</th>
                     <th style="white-space: nowrap;">Client</th>
                     <th style="white-space: nowrap;">Point de vente</th>
-                    <th style="white-space: nowrap;">HT</th>
+                    <th style="white-space: nowrap;" title="HT après remise, comme la TVA et le TTC">HT</th>
                     <th style="white-space: nowrap;">TVA</th>
                     <th style="white-space: nowrap;" title="Timbre de quittance (règlement en espèces), retenu par la DGI">Timbre</th>
                     <th style="white-space: nowrap;" title="HT + TVA. Le net à payer (timbre et taxes compris) est indiqué dessous.">TTC</th>
@@ -504,8 +504,14 @@
                         @endif</td>
                     <td style="font-weight:500; color:var(--text-2); white-space: nowrap;"><i class="fas fa-store" style="font-size:11px; margin-right:4px;"></i>{{ $vente->pointDeVente->nom }}</td>
                     @php
-                        // La colonne HT : sous-total HT brut de la facture.
-                        $montantHtLigne = $vente->montant_ht ?? ($vente->montant_ttc - ($vente->montant_tva ?? 0));
+                        // La colonne HT : le HT net de la remise globale
+                        // (ANO-SF-05, 17/12/2026). `montant_ht` est enregistré
+                        // avant elle, quand la TVA et le TTC de la ligne sont
+                        // déjà nets : la colonne ne se recoupait pas avec ses
+                        // voisines. La base ne change pas.
+                        $montantHtLigne = $vente->montant_ht !== null
+                            ? max(0, (float) $vente->montant_ht - (float) ($vente->remise ?? 0))
+                            : (float) $vente->montant_ttc - (float) ($vente->montant_tva ?? 0);
                         // La colonne TTC doit afficher le NET À PAYER réel :
                         // TTC + timbre de quittance. Sans le timbre, la liste
                         // annonce 6 000 F là où le client paie 6 100 F.
@@ -513,18 +519,18 @@
                         $netAPayerLigne = $vente->montant_ttc + ($vente->montant_autres_taxes ?? 0) + $timbreLigne;
                     @endphp
                     <td style="font-weight:500; color:var(--text-2); white-space: nowrap;">
-                        {{ number_format($montantHtLigne, 0, ',', ' ') }} F
+                        @montant($montantHtLigne) F
                     </td>
                     {{-- 02/12/2026 : chaque montant à sa place. La TVA vient des
                          lignes (0 quand il n'y en a pas) ; le timbre a sa colonne
                          au lieu de gonfler le TTC. --}}
                     @php $tvaLigne = \App\Modules\Admin\Controleurs\FneDashboardControleur::tvaDeLaVente($vente); @endphp
-                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($tvaLigne, 0, ',', ' ') }} F</td>
-                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($timbreLigne, 0, ',', ' ') }} F</td>
+                    <td style="white-space: nowrap; color:var(--text-2);">@montant($tvaLigne) F</td>
+                    <td style="white-space: nowrap; color:var(--text-2);">@montant($timbreLigne) F</td>
                     <td style="font-weight:700; color:var(--text); white-space: nowrap;">
-                        {{ number_format((float) $vente->montant_ttc, 0, ',', ' ') }} F
-                        @if(abs($netAPayerLigne - (float) $vente->montant_ttc) >= 1)
-                            <div style="font-size:10px; color:var(--text-3); font-weight:500;" title="TTC + timbre + taxes parafiscales">net {{ number_format($netAPayerLigne, 0, ',', ' ') }} F</div>
+                        @montant((float) $vente->montant_ttc) F
+                        @if(abs($netAPayerLigne - (float) $vente->montant_ttc) >= 0.01)
+                            <div style="font-size:10px; color:var(--text-3); font-weight:500;" title="TTC + timbre + taxes parafiscales">net @montant($netAPayerLigne) F</div>
                         @endif
                     </td>
 
@@ -555,6 +561,10 @@
                         @else
                             @if($vente->estAnnulee())
                                 <span style="background:#dc2626; color:#fff; padding:4px 10px; border-radius:20px; font-weight:700;">Annulée</span>
+                            @elseif($vente->type_facture === 'avoir')
+                                {{-- Un avoir ne s'encaisse pas : il est « Confirmé »,
+                                     même enregistré « Payé » avant le 17/12/2026. --}}
+                                <span style="background:#eff6ff; color:#1d4ed8; padding:4px 10px; border-radius:20px; font-weight:700;">{{ $vente->libelleStatut() }}</span>
                             @elseif($vente->statut === 'Payé')
                                 <span style="background:#e6fdf5; color:#0f766e; padding:4px 10px; border-radius:20px; font-weight:700;">Payé</span>
                             @elseif($vente->statut === 'Crédit')
@@ -562,10 +572,20 @@
                             @else
                                 <span style="background:#fffbeb; color:#92400e; padding:4px 10px; border-radius:20px; font-weight:700;">Avance</span>
                             @endif
-                            @if($factureAttente && in_array($vente->statut, ['Crédit', 'Avance', 'Partiel'], true) && $vente->client_id && $vente->etape === 'Facture' && \Illuminate\Support\Facades\Route::has($routeReglement))
+                            @php
+                                // Le reste à payer, avoirs déduits (ANO-SF-07) : le
+                                // même que l'écran des créances et le contrôle du
+                                // règlement, au centime.
+                                $resteLigne = $vente->type_facture !== 'avoir' && in_array($vente->statut, ['Crédit', 'Avance', 'Partiel'], true)
+                                    ? $vente->resteAPayer() : null;
+                            @endphp
+                            @if($resteLigne !== null)
+                                <div style="font-size:10.5px; color:var(--text-3); margin-top:3px;" title="Net à payer, moins les avoirs et les règlements">reste @montant($resteLigne) F</div>
+                            @endif
+                            @if($factureAttente && in_array($vente->statut, ['Crédit', 'Avance', 'Partiel'], true) && $vente->client_id && $vente->etape === 'Facture' && ($resteLigne ?? 0) >= 0.01 && \Illuminate\Support\Facades\Route::has($routeReglement))
                                 <button type="button" class="btn btn-sm btn-encaisser" style="margin-top:6px; background:#16a34a; color:#fff; border:none; padding:4px 10px; font-size:11px;"
                                         data-client="{{ $vente->client_id }}" data-numero="{{ $vente->numero_facture }}" data-nom="{{ $vente->client?->nom }}"
-                                        data-montant="{{ $vente->statut === 'Crédit' ? round((float) $vente->montant_ttc + (float) ($vente->montant_autres_taxes ?? 0)) : '' }}">
+                                        data-montant="{{ number_format((float) $resteLigne, 2, '.', '') }}">
                                     <i class="fas fa-hand-holding-dollar"></i> Encaisser
                                 </button>
                             @endif
@@ -1225,7 +1245,7 @@ function ajouterArticleDuCatalogue() {
     const tdPrice = document.createElement('td');
     tdPrice.style.padding = '10px';
     tdPrice.style.textAlign = 'right';
-    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
+    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" step="0.01" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
     tr.appendChild(tdPrice);
     
     // Stock Action
@@ -1300,7 +1320,7 @@ function ajouterSaisieLibre() {
     const tdPrice = document.createElement('td');
     tdPrice.style.padding = '10px';
     tdPrice.style.textAlign = 'right';
-    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
+    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" step="0.01" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
     tr.appendChild(tdPrice);
     
     // Stock Action
@@ -1424,7 +1444,7 @@ function selectionnerFacturePourAvoir(id) {
                 const tdPrice = document.createElement('td');
                 tdPrice.style.padding = '10px';
                 tdPrice.style.textAlign = 'right';
-                tdPrice.innerHTML = `<input type="number" name="items[${item.id}][prix_unitaire]" class="form-control" value="${item.prix_unitaire}" min="0" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
+                tdPrice.innerHTML = `<input type="number" name="items[${item.id}][prix_unitaire]" class="form-control" value="${item.prix_unitaire}" min="0" step="0.01" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
                 tr.appendChild(tdPrice);
                 
                 // Stock Action
@@ -1533,7 +1553,7 @@ function selectionnerFacturePourAvoir(id) {
             {{-- 3. Montant payé --}}
             <div style="margin-bottom:18px;" id="bloc-montant-paye-list">
                 <label style="font-weight:700; font-size:12px; text-transform:uppercase; color:#475569; display:block; margin-bottom:6px;" id="label-montant-paye-list">Montant reçu / réglé *</label>
-                <input type="number" name="montant_paye" id="bl-montant-input-list" value="0" style="width:100%; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:700;">
+                <input type="number" name="montant_paye" id="bl-montant-input-list" value="0" min="0" step="0.01" style="width:100%; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:700;">
             </div>
 
             {{-- 4. Case à cocher Livraison Immédiate --}}
@@ -1644,7 +1664,8 @@ function ouvrirModalFacturerBL(actionUrl, totalTtc, dejaLivre) {
     form.action = actionUrl;
     
     const montantInput = document.getElementById('bl-montant-input-list');
-    montantInput.value = Math.round(totalTtc);
+    // Au centime : le montant proposé est le total exact (ANO-SF-06).
+    montantInput.value = Math.round(totalTtc * 100) / 100;
     
     const checkContainer = document.getElementById('container-livraison-immediate-list');
     if (dejaLivre) {
@@ -2104,7 +2125,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <input type="hidden" name="numero_facture" id="encaisserNumero">
             <div class="modal-body" style="display:grid; gap:12px;">
                 <div id="encaisserLibelle" style="font-size:13px; color:var(--text-2);"></div>
-                <label class="form-label" style="margin:0;">Montant reçu (F)<input type="number" name="montant" id="encaisserMontant" class="form-control" min="1" step="1" required></label>
+                <label class="form-label" style="margin:0;">Montant reçu (F)<input type="number" name="montant" id="encaisserMontant" class="form-control" min="0.01" step="0.01" required></label>
                 <label class="form-label" style="margin:0;">Mode de paiement
                     <select name="mode_paiement" class="form-control" required>
                         <option value="Caisse">Espèces (caisse)</option>

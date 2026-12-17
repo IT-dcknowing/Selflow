@@ -630,6 +630,28 @@ class AmortissementTest extends TestCase
             ->assertSee('Camion Mercedes 1113');
     }
 
+    /**
+     * La fiche d'un bien (17/12/2026) : « F@endif » collé au montant n'était
+     * pas compris par Blade, la vue ne se compilait plus et chaque fiche
+     * tombait en erreur 500.
+     */
+    public function test_la_fiche_du_bien_s_ouvre_en_service_puis_cede(): void
+    {
+        $camion = $this->camion();
+        $this->connecte();
+
+        $this->get(route('admin.immobilisations.fiche', $camion))
+            ->assertOk()
+            ->assertSee('Camion Mercedes 1113');
+
+        AmortissementService::ceder($camion->fresh(), '2028-12-31', 6000000);
+
+        $this->get(route('admin.immobilisations.fiche', $camion->fresh()))
+            ->assertOk()
+            ->assertSee('Bien cédé')
+            ->assertSee('pour 6 000 000 F.', false);
+    }
+
     public function test_la_cloture_par_l_ecran_passe_les_dotations(): void
     {
         $camion = $this->camion();

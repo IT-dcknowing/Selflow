@@ -109,7 +109,7 @@ class DonneesInitialesSeeder extends Seeder
 
         // Utilisateurs
         // Voir SelflowCompleteSeeder::creerSuperAdmin() : le mot de passe ne
-        // figure plus dans le code. Il valait « 12345678SUPER », en clair,
+        // figure plus dans le code. Il valait « [retiré le 17/12/2026] », en clair,
         // versionne — soit un acces a toutes les entreprises de la plateforme
         // pour quiconque a lu ce depot.
         $motDePasseSuper = env('SUPERADMIN_PASSWORD') ?: Str::password(20);

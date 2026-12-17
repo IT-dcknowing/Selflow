@@ -517,7 +517,7 @@ class AdminControleur
             'nom'      => ['required', 'string', 'max:150'],
             'prenom'   => ['required', 'string', 'max:150'],
             'password' => ['nullable', 'string', 'min:6', 'confirmed'],
-            'avatar'   => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:2048'],
+            'avatar'   => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ]);
 
         $data = [

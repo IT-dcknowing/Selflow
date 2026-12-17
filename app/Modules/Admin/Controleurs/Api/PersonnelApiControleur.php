@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use App\Modules\Admin\Regles\Appartenance;
+use App\Modules\Admin\Regles\GestionDuPersonnel;
 
 class PersonnelApiControleur
 {
@@ -62,6 +63,11 @@ class PersonnelApiControleur
             'notes'              => ['nullable', 'string'],
             'habilitations'      => ['nullable', 'array'],
         ]);
+
+        // Mêmes règles que l'écran (17/12/2026).
+        if ($refus = GestionDuPersonnel::refusCreation(Auth::user(), $request->role)) {
+            return $this->refus($refus);
+        }
 
         // Même limite que l'écran : le nombre d'utilisateurs suit l'offre.
         if (\App\Modules\Admin\Regles\Abonnements::placesUtilisateursRestantes($entreprise) === 0) {
@@ -156,6 +162,10 @@ class PersonnelApiControleur
             'habilitations'      => ['nullable', 'array'],
         ]);
 
+        if ($refus = GestionDuPersonnel::refusModification(Auth::user(), $personnel, $request->role)) {
+            return $this->refus($refus);
+        }
+
         $data = [
             'nom'                => $request->nom,
             'prenom'             => $request->prenom,
@@ -198,6 +208,10 @@ class PersonnelApiControleur
             ], 400);
         }
 
+        if ($refus = GestionDuPersonnel::refusStatutOuSuppression(Auth::user(), $personnel)) {
+            return $this->refus($refus);
+        }
+
         $personnel->statut = $personnel->statut === 'actif' ? 'inactif' : 'actif';
         $personnel->save();
 
@@ -226,11 +240,23 @@ class PersonnelApiControleur
             ], 400);
         }
 
+        if ($refus = GestionDuPersonnel::refusStatutOuSuppression(Auth::user(), $personnel)) {
+            return $this->refus($refus);
+        }
+
         $personnel->delete();
 
         return response()->json([
             'statut' => 'succes',
             'message' => 'Membre du personnel supprimé avec succès.'
         ]);
+    }
+
+    private function refus(string $message): JsonResponse
+    {
+        return response()->json([
+            'statut'  => 'erreur',
+            'message' => $message,
+        ], 403);
     }
 }

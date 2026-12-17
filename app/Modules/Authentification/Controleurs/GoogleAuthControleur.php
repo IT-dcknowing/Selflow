@@ -46,6 +46,14 @@ class GoogleAuthControleur
         if ($utilisateur) {
             session()->forget('inscription_offre');
             // ── Connexion directe ──────────────────────────────────────────
+            // **Jamais pour un superadministrateur** (17/12/2026). Le compte qui
+            // voit toutes les entreprises ne s'ouvre que par son mot de passe :
+            // par Google, il héritait de la sécurité d'un compte Gmail, et
+            // « se souvenir de moi » était forcé.
+            if ($utilisateur->estSuperAdmin()) {
+                return redirect()->route('connexion')
+                    ->withErrors(['connexion_erreur' => 'La connexion avec Google n\'est pas ouverte à ce compte. Connectez-vous avec votre adresse et votre mot de passe.']);
+            }
             if ($utilisateur->statut === 'en_attente') {
                 return redirect()->route('connexion')
                     ->withErrors(['connexion_erreur' => 'Votre inscription est en attente de validation par notre équipe.']);

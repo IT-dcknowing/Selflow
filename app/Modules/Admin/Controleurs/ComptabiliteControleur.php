@@ -231,10 +231,13 @@ class ComptabiliteControleur
             $regle = floatval($reglementsVentes->get($vente->numero_facture) ?? 0);
             // Le dû comprend les taxes parafiscales et le timbre, que le
             // client règle aussi : sans eux, une facture soldée affichait un
-            // « reste » négatif (20/10/2026).
-            $du = (float) $vente->montant_ttc + (float) $vente->montant_autres_taxes + (float) $vente->timbre_quittance;
+            // « reste » négatif (20/10/2026). Les avoirs de la facture s'en
+            // retranchent (ANO-SF-07, 17/12/2026) : l'écriture créditait déjà
+            // le client, l'écran lui réclamait encore la facture entière.
+            $du = round((float) $vente->montant_ttc + (float) $vente->montant_autres_taxes + (float) $vente->timbre_quittance - $vente->avoirsImputes(), 2);
             $reste = round($du - $regle, 2);
-            if ($reste <= 0.5) {
+            // Au centime : un reste de quelques centimes est encore dû.
+            if ($reste < 0.01) {
                 continue;
             }
 
@@ -397,12 +400,13 @@ class ComptabiliteControleur
         $donnees = $request->validate([
             'type'       => ['required', 'in:client,fournisseur'],
             'tiers_id'   => ['required', 'integer'],
-            'montant'    => ['required', 'numeric', 'min:1'],
+            'montant'    => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'date_solde' => ['required', 'date'],
             'libelle'    => ['nullable', 'string', 'max:255'],
         ], [
             'tiers_id.required' => 'Choisissez d\'abord le client ou le fournisseur.',
             'montant.min'       => 'Le solde de départ doit être supérieur à zéro.',
+            'montant.decimal'   => 'Le solde de départ se saisit au centime près (deux décimales au plus).',
         ]);
 
         $modele = $donnees['type'] === 'client' ? \App\Modules\Admin\Modeles\Client::class : \App\Modules\Admin\Modeles\Fournisseur::class;
@@ -580,9 +584,14 @@ class ComptabiliteControleur
             'type'            => ['required', 'string', 'in:client,fournisseur'],
             'tier_id'         => ['required', 'integer'],
             'numero_facture'  => ['required', 'string'],
-            'montant'         => ['required', 'numeric', 'min:1'],
+            // Au centime (ANO-SF-06) : un reste de 4 719,99 F se solde par
+            // 4 719,99 F, pas par 4 720 ; un reliquat de centimes aussi.
+            'montant'         => ['required', 'numeric', 'min:0.01', 'decimal:0,2'],
             'mode_paiement'   => ['required', 'string'],
             'date_operation'  => ['required', 'date'],
+        ], [
+            'montant.decimal' => 'Le montant du règlement se saisit au centime près (deux décimales au plus).',
+            'montant.min'     => 'Le montant du règlement doit être positif.',
         ]);
 
         if ($request->mode_paiement === 'Banque') {
@@ -639,12 +648,16 @@ class ComptabiliteControleur
                 // Calcul du reste à payer
                 $dejaPaye = TresorerieJournal::deLEntreprise($entreprise->id)->where('reference_document', $numFacture)->sum('montant_entree');
                 // Le dû comprend taxes parafiscales et timbre (20/10/2026),
-                // comme la page des créances et le plafond de la trésorerie.
-                $du = (float) $vente->montant_ttc + (float) $vente->montant_autres_taxes + (float) $vente->timbre_quittance;
+                // comme la page des créances et le plafond de la trésorerie,
+                // moins les avoirs de la facture (ANO-SF-07, 17/12/2026).
+                $du = round((float) $vente->montant_ttc + (float) $vente->montant_autres_taxes + (float) $vente->timbre_quittance - $vente->avoirsImputes(), 2);
                 $reste = round($du - $dejaPaye, 2);
 
-                if ($montant > $reste) {
-                    abort(422, "Le montant du règlement ne peut pas dépasser le reste à payer (" . $reste . " F).");
+                // Comparé au centime : les deux côtés arrondis à deux
+                // décimales, le montant enregistré reste celui saisi.
+                if (round($montant, 2) > round($reste, 2)) {
+                    abort(422, 'Le montant du règlement ne peut pas dépasser le reste à payer ('
+                        . \App\Providers\AppServiceProvider::montant(max(0, $reste)) . ' F).');
                 }
 
                 // 1. Enregistrer en trésorerie
@@ -675,9 +688,10 @@ class ComptabiliteControleur
                     $request->mode_paiement === 'Banque' ? $request->reference_paiement : null
                 );
 
-                // 3. Mettre à jour le statut de la facture
+                // 3. Mettre à jour le statut de la facture : soldée au
+                // centime, avoirs compris.
                 $nouveauPaye = $dejaPaye + $montant;
-                if ($nouveauPaye + 0.5 >= $du) {
+                if (round($du - $nouveauPaye, 2) < 0.01) {
                     $vente->update(['statut' => 'Payé']);
                 } else {
                     $vente->update(['statut' => 'Avance']);
@@ -697,10 +711,11 @@ class ComptabiliteControleur
                 
                 // Calcul du reste à payer
                 $dejaPaye = TresorerieJournal::deLEntreprise($entreprise->id)->where('reference_document', $numFacture)->sum('montant_sortie');
-                $reste = $achat->montant_ttc - $dejaPaye;
+                $reste = round((float) $achat->montant_ttc - (float) $dejaPaye, 2);
 
-                if ($montant > $reste) {
-                    abort(422, "Le montant du règlement ne peut pas dépasser le reste à payer (" . $reste . " F).");
+                if (round($montant, 2) > $reste) {
+                    abort(422, 'Le montant du règlement ne peut pas dépasser le reste à payer ('
+                        . \App\Providers\AppServiceProvider::montant(max(0, $reste)) . ' F).');
                 }
 
                 // 1. Enregistrer en trésorerie

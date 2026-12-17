@@ -51,6 +51,28 @@ class AuthentificationApiParJeton
             ], 401);
         }
 
+        // **Le jeton expire (17/12/2026).** Il valait sans limite : un
+        // téléphone perdu, une copie du jeton gardaient l'accès tant que
+        // personne ne se déconnectait. Un jeton délivré avant n'a pas
+        // d'échéance : il en reçoit une à son premier passage, plutôt que de
+        // déconnecter d'un coup toute l'application mobile.
+        if (Utilisateur::expirationDuJetonApiEnPlace()) {
+            $echeance = $utilisateur->jeton_api_expire_le;
+
+            if ($echeance === null) {
+                $utilisateur->forceFill([
+                    'jeton_api_expire_le' => now()->addDays(Utilisateur::DUREE_JETON_API_JOURS),
+                ])->save();
+            } elseif ($echeance->isPast()) {
+                $utilisateur->forceFill(['jeton_api' => null, 'jeton_api_expire_le' => null])->save();
+
+                return response()->json([
+                    'statut' => 'erreur',
+                    'message' => 'Session expirée. Reconnectez-vous.'
+                ], 401);
+            }
+        }
+
         // Authentifier l'utilisateur pour la requête courante
         Auth::login($utilisateur);
 

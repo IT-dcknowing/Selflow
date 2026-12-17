@@ -107,11 +107,16 @@ class GestionDesClesFneTest extends TestCase
 
     public function test_aucun_mot_de_passe_en_clair_dans_les_scripts_de_deploiement(): void
     {
+        // Les anciennes valeurs ne sont plus écrites dans ce test (retirées le
+        // 17/12/2026) : on vérifie qu'aucune ligne n'affiche un mot de passe
+        // suivi de sa valeur.
         foreach (['deploy-production.sh', 'deploy-seed.sh'] as $script) {
             $contenu = file_get_contents(base_path($script));
 
-            $this->assertStringNotContainsString('12345678SUPER@', $contenu, $script);
-            $this->assertStringNotContainsString('Selflow2026@', $contenu, $script);
+            $this->assertSame(0, preg_match(
+                '/(mot de passe|password|mdp)\s*[:=]\s*["\'`]?[^\s"\'`]{6,}/iu',
+                preg_replace('/^\s*#.*$/m', '', $contenu)
+            ), $script);
         }
     }
 

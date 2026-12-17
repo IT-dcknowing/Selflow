@@ -366,7 +366,7 @@
                          onclick="ajouterAuPanier(this)">
                         <div class="produit-cat">{{ $produit->categorie }}</div>
                         <div class="produit-nom">{{ $produit->nom }}</div>
-                        <div class="produit-prix">{{ number_format($produit->prix_vente, 0, ',', ' ') }} F</div>
+                        <div class="produit-prix">@montant($produit->prix_vente) F</div>
                         {{-- Un service n'a pas de stock : il ne peut pas etre en
                              rupture. On dit ce qu'il est, pas ce qui lui manque. --}}
                         <div class="produit-stock" style="{{ $suitLeStock && $stockCarte <= 0 ? 'color:var(--danger);font-weight:700;' : '' }}">
@@ -804,7 +804,7 @@
                         {{-- Montant reçu --}}
                         <div class="form-group">
                             <label class="form-label" id="labelMontantPaye">Montant à encaisser / reçu (FCFA) <span style="color:var(--danger)">*</span></label>
-                            <input type="number" name="montant_paye" id="montantPayeInput" class="form-control" placeholder="Saisir le montant reçu / payé"
+                            <input type="number" name="montant_paye" id="montantPayeInput" class="form-control" placeholder="Saisir le montant reçu / payé" min="0" step="0.01"
                                    oninput="calculerMontantEnDevise(); calculerRenduMonnaie();">
                         </div>
 
@@ -1157,7 +1157,11 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function formatFcfa(n) {
-    return new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
+    // Au centime (ANO-SF-06) : 4 719,99 ne s'affiche plus 4 720. Deux
+    // décimales quand il y a des centimes, aucune sinon — comme le serveur.
+    const c = Math.round((Number(n) || 0) * 100) / 100;
+    const d = Math.abs(c - Math.round(c)) >= 0.005 ? 2 : 0;
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }).format(c) + ' F';
 }
 
 // Lot G : Sélection de l'étape du document de vente
@@ -1333,7 +1337,8 @@ function calculerMontantEnFcfa() {
     const taux = parseFloat(tauxInput.value) || 0;
 
     if (taux > 0) {
-        fcfaInput.value = Math.round(devValue * taux);
+        // Au centime, jamais au franc : le montant converti est celui encaissé.
+        fcfaInput.value = Math.round(devValue * taux * 100) / 100;
     } else {
         fcfaInput.value = '';
     }
@@ -1366,7 +1371,7 @@ function calculerRenduMonnaie() {
     }
 
     bloc.style.display = 'block';
-    champ.value = Math.round(rendu).toLocaleString('fr-FR') + ' F';
+    champ.value = formatFcfa(rendu);
 }
 
 function calculerMontantEnDevise() {
@@ -2172,7 +2177,7 @@ function calculerTotaux() {
 
     const inputMontant = document.getElementById('montantPayeInput');
     if (inputMontant) {
-        inputMontant.placeholder = `${Math.round(netAPayer)}`;
+        inputMontant.placeholder = `${Math.round(netAPayer * 100) / 100}`;
     }
 }
 

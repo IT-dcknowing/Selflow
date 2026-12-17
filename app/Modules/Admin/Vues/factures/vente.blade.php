@@ -497,8 +497,8 @@
                          livrées, aux prix et remises de la commande. Le TTC de
                          toute la commande était proposé, et un bon partiel
                          l'encaissait en entier. --}}
-                    <input type="number" name="montant_paye" id="bl-montant-input"
-                        value="{{ round($montantAFacturer ?? 0) }}"
+                    <input type="number" name="montant_paye" id="bl-montant-input" min="0" step="0.01"
+                        value="{{ number_format(round((float) ($montantAFacturer ?? 0), 2), 2, '.', '') }}"
                         style="width:100%; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:700;">
                 </div>
 
@@ -541,33 +541,33 @@ var isDeliveryMode = {{ isset($bl) ? 'true' : 'false' }};
 
 var DATA = {
     vente: {
-        num: {!! json_encode($vente->numero_facture) !!},
+        num: {!! json_encode(e($vente->numero_facture)) !!},
         date: {!! json_encode(\Carbon\Carbon::parse($vente->date_vente)->isoFormat('D MMMM YYYY')) !!},
         etape: {!! json_encode($vente->etape) !!},
         // Le terme de l'offre — devis et bons de commande seulement. Nul sur
         // une facture, qui engage des son emission et n'expire pas.
         date_validite: {!! json_encode($vente->date_validite ? $vente->date_validite->isoFormat('D MMMM YYYY') : null) !!},
         date_acceptation: {!! json_encode($vente->date_acceptation ? $vente->date_acceptation->isoFormat('D MMMM YYYY') : null) !!},
-        accepte_par: {!! json_encode($vente->accepte_par) !!},
+        accepte_par: {!! json_encode(e($vente->accepte_par)) !!},
         est_expire: {{ $vente->estExpire() ? 'true' : 'false' }},
         remise: {{ $vente->remise ?? 0 }},
         remise_taux: {{ (float) ($vente->remise_taux ?? 0) }},
-        autres_mentions: {!! json_encode($vente->autres_mentions ?: $vente->pointDeVente->entreprise->facture_autres_mentions) !!},
-        pied_de_page: {!! json_encode($vente->pied_de_page ?: $vente->pointDeVente->entreprise->pied_de_page_facture) !!},
+        autres_mentions: {!! json_encode(e($vente->autres_mentions ?: $vente->pointDeVente->entreprise->facture_autres_mentions)) !!},
+        pied_de_page: {!! json_encode(e($vente->pied_de_page ?: $vente->pointDeVente->entreprise->pied_de_page_facture)) !!},
         taxes_ttc: [
             @foreach($vente->taxesPersonnalisees as $taxe)
-            { nom: {!! json_encode($taxe->nom) !!}, taux: {{ (float) $taxe->taux }} },
+            { nom: {!! json_encode(e($taxe->nom)) !!}, taux: {{ (float) $taxe->taux }} },
             @endforeach
         ],
         normalise: {{ $vente->normalise ? 'true' : 'false' }},
         type_facture: {!! json_encode($vente->type_facture) !!},
-        parent_ref: {!! json_encode($vente->parent ? $vente->parent->numero_facture : null) !!},
+        parent_ref: {!! json_encode(e($vente->parent ? $vente->parent->numero_facture : null)) !!},
         parent_fne: {!! json_encode($vente->parent ? $vente->parent->numero_fne : null) !!},
         // Timbre acquitte sur la facture d'origine. Il n'est pas recredite par
         // l'avoir — la DGI ne prevoit aucun champ pour cela — mais le taire
         // laisserait croire a une erreur de calcul.
         parent_timbre: {{ $vente->parent ? (float) \App\Modules\Admin\Services\TimbreQuittanceService::pourVente($vente->parent) : 0 }},
-        raison_avoir: {!! json_encode($vente->raison_avoir) !!},
+        raison_avoir: {!! json_encode(e($vente->raison_avoir)) !!},
         qr_code_data: {!! json_encode($vente->qr_code_data) !!},
         // Encodage graphique du jeton de verification renvoye par la FNE.
         // « token | string | Code de verification a convertir en QR code »
@@ -576,17 +576,17 @@ var DATA = {
         qr_code_image: {!! json_encode(\App\Modules\Admin\Services\QrCodeFneService::imageDeVerification($vente->qr_code_data)) !!},
         numero_fne: {!! json_encode($vente->numero_fne) !!},
         signature_dgi: {!! json_encode($vente->signature_dgi) !!},
-        moyen_bancaire: {!! json_encode($vente->moyen_bancaire) !!},
-        reference_paiement: {!! json_encode($vente->reference_paiement) !!},
+        moyen_bancaire: {!! json_encode(e($vente->moyen_bancaire)) !!},
+        reference_paiement: {!! json_encode(e($vente->reference_paiement)) !!},
         client: {
-            nom: {!! json_encode($vente->nomDuClient()) !!},
-            adresse: {!! json_encode($vente->client?->adresse ?? '') !!},
-            tel: {!! json_encode($vente->client?->telephone ?? '') !!},
-            email: {!! json_encode($vente->client?->email ?? '') !!},
-            ncc: {!! json_encode($vente->client?->ncc ?? '') !!},
-            regime: {!! json_encode($vente->client?->regime_imposition ?? '') !!},
-            template: {!! json_encode($vente->client?->type_facturation ?? ($vente->client?->ncc ? 'B2B' : 'B2C')) !!},
-            rccm: {!! json_encode($vente->client?->rccm ?? '') !!}
+            nom: {!! json_encode(e($vente->nomDuClient())) !!},
+            adresse: {!! json_encode(e($vente->client?->adresse ?? '')) !!},
+            tel: {!! json_encode(e($vente->client?->telephone ?? '')) !!},
+            email: {!! json_encode(e($vente->client?->email ?? '')) !!},
+            ncc: {!! json_encode(e($vente->client?->ncc ?? '')) !!},
+            regime: {!! json_encode(e($vente->client?->regime_imposition ?? '')) !!},
+            template: {!! json_encode(e($vente->client?->type_facturation ?? ($vente->client?->ncc ? 'B2B' : 'B2C'))) !!},
+            rccm: {!! json_encode(e($vente->client?->rccm ?? '')) !!}
         },
         beneficiaire: {!! json_encode($vente->beneficiaire ? ['nom' => $vente->beneficiaire->nom, 'adresse' => $vente->beneficiaire->adresse, 'tel' => $vente->beneficiaire->telephone] : null) !!},
         aApporteur: {!! json_encode((bool) $vente->apporteur_id) !!},
@@ -610,15 +610,15 @@ var DATA = {
                 @continue
             @endif
             {
-                ref: {!! json_encode($detail->produit?->reference ?? 'REF-VIR-' . str_pad($detail->id, 3, '0', STR_PAD_LEFT)) !!},
-                desc: {!! json_encode($detail->libelle_virtuel ?? ($detail->produit?->nom ?? 'Article')) !!},
+                ref: {!! json_encode(e($detail->produit?->reference ?? 'REF-VIR-' . str_pad($detail->id, 3, '0', STR_PAD_LEFT))) !!},
+                desc: {!! json_encode(e($detail->libelle_virtuel ?? ($detail->produit?->nom ?? 'Article'))) !!},
                 qty: {{ $qteLigne }},
-                unite: {!! json_encode($detail->unite ?? 'Unité') !!},
+                unite: {!! json_encode(e($detail->unite ?? 'Unité')) !!},
                 pu: {{ $detail->prix_unitaire }},
                 remise_taux: {{ (float) ($detail->remise_taux ?? 0) }},
                 taxes: [
                     @foreach($detail->taxes as $taxe)
-                    { nom: {!! json_encode($taxe->nom) !!}, taux: {{ (float) $taxe->taux }} },
+                    { nom: {!! json_encode(e($taxe->nom)) !!}, taux: {{ (float) $taxe->taux }} },
                     @endforeach
                 ],
                 @php
@@ -636,9 +636,9 @@ var DATA = {
             },
             @endforeach
         ],
-        mode: {!! json_encode($vente->mode_paiement) !!},
+        mode: {!! json_encode(e($vente->mode_paiement)) !!},
         statut: {!! json_encode($vente->statut) !!},
-        motif_annulation: @json($vente->motifAnnulation()),
+        motif_annulation: @json(e($vente->motifAnnulation())),
         // Le solde du client (26/10/2026) : null quand l'option est éteinte,
         // le client de passage ou à jour. Hors du bloc de certification.
         solde_client: @json($soldeClient ?? null),
@@ -655,7 +655,7 @@ var DATA = {
         // l'article 873 du CGI (voir TimbreQuittanceService).
         timbre_fiscal: {{ (float) \App\Modules\Admin\Services\TimbreQuittanceService::pourVente($vente) }},
         timbre_provenance: {!! json_encode(\App\Modules\Admin\Services\TimbreQuittanceService::provenance($vente)) !!},
-        ref_bl: {!! json_encode(isset($bl) ? $bl->numero_bl : ($vente->etape === 'Bon de commande' ? $vente->bonsLivraison->pluck('numero_bl')->implode(', ') : ($vente->bonLivraisonSource?->numero_bl ?? ''))) !!},
+        ref_bl: {!! json_encode(e(isset($bl) ? $bl->numero_bl : ($vente->etape === 'Bon de commande' ? $vente->bonsLivraison->pluck('numero_bl')->implode(', ') : ($vente->bonLivraisonSource?->numero_bl ?? '')))) !!},
         // Le transport du bon (chantier 15.3) : il s'imprime avec lui.
         transport: {!! json_encode(isset($bl) ? [
             'adresse'        => $bl->adresse_livraison,
@@ -667,7 +667,7 @@ var DATA = {
             'signature'      => $bl->receptionnaire_signature,
             'observations'   => $bl->observations,
         ] : null) !!},
-        ref_bc: {!! json_encode(isset($bl) ? $bl->bonDeCommande->numero_facture : ($vente->etape === 'Bon de commande' ? $vente->numero_facture : (optional($vente->bonLivraisonSource?->bonDeCommande)->numero_facture ?? ''))) !!}
+        ref_bc: {!! json_encode(e(isset($bl) ? $bl->bonDeCommande->numero_facture : ($vente->etape === 'Bon de commande' ? $vente->numero_facture : (optional($vente->bonLivraisonSource?->bonDeCommande)->numero_facture ?? '')))) !!}
     }
 };
 
@@ -733,26 +733,37 @@ function getFormattedMode(d) {
 }
 
 var COMPANY = {
-    nom: {!! json_encode($entreprise->nom) !!},
-    pdv: {!! json_encode($vente->pointDeVente->nom) !!},
-    adresse: {!! json_encode($entreprise->adresse ?? '') !!},
-    tel: {!! json_encode($entreprise->telephone ?? '') !!},
-    email: {!! json_encode($entreprise->email ?? '') !!},
-    rccm: {!! json_encode($entreprise->rccm ?? '') !!},
-    ncc: {!! json_encode($entreprise->ncc ?? '') !!},
-    regime: {!! json_encode($entreprise->regime_imposition ?? '') !!},
-    centre_impots: {!! json_encode($entreprise->centre_impots ?? '') !!},
-    ref_bancaire: {!! json_encode($entreprise->ref_bancaire ?? '') !!},
+    nom: {!! json_encode(e($entreprise->nom)) !!},
+    pdv: {!! json_encode(e($vente->pointDeVente->nom)) !!},
+    adresse: {!! json_encode(e($entreprise->adresse ?? '')) !!},
+    tel: {!! json_encode(e($entreprise->telephone ?? '')) !!},
+    email: {!! json_encode(e($entreprise->email ?? '')) !!},
+    rccm: {!! json_encode(e($entreprise->rccm ?? '')) !!},
+    ncc: {!! json_encode(e($entreprise->ncc ?? '')) !!},
+    regime: {!! json_encode(e($entreprise->regime_imposition ?? '')) !!},
+    centre_impots: {!! json_encode(e($entreprise->centre_impots ?? '')) !!},
+    ref_bancaire: {!! json_encode(e($entreprise->ref_bancaire ?? '')) !!},
     logo: {!! json_encode($logoUrl) !!},
-    vendeur: {!! json_encode($vendeur->nom ?? '') !!}
+    vendeur: {!! json_encode(e($vendeur->nom ?? '')) !!}
 };
 
+/**
+ * Un montant au centime (ANO-SF-06, 17/12/2026, accord du propriétaire) :
+ * les centimes s'affichent quand il y en a, jamais d'arrondi au franc.
+ * Affichage seul : rien de ce qui part à la DGI n'en dépend.
+ */
+function fmtMontant(n) {
+    var v = Math.round(Number(n || 0) * 100) / 100;
+    var d = Math.abs(v - Math.trunc(v)) >= 0.005 ? 2 : 0;
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
 function fmt(n) {
-    return Math.round(n).toLocaleString('fr-FR') + ' F';
+    return fmtMontant(n) + ' F';
 }
 
 function fmtFcfa(n) {
-    return Math.round(n).toLocaleString('fr-FR') + ' FCFA';
+    return fmtMontant(n) + ' FCFA';
 }
 
 /**
@@ -1075,7 +1086,7 @@ function blocPatients(d, theme) {
             </div>`).join(''));
     }
     if (d.patients && d.patients.length) {
-        return cadre(`<strong style="color:var(--tx)">${d.patients.length > 1 ? 'Patients' : 'Patient'} :</strong> ${d.patients.map(p => esc(p.nom) + (p.lignes ? ' (' + p.lignes + ' analyse(s), ' + Math.round(p.total).toLocaleString('fr-FR') + ' F)' : '')).join(' · ')}`);
+        return cadre(`<strong style="color:var(--tx)">${d.patients.length > 1 ? 'Patients' : 'Patient'} :</strong> ${d.patients.map(p => esc(p.nom) + (p.lignes ? ' (' + p.lignes + ' analyse(s), ' + fmtMontant(p.total) + ' F)' : '')).join(' · ')}`);
     }
     if (d.beneficiaire) {
         return cadre(`<strong style="color:var(--tx)">Bénéficiaire des soins :</strong> ${esc(d.beneficiaire.nom)}${d.beneficiaire.tel ? ' · Tél : ' + esc(d.beneficiaire.tel) : ''}${d.beneficiaire.adresse ? ' · ' + esc(d.beneficiaire.adresse) : ''}`);

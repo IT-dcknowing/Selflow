@@ -6,6 +6,7 @@ use App\Modules\Admin\Modeles\Concerns\IdentifiantOpaque;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Schema;
 
 class Utilisateur extends Authenticatable
 {
@@ -14,6 +15,15 @@ class Utilisateur extends Authenticatable
     use Notifiable;
 
     protected $table = 'utilisateurs';
+
+    /**
+     * La durée de vie du jeton de l'application mobile, en jours (17/12/2026).
+     * Il n'expirait jamais.
+     */
+    public const DUREE_JETON_API_JOURS = 30;
+
+    /** @var bool|null */
+    private static ?bool $expirationJetonEnPlace = null;
 
     protected $fillable = [
         'entreprise_id',
@@ -50,7 +60,38 @@ class Utilisateur extends Authenticatable
             'habilitations'         => 'array',
             'doit_changer_password' => 'boolean',
             'visite_guidee_terminee_le' => 'datetime',
+            'jeton_api_expire_le'   => 'datetime',
         ];
+    }
+
+    /**
+     * Garde-fou avant migration sur le serveur (erreur 1054 du 22/10/2026) :
+     * sans la colonne, le jeton reste sans échéance, comme avant.
+     */
+    public static function expirationDuJetonApiEnPlace(): bool
+    {
+        if (self::$expirationJetonEnPlace === true) {
+            return true;
+        }
+
+        $existe = Schema::hasTable('utilisateurs') && Schema::hasColumn('utilisateurs', 'jeton_api_expire_le');
+        if ($existe) {
+            self::$expirationJetonEnPlace = true;
+        }
+
+        return $existe;
+    }
+
+    /**
+     * Fermer les accès ouverts avec l'ancien mot de passe (17/12/2026) :
+     * le jeton de l'application mobile et le « se souvenir de moi ». Après
+     * une réinitialisation, ou un mot de passe changé par l'administrateur,
+     * celui qui détenait l'un ou l'autre gardait la main jusqu'à trente jours.
+     */
+    public function revoquerLesAccesOuverts(): void
+    {
+        $this->forceFill(['jeton_api' => null, 'remember_token' => \Illuminate\Support\Str::random(60)]
+            + (self::expirationDuJetonApiEnPlace() ? ['jeton_api_expire_le' => null] : []))->save();
     }
 
     public function entreprise(): BelongsTo
@@ -128,6 +169,25 @@ class Utilisateur extends Authenticatable
     public function estAdmin(): bool
     {
         return $this->role === 'admin';
+    }
+
+    /**
+     * Le premier administrateur de l'entreprise : celui qui l'a ouverte.
+     *
+     * C'est le compte que « Accéder » ouvre pour l'assistance et celui que
+     * l'identité de l'entreprise désigne ; seul son titulaire le modifie
+     * (17/12/2026).
+     */
+    public function estAdministrateurPrincipal(): bool
+    {
+        if (! $this->estAdmin() || ! $this->entreprise_id) {
+            return false;
+        }
+
+        return (int) static::where('entreprise_id', $this->entreprise_id)
+            ->where('role', 'admin')
+            ->orderBy('id')
+            ->value('id') === (int) $this->id;
     }
 
     public function estAdminSecondaire(): bool

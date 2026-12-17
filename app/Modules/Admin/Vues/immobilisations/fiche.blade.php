@@ -39,7 +39,7 @@
     <div style="margin-bottom:22px; padding:14px 18px; background:var(--bg3); border-radius:10px; color:var(--text-2);">
         <i class="fas fa-circle-info"></i>
         {{ $bien->statut === Immobilisation::CEDE ? 'Bien cédé' : 'Bien mis au rebut' }}
-        le {{ $bien->date_sortie->format('d/m/Y') }}@if($bien->prix_cession) pour {{ number_format($bien->prix_cession, 0, ',', ' ') }} F@endif.
+        le {{ $bien->date_sortie->format('d/m/Y') }}{{ $bien->prix_cession ? ' pour ' . number_format($bien->prix_cession, 0, ',', ' ') . ' F' : '' }}.
         Sa valeur comptable nette est partie en charge sur le compte 810000, et le bien est sorti du bilan.
     </div>
 @endif

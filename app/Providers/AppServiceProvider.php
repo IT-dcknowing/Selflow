@@ -52,6 +52,38 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Database\Eloquent\Model::automaticallyEagerLoadRelationships();
 
         $this->declarerLAffichageDesQuantites();
+        $this->declarerLAffichageDesMontants();
+    }
+
+    /**
+     * `@montant(...)` — l'affichage d'un montant en francs CFA (17/12/2026).
+     *
+     * « Aucun arrondi sur les montants : les montants de fin doivent être les
+     * mêmes que ceux de départ » (propriétaire). Les montants sont stockés au
+     * centime ; `number_format(..., 0)` affichait 4 720 là où la base portait
+     * 4 719,99, et le caissier saisissait 4 720, que le serveur refusait
+     * (ANO-SF-06). Un montant rond s'affiche comme avant, sans décimales ; un
+     * montant qui a des centimes les montre, toujours deux.
+     */
+    private function declarerLAffichageDesMontants(): void
+    {
+        \Illuminate\Support\Facades\Blade::directive('montant', function (string $expression) {
+            return "<?php echo e(\\App\\Providers\\AppServiceProvider::montant({$expression})); ?>";
+        });
+    }
+
+    /**
+     * Formatage d'un montant : séparateur de milliers espace, virgule
+     * décimale, deux décimales s'il y a des centimes, aucune sinon. Le montant
+     * n'est jamais arrondi au franc : seule l'imprécision du flottant au-delà
+     * du centime est retirée.
+     */
+    public static function montant($valeur): string
+    {
+        $centimes = round((float) $valeur, 2);
+        $decimales = abs($centimes - round($centimes)) >= 0.005 ? 2 : 0;
+
+        return number_format($centimes, $decimales, ',', ' ');
     }
 
     /**

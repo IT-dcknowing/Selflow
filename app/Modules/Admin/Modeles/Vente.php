@@ -574,6 +574,63 @@ class Vente extends Model
         return round(max(0, (float) $this->montant_ttc - $dejaAvoire), 2);
     }
 
+    /**
+     * Ce que les avoirs de cette facture retirent de la créance du client
+     * (ANO-SF-07, 17/12/2026).
+     *
+     * L'écriture de l'avoir crédite déjà le compte du client de son net — le
+     * TTC et sa part des taxes parafiscales, le timbre restant dû (voir
+     * `ComptabiliteService::montantsDeLAvoirVente`) —, mais les écrans
+     * continuaient de réclamer la facture entière. Un avoir remboursé en
+     * espèces ne réduit plus rien : le client a récupéré son argent, la sortie
+     * de caisse porte le numéro de l'avoir et débite à nouveau son compte.
+     *
+     * Hors du filtre de période, comme `resteAAvoirer()` : un avoir du mois
+     * dernier a bien réduit la créance, quelle que soit la période affichée.
+     * Les avoirs annulés ne comptent pas. Aucun arrondi au franc : centimes.
+     */
+    public function avoirsImputes(): float
+    {
+        if ($this->type_facture === 'avoir' || !$this->id) {
+            return 0.0;
+        }
+
+        $avoirs = self::withoutGlobalScopes()
+            ->where('parent_id', $this->id)
+            ->where('type_facture', 'avoir')
+            ->where(fn ($q) => $q->whereNull('statut')->orWhere('statut', '!=', self::STATUT_ANNULEE))
+            ->get();
+
+        if ($avoirs->isEmpty()) {
+            return 0.0;
+        }
+
+        $net = $avoirs->sum(fn (Vente $a) => \App\Modules\Admin\Services\ComptabiliteService::montantsDeLAvoirVente($a)['net']);
+
+        $rembourse = (float) TresorerieJournal::withoutGlobalScopes()
+            ->deLEntreprise(TresorerieJournal::entrepriseDeLaPiece($this))
+            ->whereIn('reference_document', $avoirs->pluck('numero_facture')->filter()->all())
+            ->where('type_operation', 'Décaissement')
+            ->sum('montant_sortie');
+
+        return round(max(0, $net - $rembourse), 2);
+    }
+
+    /**
+     * Ce qui reste à payer sur la facture : le net à payer (TTC, taxes
+     * parafiscales, timbre), moins les avoirs imputés, moins les règlements
+     * encaissés. Au centime, jamais négatif.
+     */
+    public function resteAPayer(): float
+    {
+        $encaisse = (float) TresorerieJournal::withoutGlobalScopes()
+            ->deLEntreprise(TresorerieJournal::entrepriseDeLaPiece($this))
+            ->where('reference_document', $this->numero_facture)
+            ->sum('montant_entree');
+
+        return round(max(0, $this->net_a_payer - $this->avoirsImputes() - $encaisse), 2);
+    }
+
     /** Tolérance d'arrondi sur le plafond : un franc, pas davantage. */
     public const TOLERANCE_AVOIR = 1.0;
 
@@ -587,6 +644,28 @@ class Vente extends Model
      */
     /** Statut d'une facture non normalisée annulée (16/10/2026). */
     public const STATUT_ANNULEE = 'Annulée';
+
+    /**
+     * Statut d'un avoir établi (17/12/2026, propriétaire).
+     *
+     * Un avoir ne s'encaisse pas : il réduit la créance du client, ou se
+     * rembourse à part (sortie de caisse sous son propre numéro). Il naissait
+     * pourtant « Payé », ce qui faisait croire à un encaissement. Les avoirs
+     * plus anciens gardent « Payé » en base ; `libelleStatut()` les montre
+     * « Confirmé ». Le statut d'un avoir ne part pas à la DGI et n'entre dans
+     * aucun total.
+     */
+    public const STATUT_AVOIR = 'Confirmé';
+
+    /** Le statut à afficher : un avoir enregistré « Payé » se lit « Confirmé ». */
+    public function libelleStatut(): ?string
+    {
+        if ($this->type_facture === 'avoir' && $this->statut === 'Payé') {
+            return self::STATUT_AVOIR;
+        }
+
+        return $this->statut;
+    }
 
     public function estAnnulee(): bool
     {
@@ -654,9 +733,9 @@ class Vente extends Model
         $client = $this->client?->nom ?? 'Client de passage';
         $deja = (float) ($this->deja_avoire ?? 0);
         $montant = $deja > 0
-            ? 'reste ' . number_format(max(0, (float) $this->montant_ttc - $deja), 0, ',', ' ')
-                . ' F sur ' . number_format((float) $this->montant_ttc, 0, ',', ' ') . ' F'
-            : number_format((float) $this->montant_ttc, 0, ',', ' ') . ' F';
+            ? 'reste ' . \App\Providers\AppServiceProvider::montant(max(0, (float) $this->montant_ttc - $deja))
+                . ' F sur ' . \App\Providers\AppServiceProvider::montant((float) $this->montant_ttc) . ' F'
+            : \App\Providers\AppServiceProvider::montant((float) $this->montant_ttc) . ' F';
 
         return "{$this->numero_facture} - {$client} ({$montant})";
     }

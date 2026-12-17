@@ -68,7 +68,13 @@ class PasswordResetControleur extends Controller
                 ['token' => Hash::make($token), 'created_at' => now()]
             );
 
-            $lien = route('password.reset', ['token' => $token, 'email' => $utilisateur->email]);
+            // **L'adresse de l'application, jamais celle de la requête**
+            // (17/12/2026). `route()` prend le domaine dans l'en-tête Host, que
+            // le demandeur choisit : une demande envoyée avec un Host pirate
+            // mettait dans le courriel de la victime un lien vers le serveur de
+            // l'attaquant, qui recevait le jeton au premier clic.
+            $lien = rtrim((string) config('app.url'), '/')
+                . route('password.reset', ['token' => $token, 'email' => $utilisateur->email], false);
 
             $parti = EnvoiCourriel::envoyer(
                 $utilisateur->email,
@@ -163,6 +169,8 @@ class PasswordResetControleur extends Controller
         $utilisateur->update([
             'password' => Hash::make($request->password),
         ]);
+        // Le mot de passe repris, les accès ouverts avec l'ancien se ferment.
+        $utilisateur->revoquerLesAccesOuverts();
 
         // Supprimer le jeton
         DB::table('password_reset_tokens')->where('email', $request->email)->delete();

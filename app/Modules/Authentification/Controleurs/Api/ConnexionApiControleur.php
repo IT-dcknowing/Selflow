@@ -29,8 +29,13 @@ class ConnexionApiControleur
 
         // Protection contre brute force
         $cleThrottling = $this->cléThrottling($request);
-        if (RateLimiter::tooManyAttempts($cleThrottling, 5)) {
-            $secondes = RateLimiter::availableIn($cleThrottling);
+        // Même second compteur que l'écran (17/12/2026) : par poste seul, il
+        // arrête l'essai d'un mot de passe sur de nombreuses adresses.
+        $clePoste = 'connexion-poste|' . $request->ip();
+        $bloque = RateLimiter::tooManyAttempts($clePoste, \App\Modules\Authentification\Controleurs\ConnexionControleur::ECHECS_PAR_POSTE)
+            ? $clePoste : (RateLimiter::tooManyAttempts($cleThrottling, 5) ? $cleThrottling : null);
+        if ($bloque !== null) {
+            $secondes = RateLimiter::availableIn($bloque);
             return response()->json([
                 'statut' => 'erreur',
                 'message' => sprintf('Trop de tentatives de connexion. Veuillez réessayer dans %d secondes.', $secondes)
@@ -42,6 +47,7 @@ class ConnexionApiControleur
 
         if (!$utilisateur || !Hash::check($request->password, $utilisateur->password)) {
             RateLimiter::hit($cleThrottling);
+            RateLimiter::hit($clePoste, 900);
             return response()->json([
                 'statut' => 'erreur',
                 'message' => 'Identifiants incorrects. Veuillez vérifier votre email et mot de passe.'
@@ -67,9 +73,17 @@ class ConnexionApiControleur
             'jeton_api' => hash('sha256', $jeton)
         ]);
 
+        // Le jeton expire (17/12/2026) : il n'avait pas d'échéance.
+        $expireLe = null;
+        if (Utilisateur::expirationDuJetonApiEnPlace()) {
+            $expireLe = now()->addDays(Utilisateur::DUREE_JETON_API_JOURS);
+            $utilisateur->forceFill(['jeton_api_expire_le' => $expireLe])->save();
+        }
+
         return response()->json([
             'statut' => 'succes',
             'token' => $jeton,
+            'token_expire_le' => $expireLe?->toIso8601String(),
             'utilisateur' => [
                 'id' => $utilisateur->id,
                 'nom' => $utilisateur->nom,
@@ -108,6 +122,9 @@ class ConnexionApiControleur
             $utilisateur->update([
                 'jeton_api' => null
             ]);
+            if (Utilisateur::expirationDuJetonApiEnPlace()) {
+                $utilisateur->forceFill(['jeton_api_expire_le' => null])->save();
+            }
         }
 
         return response()->json([

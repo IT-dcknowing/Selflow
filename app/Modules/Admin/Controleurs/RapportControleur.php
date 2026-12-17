@@ -19,6 +19,36 @@ use App\Modules\Admin\Services\ExpressionSqlPortable;
 
 class RapportControleur
 {
+    /** +1, ou −1 pour un avoir : un avoir se retranche des totaux (ANO-SF-09). */
+    private const SIGNE_AVOIR = "(CASE WHEN type_facture = 'avoir' THEN -1 ELSE 1 END)";
+
+    /** Les pièces qui ne sont pas des avoirs (un `type_facture` vide en est une). */
+    private static function sansAvoirs($requete)
+    {
+        return $requete->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'));
+    }
+
+    /**
+     * Le hors-taxes d'une pièce après sa remise globale : `montant_ht` est
+     * porté avant elle, `remise` en garde le montant.
+     */
+    private static function horsTaxesNet(string $table): string
+    {
+        return \Illuminate\Support\Facades\Schema::hasColumn($table, 'remise')
+            ? '(montant_ht - COALESCE(remise, 0))'
+            : 'montant_ht';
+    }
+
+    /** Le hors-taxes d'une ligne de vente, remise globale de sa pièce (`vs`) appliquée au prorata. */
+    private static function htLigne(): string
+    {
+        $remise = \Illuminate\Support\Facades\Schema::hasColumn('ventes', 'remise') ? 'COALESCE(vs.remise, 0)' : '0';
+
+        // `* 1.0` : SQLite divise des entiers en entiers.
+        return '(vente_details.montant_ttc - COALESCE(vente_details.montant_tva, 0))'
+            . " * (CASE WHEN vs.montant_ht > 0 THEN (vs.montant_ht - {$remise}) * 1.0 / vs.montant_ht ELSE 1 END)";
+    }
+
     /**
      * Page principale d'analyse d'activité.
      */
@@ -133,23 +163,41 @@ class RapportControleur
         }
         $pdvIds        = $pointsDeVente->pluck('id');
 
+        /*
+         * ANO-SF-09 (17/12/2026) — la règle du tableau de bord : factures
+         * seulement, un reçu remplacé par sa facture ne compte qu'une fois, et
+         * un avoir se **retranche**. Le rapport additionnait les avoirs : un
+         * avoir de 2 360 F faisait monter le chiffre d'affaires de 2 360 F au
+         * lieu de le faire baisser. Une facture annulée garde son avoir
+         * d'annulation : les deux s'annulent, sans rien écarter de plus.
+         *
+         * La marge se compte hors taxes des deux côtés, après la remise
+         * globale : `montant_ht` est porté avant elle. Elle comparait des
+         * ventes HT à des achats TTC.
+         */
+        $signe = self::SIGNE_AVOIR;
+        $htVente = self::horsTaxesNet('ventes');
+        $htAchat = self::horsTaxesNet('achats');
+
         // ─── VENTES (période active via PeriodeScope) ─────────────────────────
-        $ventesBase = Vente::whereIn('point_de_vente_id', $pdvIds)
+        $ventesBase = Vente::sansDoublonRecu()->whereIn('point_de_vente_id', $pdvIds)
             ->where('etape', 'Facture');
 
-        $totalVentes    = (clone $ventesBase)->sum('montant_ttc');
-        $nbVentes       = (clone $ventesBase)->count();
-        $totalVentesHT  = (clone $ventesBase)->sum('montant_ht');
+        $totalVentes    = round((float) (clone $ventesBase)->sum(DB::raw("{$signe} * montant_ttc")), 2);
+        $nbVentes       = self::sansAvoirs(clone $ventesBase)->count();
+        $totalVentesHT  = round((float) (clone $ventesBase)->sum(DB::raw("{$signe} * {$htVente}")), 2);
 
         // ─── ACHATS (période active via PeriodeScope) ─────────────────────────
         $achatsBase = Achat::whereIn('point_de_vente_id', $pdvIds)
             ->where('etape', 'Facture');
 
-        $totalAchats = (clone $achatsBase)->sum('montant_ttc');
-        $nbAchats    = (clone $achatsBase)->count();
+        $totalAchats   = round((float) (clone $achatsBase)->sum(DB::raw("{$signe} * montant_ttc")), 2);
+        $nbAchats      = self::sansAvoirs(clone $achatsBase)->count();
+        $totalAchatsHT = round((float) (clone $achatsBase)->sum(DB::raw("{$signe} * {$htAchat}")), 2);
 
         // ─── KPIs ─────────────────────────────────────────────────────────────
-        $margeBrute       = $totalVentesHT - $totalAchats;
+        // Taux de marque : la marge rapportée au prix de vente HT.
+        $margeBrute       = round($totalVentesHT - $totalAchatsHT, 2);
         $tauxMarge        = $totalVentesHT > 0
             ? round(($margeBrute / $totalVentesHT) * 100, 1)
             : 0;
@@ -157,18 +205,23 @@ class RapportControleur
 
         // ─── Rentabilité par produit (top vendus vs coût achat) ───────────────
         // montant_ht = montant_ttc - montant_tva (pas de colonne montant_ht dans vente_details)
+        // Une ligne d'avoir se retranche, et le HT d'une ligne suit la remise
+        // globale de sa pièce, au prorata (règle des indicateurs du Hub).
+        $signeLigne = str_replace('type_facture', 'vs.type_facture', $signe);
+        $htLigne = self::htLigne();
         $topProduits = VenteDetail::select(
-                'produit_id',
-                DB::raw('SUM(quantite) as qte_vendue'),
-                DB::raw('SUM(montant_ttc) as ca_ttc'),
-                DB::raw('SUM(montant_ttc - montant_tva) as ca_ht'),
-                'libelle_virtuel'
+                'vente_details.produit_id',
+                DB::raw("SUM({$signeLigne} * vente_details.quantite) as qte_vendue"),
+                DB::raw("SUM({$signeLigne} * vente_details.montant_ttc) as ca_ttc"),
+                DB::raw("SUM({$signeLigne} * {$htLigne}) as ca_ht"),
+                'vente_details.libelle_virtuel'
             )
+            ->join('ventes as vs', 'vs.id', '=', 'vente_details.vente_id')
             ->whereHas('vente', function ($q) use ($pdvIds) {
-                $q->whereIn('point_de_vente_id', $pdvIds)
+                $q->sansDoublonRecu()->whereIn('point_de_vente_id', $pdvIds)
                   ->where('etape', 'Facture');
             })
-            ->groupBy('produit_id', 'libelle_virtuel')
+            ->groupBy('vente_details.produit_id', 'vente_details.libelle_virtuel')
             ->orderByDesc('ca_ttc')
             ->limit(10)
             ->get()
@@ -186,16 +239,17 @@ class RapportControleur
 
         // ─── Produits les moins vendus (bottom 5) ────────────────────────────
         $basVendus = VenteDetail::select(
-                'produit_id',
-                DB::raw('SUM(quantite) as qte_vendue'),
-                DB::raw('SUM(montant_ttc) as ca_ttc'),
-                'libelle_virtuel'
+                'vente_details.produit_id',
+                DB::raw("SUM({$signeLigne} * vente_details.quantite) as qte_vendue"),
+                DB::raw("SUM({$signeLigne} * vente_details.montant_ttc) as ca_ttc"),
+                'vente_details.libelle_virtuel'
             )
+            ->join('ventes as vs', 'vs.id', '=', 'vente_details.vente_id')
             ->whereHas('vente', function ($q) use ($pdvIds) {
-                $q->whereIn('point_de_vente_id', $pdvIds)
+                $q->sansDoublonRecu()->whereIn('point_de_vente_id', $pdvIds)
                   ->where('etape', 'Facture');
             })
-            ->groupBy('produit_id', 'libelle_virtuel')
+            ->groupBy('vente_details.produit_id', 'vente_details.libelle_virtuel')
             ->having('qte_vendue', '>', 0)
             ->orderBy('ca_ttc')
             ->limit(5)
@@ -223,21 +277,22 @@ class RapportControleur
             ->get();
 
         // ─── Comparaison Points de Vente ─────────────────────────────────────
-        $performancesPdv = $pointsDeVente->map(function ($pdv) use ($pdvIds) {
-            $ventesPdv  = Vente::where('point_de_vente_id', $pdv->id)
+        $performancesPdv = $pointsDeVente->map(function ($pdv) use ($pdvIds, $signe, $htVente, $htAchat) {
+            $ventesPdv  = Vente::sansDoublonRecu()->where('point_de_vente_id', $pdv->id)
                 ->where('etape', 'Facture');
             $achatsPdv  = Achat::where('point_de_vente_id', $pdv->id)
                 ->where('etape', 'Facture');
             $tresPdv    = TresorerieJournal::where('point_de_vente_id', $pdv->id);
 
-            $ca_ttc     = (clone $ventesPdv)->sum('montant_ttc');
-            // montant_ht existe dans la table ventes (pas vente_details)
-            $ca_ht      = (clone $ventesPdv)->sum('montant_ht');
-            $nb_ventes  = (clone $ventesPdv)->count();
-            $depenses   = (clone $achatsPdv)->sum('montant_ttc');
+            // Mêmes règles que les indicateurs : avoirs déduits, HT après remise.
+            $ca_ttc     = round((float) (clone $ventesPdv)->sum(DB::raw("{$signe} * montant_ttc")), 2);
+            $ca_ht      = round((float) (clone $ventesPdv)->sum(DB::raw("{$signe} * {$htVente}")), 2);
+            $nb_ventes  = self::sansAvoirs(clone $ventesPdv)->count();
+            $depenses   = round((float) (clone $achatsPdv)->sum(DB::raw("{$signe} * montant_ttc")), 2);
+            $achats_ht  = round((float) (clone $achatsPdv)->sum(DB::raw("{$signe} * {$htAchat}")), 2);
             $entrees    = (clone $tresPdv)->sum('montant_entree');
             $sorties    = (clone $tresPdv)->sum('montant_sortie');
-            $marge      = $ca_ht - $depenses;
+            $marge      = round($ca_ht - $achats_ht, 2);
 
             return [
                 'id'         => $pdv->id,
@@ -257,11 +312,10 @@ class RapportControleur
         })->sortByDesc('ca_ttc')->values();
 
         // ─── Performance des employés (vendeurs) ─────────────────────────────
-        $performancesEmployes = Vente::select(
+        $performancesEmployes = Vente::sansDoublonRecu()->select(
                 'utilisateur_id',
-                DB::raw('SUM(montant_ttc) as total_ventes'),
-                DB::raw('COUNT(*) as nb_ventes'),
-                DB::raw('AVG(montant_ttc) as panier_moyen')
+                DB::raw("SUM({$signe} * montant_ttc) as total_ventes"),
+                DB::raw("SUM(CASE WHEN type_facture = 'avoir' THEN 0 ELSE 1 END) as nb_ventes")
             )
             ->whereIn('point_de_vente_id', $pdvIds)
             ->where('etape', 'Facture')
@@ -270,6 +324,7 @@ class RapportControleur
             ->orderByDesc('total_ventes')
             ->get()
             ->map(function ($row) {
+                $row->panier_moyen = $row->nb_ventes > 0 ? $row->total_ventes / $row->nb_ventes : 0;
                 $user = \App\Modules\Authentification\Modeles\Utilisateur::find($row->utilisateur_id);
                 $row->nom_employe = $user ? ($user->prenom . ' ' . $user->nom) : 'Utilisateur supprimé';
                 $row->pdv_nom     = $user?->pointDeVente?->nom ?? '—';
@@ -280,11 +335,12 @@ class RapportControleur
         $evolutionMensuelle = DB::table('ventes')
             ->select(
                 DB::raw(ExpressionSqlPortable::anneeEtMois('date_vente') . ' as mois'),
-                DB::raw('SUM(montant_ttc) as ca'),
-                DB::raw('COUNT(*) as nb')
+                DB::raw("SUM({$signe} * montant_ttc) as ca"),
+                DB::raw("SUM(CASE WHEN type_facture = 'avoir' THEN 0 ELSE 1 END) as nb")
             )
             ->whereIn('point_de_vente_id', $pdvIds)
             ->where('etape', 'Facture')
+            ->where(fn ($q) => $q->where('type_piece', '!=', Vente::TYPE_RECU)->orWhereNull('piece_liee_id'))
             ->where('date_vente', '>=', now()->subMonths(11)->startOfMonth())
             ->groupBy('mois')
             ->orderBy('mois')
@@ -293,7 +349,7 @@ class RapportControleur
         $evolutionAchatsMensuelle = DB::table('achats')
             ->select(
                 DB::raw(ExpressionSqlPortable::anneeEtMois('date_achat') . ' as mois'),
-                DB::raw('SUM(montant_ttc) as depenses')
+                DB::raw("SUM({$signe} * montant_ttc) as depenses")
             )
             ->whereIn('point_de_vente_id', $pdvIds)
             ->where('etape', 'Facture')
@@ -303,7 +359,9 @@ class RapportControleur
             ->get();
 
         // ─── Répartition modes de paiement ───────────────────────────────────
-        $repartitionPaiements = Vente::select('mode_paiement', DB::raw('COUNT(*) as nb'), DB::raw('SUM(montant_ttc) as total'))
+        $repartitionPaiements = Vente::sansDoublonRecu()->select('mode_paiement',
+                DB::raw("SUM(CASE WHEN type_facture = 'avoir' THEN 0 ELSE 1 END) as nb"),
+                DB::raw("SUM({$signe} * montant_ttc) as total"))
             ->whereIn('point_de_vente_id', $pdvIds)
             ->where('etape', 'Facture')
             ->groupBy('mode_paiement')

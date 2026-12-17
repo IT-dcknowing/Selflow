@@ -243,7 +243,7 @@ class EntrepriseControleur
             'telephone'              => ['nullable', 'string', 'max:30'],
             'email'                  => ['nullable', 'email', 'max:150'],
             'ref_bancaire'           => ['nullable', 'string', 'max:1000'],
-            'logo'                   => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:2048'],
+            'logo'                   => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             // `logo_fne` ne se dépose plus : le visuel de certification est
             // posé par le système (chantier 10.5). Un fichier posté est ignoré.
             // L'accès à l'espace FNE, demandé ici seulement s'il n'est pas

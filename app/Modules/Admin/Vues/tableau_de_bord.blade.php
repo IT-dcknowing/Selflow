@@ -227,14 +227,15 @@
                         <td style="font-weight:700; color:var(--success);">{{ number_format($vente->montant_ttc, 0, ',', ' ') }} F</td>
                         <td>
                             @php
-                                $badgeCls = match($vente->statut) {
+                                $badgeCls = match($vente->libelleStatut()) {
                                     'Facturée','Payé' => 'badge-success',
+                                    'Confirmé'        => 'badge-info',
                                     'Avance'          => 'badge-warning',
                                     'Crédit'          => 'badge-danger',
                                     default           => 'badge-gray',
                                 };
                             @endphp
-                            <span class="badge {{ $badgeCls }}">{{ $vente->statut }}</span>
+                            <span class="badge {{ $badgeCls }}">{{ $vente->libelleStatut() }}</span>
                         </td>
                     </tr>
                     @endforeach
