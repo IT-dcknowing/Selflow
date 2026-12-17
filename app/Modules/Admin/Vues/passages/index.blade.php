@@ -47,18 +47,18 @@
 </form>
 
 <div style="display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));">
-@forelse($passages as $p)
-    <a href="{{ route($p . '.passages.voir', $p) }}" class="card" style="padding:14px; text-decoration:none; color:inherit; display:block; border-left:4px solid {{ $p->statut === 'regle' ? '#10b981' : '#f59e0b' }};">
+@forelse($passages as $passage)
+    <a href="{{ route($p . '.passages.voir', $passage) }}" class="card" style="padding:14px; text-decoration:none; color:inherit; display:block; border-left:4px solid {{ $passage->statut === 'regle' ? '#10b981' : '#f59e0b' }};">
         <div style="display:flex; justify-content:space-between; gap:8px;">
-            <strong>{{ $p->client?->nom ?? 'Client' }}</strong>
-            <span style="font-size:11px; color:var(--text-3);">{{ $p->numero() }}</span>
+            <strong>{{ $passage->client?->nom ?? 'Client' }}</strong>
+            <span style="font-size:11px; color:var(--text-3);">{{ $passage->numero() }}</span>
         </div>
-        <div style="font-size:12px; color:var(--text-3); margin:2px 0 8px;">Ouvert {{ $p->created_at->diffForHumans() }} · {{ $p->pointDeVente?->nom }}</div>
-        @foreach($p->lignes->take(4) as $l)
+        <div style="font-size:12px; color:var(--text-3); margin:2px 0 8px;">Ouvert {{ $passage->created_at->diffForHumans() }} · {{ $passage->pointDeVente?->nom }}</div>
+        @foreach($passage->lignes->take(4) as $l)
             <div style="font-size:12.5px; display:flex; justify-content:space-between; gap:6px;"><span>{{ $l->libelle }}@if($l->intervenant) <span style="color:var(--text-3);">· {{ $l->intervenant->nom }}</span>@endif</span><span>{{ $fmt($l->montant()) }}</span></div>
         @endforeach
-        @if($p->lignes->count() > 4)<div style="font-size:11px; color:var(--text-3);">+ {{ $p->lignes->count() - 4 }} autre(s)</div>@endif
-        <div style="margin-top:8px; font-weight:800; text-align:right;">{{ $fmt($p->total()) }}</div>
+        @if($passage->lignes->count() > 4)<div style="font-size:11px; color:var(--text-3);">+ {{ $passage->lignes->count() - 4 }} autre(s)</div>@endif
+        <div style="margin-top:8px; font-weight:800; text-align:right;">{{ $fmt($passage->total()) }}</div>
     </a>
 @empty
     <div class="card" style="padding:24px; text-align:center; color:var(--text-3); grid-column:1 / -1;">{{ $statut === 'regle' ? 'Aucun passage réglé.' : 'Aucun passage en cours. Ouvrez-en un pour le client qui arrive.' }}</div>
