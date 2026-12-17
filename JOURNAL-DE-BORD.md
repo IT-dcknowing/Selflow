@@ -6,7 +6,7 @@ et ce fichier. Tout ce qui a été décidé, tout ce qui a été écarté et pou
 tout ce qui reste à faire doit donc figurer ici — et y être tenu à jour à chaque
 lot terminé.
 
-Dernière mise à jour : 16 décembre 2026 — `application-sur-mesure` (lots 150 à
+Dernière mise à jour : 17 décembre 2026 — contrôle avant la présentation (voir « Contrôle du 17 décembre 2026 » en fin de section 5) : cinq branches ramenées dans `main`. **Au déploiement : `php artisan migrate --force`** (migration `2026_12_17_000001_le_jeton_api_expire`). Avant : 16 décembre 2026 — `application-sur-mesure` (lots 150 à
 218 et retour du 15/12 au soir) ramenée dans `main` ; désormais une branche par
 groupe de travaux, partie de `main`. Avant : 23 novembre 2026 — lots 138 à 141 (factures du
 portail intégrées en ventes, trois passages par jour, test/production) ; lots 138 et 139 : relevé des
@@ -3689,6 +3689,46 @@ aussitôt sur un script absent.
 - Comptaflow après fusion : 69 épreuves, 239 vérifications.
 
 ---
+
+### Contrôle du 17 décembre 2026 — avant la présentation — **TERMINÉ**
+
+Corrections validées par le propriétaire le 17/12 (cahier de tests
+`Tests_SellFlow_maj.xlsx` et audit de sécurité). Une branche par groupe, toutes
+fusionnées dans `main`. Rien de ce qui part à la DGI n'a changé
+(`FnePayloadTest` vert). La CGA n'a pas été touchée, sur consigne.
+
+- `securite-habilitations-et-api-mobile` : un délégué ne peut plus se
+  promouvoir ni toucher l'administrateur principal (`Regles/GestionDuPersonnel`) ;
+  middleware `habilitation` sur l'API mobile admin ; jeton API qui expire après
+  30 jours (colonne `jeton_api_expire_le`, lue seulement si la migration est
+  jouée) ; superadmin refusé à la connexion Google ; SVG refusé partout ; pages
+  d'abonnement réservées au titulaire (`admin.titulaire`) ; lien de
+  réinitialisation construit sur `APP_URL` ; route de devis morte retirée.
+- `avoir-confirme-chiffre-affaires-et-decimales` : l'avoir de vente porte le
+  statut **« Confirmé »** au lieu de « Payé » (`Vente::STATUT_AVOIR`, un seul
+  mot à changer pour le renommer) ; reste à payer = dû moins les avoirs ; CA net
+  des avoirs, marge sur le HT net ; comparaison au centime ; vues de facture :
+  centimes affichés (directive `@montant`) et noms échappés, sans rien changer
+  à l'envoi FNE.
+- `pages-mortes-et-messages-selflow` : redirection vers `/login`, page 403 pour
+  un module inactif, `PagesMortesTest` (aucune route GET en 500).
+- `retrait-mots-de-passe-et-factures-du-depot` : anciens mots de passe retirés
+  du journal, de la passation, des semeurs et d'un test (l'historique Git n'est
+  pas réécrit : comptes à changer s'ils servent encore) ; huit factures FNE
+  réelles retirées de `CONFIGURATION FNE/`.
+- `tests-de-securite-selflow` : 71 épreuves d'attaque dans
+  `tests/Feature/Securite/` (sans connexion, entre entreprises, élévation de
+  droits, attribution en masse, fichiers piégés, XSS, redirections, SQL, CSRF,
+  connexion, jetons, chaque écran de chaque profil). Corrigé : site non affecté
+  activé par l'API, empreintes de mot de passe dans le journal d'audit, jetons
+  gardés après un mot de passe repris, limite par poste à la connexion, XSS sur
+  la saisie d'un achat et la fenêtre entreprise du superadmin, clé ComptaFlow
+  affichée, et cinq écrans en erreur 500.
+
+Reste ouvert : la route `api/cga_connect/link/{userId}` signe une connexion
+sans authentification (CGA gelée sur consigne, à corriger dès qu'elle rouvre) ;
+quelques `innerHTML` côté JS ; `SoldeClientService` et le reste à payer des
+documents imprimés ne déduisent pas encore les avoirs.
 
 ## 5 ter. Le chantier du portail FNE — branche `ServiceScrapping`
 
