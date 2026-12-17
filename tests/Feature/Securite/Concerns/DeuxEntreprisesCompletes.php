@@ -243,6 +243,13 @@ trait DeuxEntreprisesCompletes
             return $modele instanceof \Illuminate\Database\Eloquent\Model ? $modele->getRouteKey() : $modele;
         }
 
+        // Un paramètre borné par la route (`whereIn`) prend sa première
+        // valeur permise : toute autre ne trouve pas la route.
+        $contrainte = $route->wheres[$nom] ?? null;
+        if (is_string($contrainte) && preg_match('/^[\w-]+(\|[\w-]+)+$/', $contrainte)) {
+            return explode('|', $contrainte)[$nom === 'format' ? array_search('excel', explode('|', $contrainte), true) ?: 0 : 0];
+        }
+
         return match ($nom) {
             'id' => $monde['client']->id,
             'type' => str_contains((string) $route->getName(), 'releve_tiers') ? 'client' : 'clients',
