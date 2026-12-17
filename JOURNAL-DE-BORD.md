@@ -626,13 +626,13 @@ d'API sont décidés par le serveur.
 
 **La faille la plus grave du dépôt, trouvée et corrigée.** Trois seeders
 créaient le compte de la plateforme avec un **mot de passe en clair dans le code
-versionné** — `12345678SUPER@` — et `doit_changer_password => false` : rien
+versionné** — `[retiré le 17/12/2026]` — et `doit_changer_password => false` : rien
 n'obligeait jamais à le changer. `SeedMassiveCommand` allait jusqu'à afficher un
 avertissement disant que le mot de passe était public, sans rien y changer.
 
 Quiconque avait lu le dépôt disposait d'un accès superadmin sur tout
 déploiement ayant exécuté un seeder. Les comptes de démonstration
-(`ADMIN@@@###123`, `Caissier@2025`) avaient le même défaut.
+(`[retiré le 17/12/2026]`, `[retiré le 17/12/2026]`) avaient le même défaut.
 
 Désormais : les mots de passe viennent de l'environnement, ou sont **tirés au
 hasard et affichés une seule fois**, à l'exécution. Tous partent avec
@@ -3629,7 +3629,7 @@ Le propriétaire a importé les comptes en ligne. Trois choses ne tenaient pas.
 |---|---|---|
 | Le modal des clés FNE répondait « Erreur réseau », en ligne comme en local : aucune clé ne pouvait être saisie | le bouton « Gérer » passait le **numéro de ligne** de l'entreprise, là où ses routes se lient par l'identifiant public (`IdentifiantOpaque`) : 404 (Not Found — introuvable) sur chaque appel. La page 404 n'étant pas du JSON, `res.json()` levait, et le `catch` parlait de réseau | le bouton passe `getRouteKey()`. Une réponse illisible est dite telle quelle, avec son code, et la session expirée — 419 — l'est en clair |
 | **La production contenait des données de démonstration** — DC-KNOWING, B-HOME, leurs articles et leurs ventes | `deploy-production.sh` lançait `SelflowCompleteSeeder` **à chaque déploiement**. Ce jeu commence par **vider** les entreprises, les utilisateurs, les clés FNE, les ventes et les écritures, puis recrée deux entreprises fictives et un superadmin au mot de passe tiré au hasard. C'est la vraie raison du « superadmin qui ne passe pas en ligne » | la ligne est retirée du script. Le jeu refuse une base qui porte des entreprises, et toujours un serveur de production ; `selflow:seed-massif` refuse la production, `--force` compris. `deploy-seed.sh` refuse `APP_ENV=production` |
-| Les scripts de déploiement **imprimaient des mots de passe en clair** : `12345678SUPER@`, `ADMIN@@@###123`, `Selflow2026@` | versionnés depuis juillet, sur un dépôt distant | retirés. Si l'un d'eux sert encore quelque part, il est à changer |
+| Les scripts de déploiement **imprimaient des mots de passe en clair** : `[retiré le 17/12/2026]`, `[retiré le 17/12/2026]`, `[retiré le 17/12/2026]` | versionnés depuis juillet, sur un dépôt distant | retirés. Si l'un d'eux sert encore quelque part, il est à changer |
 
 Chez Comptaflow, le tableau de bord superadmin tombait en 500 (Internal Server
 Error — erreur interne du serveur) : la fusion de l'audit avait apporté un
