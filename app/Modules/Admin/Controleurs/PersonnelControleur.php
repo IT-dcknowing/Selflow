@@ -145,6 +145,11 @@ class PersonnelControleur
 
         $ancien = $personnel->only(array_keys($data));
         $personnel->update($data);
+        // Un mot de passe redonné par l'administrateur ferme les accès ouverts
+        // avec l'ancien (application mobile, « se souvenir de moi »).
+        if ($request->filled('password')) {
+            $personnel->revoquerLesAccesOuverts();
+        }
         $this->journaliser('modification_personnel', 'Utilisateur', $personnel->id, $ancien, $data);
  
         return redirect()->route('admin.personnel.index')->with('succes', 'Informations du personnel mises à jour.');
