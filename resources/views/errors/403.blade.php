@@ -11,6 +11,9 @@
     if ($message === '' || str_starts_with($message, 'This action')) {
         $message = 'Vous ne disposez pas de l\'habilitation requise pour cette page.';
     }
+    // Un module fermé n'est pas un droit à demander à son administrateur
+    // (ANO-SF-02, 17/12/2026) : c'est le choix des modules de l'entreprise.
+    $refusDeModule = str_contains($message, 'fait partie du module');
     $utilisateur = auth()->user();
     $accueil = match (true) {
         !$utilisateur => route('connexion'),
@@ -49,7 +52,11 @@
         <div class="icone" aria-hidden="true">!</div>
         <h1>Accès non autorisé</h1>
         <p>{{ $message }}</p>
+        @if($refusDeModule)
+        <p class="aide">Les modules se choisissent à la souscription de l'entreprise, dans la limite de ce que la plateforme lui ouvre. Pour l'ajouter, l'administrateur de votre entreprise peut s'adresser à l'assistance Selflow.</p>
+        @else
         <p class="aide">Si vous pensez devoir y accéder, demandez à l'administrateur de votre entreprise de vous accorder ce droit.</p>
+        @endif
         <div class="actions">
             <button type="button" class="secondaire" onclick="history.length > 1 ? history.back() : location.assign('{{ $accueil }}')">Revenir en arrière</button>
             <a href="{{ $accueil }}" class="principal">Retour à l'accueil</a>

@@ -879,12 +879,31 @@
                         @endif
                     </div>
 
+                    {{-- ANO-SF-02 (17/12/2026) : la page des pièces refusées vit sous
+                         `modules:comptabilite` et l'habilitation « fne_gestion ».
+                         Le lien suit la même règle que la route : il menait à un
+                         403 dans une entreprise sans le module Comptabilité. --}}
+                    @php
+                        $__moduleRejets = \App\Modules\Authentification\Middleware\VerifierModulesActifs::ouvre(auth()->user(), 'comptabilite');
+                        $__droitRejets = \App\Modules\Authentification\Regles\Habilitations::ouvre(auth()->user(), 'admin.fne.rejets');
+                    @endphp
+                    @if($__moduleRejets && $__droitRejets)
                     <a href="{{ route('admin.fne.rejets') }}" class="btn btn-outline">
                         <i class="fas fa-triangle-exclamation"></i> Voir les pièces refusées
                         @if($rejetsOuverts > 0)
                             <span style="background:#E53E3E;color:#fff;border-radius:20px;padding:1px 7px;font-size:10px;margin-left:6px;font-weight:700;">{{ $rejetsOuverts }}</span>
                         @endif
                     </a>
+                    @else
+                    <div style="font-size:12px;color:var(--text-3);line-height:1.6;">
+                        @if(! $__moduleRejets)
+                            Le détail des pièces refusées fait partie du module « Comptabilité » (écrans FNE DGI),
+                            qui n'est pas activé pour votre entreprise.
+                        @else
+                            Le détail des pièces refusées n'est pas ouvert à votre compte (habilitation « Gestion FNE »).
+                        @endif
+                    </div>
+                    @endif
                 </div>
 
             </div>{{-- /colonne gauche --}}
