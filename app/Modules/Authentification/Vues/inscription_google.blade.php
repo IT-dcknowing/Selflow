@@ -7,7 +7,7 @@
     <meta name="robots" content="noindex">
     <title>Nom de votre entreprise — Selflow</title>
     @include('partials.icones-selflow')
-    {{-- Dernière étape de l'inscription par Google (17/12/2026) : le nom de
+    {{-- Étape 1 de l'inscription par Google (17/12/2026) : le nom de
          l'entreprise est demandé avant de créer l'espace et avant tout
          courriel. Mêmes polices et couleurs que la page de connexion. --}}
     <link rel="stylesheet" href="{{ asset('vendor/inter/inter.css') }}">
@@ -68,9 +68,9 @@
         <span>SELFLOW</span>
     </div>
 
-    <p class="etape">Dernière étape</p>
+    <p class="etape">Étape 1 sur 2 · Votre entreprise</p>
     <h1>Bienvenue{{ $prenom ? ' ' . $prenom : '' }} ! Quel est le nom de votre entreprise ?</h1>
-    <p class="sous-titre">Il identifie votre espace sur Selflow et figurera sur vos factures. Votre demande sera ensuite vérifiée par notre équipe.</p>
+    <p class="sous-titre">Il identifie votre espace sur Selflow et figurera sur vos factures. Vous choisirez ensuite votre pack.</p>
 
     <div class="compte"><i class="fab fa-google"></i> Compte Google : <strong>{{ $email }}</strong></div>
 
@@ -81,7 +81,7 @@
     <form action="{{ route('inscription.google.entreprise.enregistrer') }}" method="POST">
         @csrf
         <label class="champ" for="nom_entreprise">Nom de votre entreprise</label>
-        <input type="text" id="nom_entreprise" name="nom_entreprise" value="{{ old('nom_entreprise') }}"
+        <input type="text" id="nom_entreprise" name="nom_entreprise" value="{{ old('nom_entreprise', $nomEntreprise) }}"
             maxlength="150" required autofocus placeholder="Ex. : Commerce Général Ivoirien SARL">
         @error('nom_entreprise')
             <p class="erreur">{{ $message }}</p>
@@ -90,14 +90,14 @@
         @enderror
 
         <label class="conditions">
-            <input type="checkbox" name="conditions" value="1" {{ old('conditions') ? 'checked' : '' }} required>
+            <input type="checkbox" name="conditions" value="1" {{ old('conditions', $nomEntreprise !== '' ? '1' : null) ? 'checked' : '' }} required>
             <span>J'accepte les <a href="{{ route('contact.info') }}#conditions" target="_blank">Conditions d'utilisation</a> et la <a href="{{ route('contact.info') }}#politique" target="_blank">Politique de confidentialité</a> de Selflow.</span>
         </label>
         @error('conditions')
             <p class="erreur" style="margin:-10px 0 14px;">{{ $message }}</p>
         @enderror
 
-        <button type="submit">Envoyer ma demande d'inscription <i class="fas fa-arrow-right"></i></button>
+        <button type="submit">Continuer vers le choix du pack <i class="fas fa-arrow-right"></i></button>
     </form>
 
     <p class="bas">Ce n'est pas le bon compte Google ? <a href="{{ route('inscription') }}">Recommencer</a></p>

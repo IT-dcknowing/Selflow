@@ -111,6 +111,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/inscription/google/entreprise', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'enregistrerEntreprise'])
         ->middleware('throttle:10,1')
         ->name('inscription.google.entreprise.enregistrer');
+    Route::get('/inscription/google/pack', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'afficherPack'])
+        ->name('inscription.google.pack');
+    Route::post('/inscription/google/pack', [\App\Modules\Authentification\Controleurs\GoogleAuthControleur::class, 'enregistrerPack'])
+        ->middleware('throttle:10,1')
+        ->name('inscription.google.pack.enregistrer');
 
     // Page de contact & documentation d'informations DC-KNOWING
     Route::get('/contact', [ConnexionControleur::class, 'contact'])

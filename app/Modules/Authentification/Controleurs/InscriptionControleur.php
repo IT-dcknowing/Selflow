@@ -244,14 +244,7 @@ class InscriptionControleur
                 \App\Modules\Admin\Services\AlerteSuperadminService::alerter(
                     \App\Modules\Admin\Services\AlerteSuperadminService::CREATION_ENTREPRISE,
                     'Nouvelle inscription à valider : ' . $entreprise->nom,
-                    "Entreprise : {$entreprise->nom}\n"
-                    . 'Administrateur : ' . trim(($utilisateur->prenom ?? '') . ' ' . ($utilisateur->nom ?? '')) . "\n"
-                    . "Courriel : {$utilisateur->email}\n"
-                    . 'Téléphone : ' . ($entreprise->telephone ?: '—') . "\n"
-                    . "Inscription : formulaire\n"
-                    . 'Pack demandé : ' . ($offreChoisie['nom'] ?? $request->offre) . "\n"
-                    . 'Reçue le : ' . now()->format('d/m/Y à H:i') . "\n"
-                    . 'Le compte reste fermé jusqu\'à votre validation.',
+                    \App\Mail\InscriptionRecue::resumePourSuperadmin($entreprise, $utilisateur, 'formulaire'),
                     ['adresse' => route('superadmin.entreprises'), 'libelle' => 'Voir les inscriptions à valider']
                 );
             } catch (\Throwable $e) {
@@ -260,7 +253,7 @@ class InscriptionControleur
 
             // L'accès sera ouvert après validation par le superadministrateur.
             $redirection = redirect()->route('connexion')
-                ->with('inscription_en_attente', 'Votre demande d’inscription est bien reçue et en cours de validation par notre équipe. Un courriel de confirmation vient de vous être envoyé.');
+                ->with('inscription_en_attente', 'La demande d’inscription de « ' . $entreprise->nom . ' » est prise en compte et en cours de validation par notre équipe. Un courriel de confirmation vient de vous être envoyé.');
 
             if ($ecartees !== []) {
                 $redirection->with('avertissement', 'Non retenu à l\'inscription : ' . implode(' ; ', $ecartees)

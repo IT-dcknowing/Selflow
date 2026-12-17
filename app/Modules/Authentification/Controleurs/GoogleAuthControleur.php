@@ -113,26 +113,26 @@ class GoogleAuthControleur
     {
         $identite = $this->identiteEnAttente();
         if (! $identite) {
-            return redirect()->route('inscription')
-                ->withErrors(['inscription_erreur' => 'Votre session d\'inscription avec Google a expiré. Recommencez avec le bouton Google.']);
+            return $this->sessionExpiree();
         }
 
         return view('authentification::inscription_google', [
-            'prenom' => explode(' ', trim($identite['nom']), 2)[0] ?? '',
-            'email'  => $identite['email'],
+            'prenom'        => explode(' ', trim($identite['nom']), 2)[0] ?? '',
+            'email'         => $identite['email'],
+            'nomEntreprise' => $identite['nom_entreprise'] ?? '',
         ]);
     }
 
     /**
-     * Créer l'entreprise et son administrateur, une fois le nom donné, puis
-     * prévenir le titulaire et le superadministrateur.
+     * Étape 1 : le nom de l'entreprise. Rien n'est encore créé ; le nom est
+     * gardé avec l'identité Google et l'on passe au choix du pack, comme dans
+     * le parcours d'inscription par étapes (propriétaire, 17/12/2026).
      */
     public function enregistrerEntreprise(Request $request): RedirectResponse
     {
         $identite = $this->identiteEnAttente();
         if (! $identite) {
-            return redirect()->route('inscription')
-                ->withErrors(['inscription_erreur' => 'Votre session d\'inscription avec Google a expiré. Recommencez avec le bouton Google.']);
+            return $this->sessionExpiree();
         }
 
         $nomEntreprise = preg_replace('/\s+/u', ' ', trim((string) $request->input('nom_entreprise')));
@@ -146,16 +146,71 @@ class GoogleAuthControleur
             'conditions.accepted'     => 'Vous devez accepter les conditions d\'utilisation.',
         ]);
 
-        $nomDejaPris = fn () => $nomEntreprise === Entreprise::NOM_PROVISOIRE || Entreprise::nomDejaPris($nomEntreprise);
-        if ($nomDejaPris()) {
+        if ($nomEntreprise === Entreprise::NOM_PROVISOIRE || Entreprise::nomDejaPris($nomEntreprise)) {
             return back()->withInput()->withErrors([
-                'nom_entreprise' => 'Une entreprise portant ce nom existe déjà. Vérifiez le nom saisi ou ajoutez un complément (ville, forme juridique).',
+                'nom_entreprise' => self::NOM_DEJA_PRIS,
             ]);
         }
 
+        session([self::SESSION => array_merge($identite, [
+            'nom_entreprise'          => $nomEntreprise,
+            'conditions_acceptees_le' => now()->toIso8601String(),
+        ])]);
+
+        return redirect()->route('inscription.google.pack');
+    }
+
+    /**
+     * Étape 2 : le choix du pack, le même que dans le formulaire d'inscription.
+     */
+    public function afficherPack(): View|RedirectResponse
+    {
+        $identite = $this->identiteEnAttente();
+        if (! $identite) {
+            return $this->sessionExpiree();
+        }
+        if (blank($identite['nom_entreprise'] ?? null)) {
+            return redirect()->route('inscription.google.entreprise');
+        }
+
+        return view('authentification::inscription_google_pack', [
+            'nomEntreprise' => $identite['nom_entreprise'],
+            'email'         => $identite['email'],
+            'offres'        => \App\Modules\Admin\Regles\Abonnements::offres(),
+            'offreChoisie'  => old('offre', session('inscription_offre')),
+        ]);
+    }
+
+    /**
+     * Étape 2, envoi : l'entreprise et son administrateur sont créés (en
+     * attente), puis le titulaire et le superadministrateur sont prévenus.
+     */
+    public function enregistrerPack(Request $request): RedirectResponse
+    {
+        $identite = $this->identiteEnAttente();
+        if (! $identite) {
+            return $this->sessionExpiree();
+        }
+        $nomEntreprise = (string) ($identite['nom_entreprise'] ?? '');
+        if ($nomEntreprise === '') {
+            return redirect()->route('inscription.google.entreprise');
+        }
+
+        $offres = \App\Modules\Admin\Regles\Abonnements::offres();
+        $request->validate([
+            'offre' => ['required', 'string', \Illuminate\Validation\Rule::in(array_keys($offres))],
+            'mois'  => ['nullable', 'integer', \Illuminate\Validation\Rule::in(\App\Modules\Admin\Regles\Abonnements::DUREES_MOIS)],
+        ], [
+            'offre.required' => 'Choisissez votre pack.',
+            'offre.in'       => 'Choisissez un pack dans la liste proposée.',
+        ]);
+        $offreDemandee = (string) $request->input('offre');
+        $detailsOffre  = $offres[$offreDemandee];
+        $mois = $detailsOffre['prix'] ? (int) ($request->input('mois') ?: 1) : null;
+
         // Le même compte Google a pu finir l'inscription dans un autre onglet.
         if (Utilisateur::where('email', $identite['email'])->exists()) {
-            session()->forget(self::SESSION);
+            session()->forget([self::SESSION, 'inscription_offre']);
 
             return redirect()->route('connexion')
                 ->with('inscription_en_attente', 'Votre demande d\'inscription a déjà été reçue. Votre espace sera accessible après validation par notre équipe.');
@@ -164,16 +219,16 @@ class GoogleAuthControleur
         $parties = explode(' ', trim($identite['nom']), 2);
         $prenom  = ($parties[0] ?? '') !== '' ? $parties[0] : 'Utilisateur';
         $nom     = $parties[1] ?? 'Selflow';
-        $offreDemandee = \App\Modules\Admin\Regles\Abonnements::PASS_CADEAU;
 
         DB::beginTransaction();
         try {
-            // Recontrôle dans la transaction, comme le formulaire d'inscription.
-            if (Entreprise::query()->where('nom_normalise', mb_strtolower($nomEntreprise, 'UTF-8'))->lockForUpdate()->exists()) {
+            // Le nom a pu être pris entre les deux étapes.
+            if (Entreprise::query()->where('nom_normalise', mb_strtolower($nomEntreprise, 'UTF-8'))->lockForUpdate()->exists()
+                || Entreprise::nomDejaPris($nomEntreprise)) {
                 DB::rollBack();
 
-                return back()->withInput()->withErrors([
-                    'nom_entreprise' => 'Une entreprise portant ce nom existe déjà. Aucun nouvel espace n\'a été créé.',
+                return redirect()->route('inscription.google.entreprise')->withErrors([
+                    'nom_entreprise' => self::NOM_DEJA_PRIS,
                 ]);
             }
 
@@ -186,30 +241,20 @@ class GoogleAuthControleur
                 'gerant_prenom'       => $prenom,
                 'modules_actifs'      => ['principal', 'ventes', 'achats', 'stock', 'production', 'comptabilite', 'points_de_vente', 'personnel', 'b2b', 'fne'],
                 'secteur_activite'    => [],
-                'quota_points_de_vente' => \App\Modules\Admin\Regles\Abonnements::QUOTA_PAR_DEFAUT,
+                'quota_points_de_vente' => (int) ($detailsOffre['points_de_vente'] ?? \App\Modules\Admin\Regles\Abonnements::QUOTA_PAR_DEFAUT),
                 'plan_abonnement'     => \App\Modules\Admin\Regles\Abonnements::A_CHOISIR,
                 'statut'              => 'en_attente',
             ]);
             // `statut` est volontairement hors `$fillable` : l'état de validation
             // ne doit jamais être fourni par un formulaire d'entreprise.
             $entreprise->forceFill(['statut' => 'en_attente'])->save();
-
-            // Le pack choisi sur le formulaire d'inscription est conservé
-            // pendant l'aller-retour OAuth. Pour un accès Google direct depuis
-            // la page de connexion, le pass d'essai est proposé par défaut :
-            // aucun dossier ne reste bloqué sur « À choisir ».
-            $offresDisponibles = \App\Modules\Admin\Regles\Abonnements::offres();
-            $offreDemandee = session('inscription_offre', \App\Modules\Admin\Regles\Abonnements::PASS_CADEAU);
-            if (!array_key_exists($offreDemandee, $offresDisponibles)) {
-                $offreDemandee = \App\Modules\Admin\Regles\Abonnements::PASS_CADEAU;
-            }
-            $detailsOffre = $offresDisponibles[$offreDemandee];
             $entreprise->forceFill([
                 'quota_points_de_vente' => $detailsOffre['points_de_vente'] ?? \App\Modules\Admin\Regles\Abonnements::QUOTA_PAR_DEFAUT,
                 'quota_utilisateurs' => $detailsOffre['utilisateurs'] ?? \App\Modules\Admin\Regles\Abonnements::QUOTA_PAR_DEFAUT,
                 'abonnement_demande' => $offreDemandee,
                 'abonnement_demande_le' => now(),
-            ])->save();
+            ] + (\App\Support\Structure::aColonne('entreprises', 'abonnement_demande_mois')
+                ? ['abonnement_demande_mois' => $mois ?: 1] : []))->save();
 
             // Sans plan comptable ni journal, la premiere vente s'impute sur des
             // comptes inventes a la volee. L'entreprise recoit donc de quoi
@@ -246,20 +291,15 @@ class GoogleAuthControleur
 
         session()->forget([self::SESSION, 'inscription_offre']);
 
-        // Premier courriel du titulaire : demande reçue, en cours de validation.
+        // Premier courriel du titulaire : demande prise en compte, en cours
+        // de validation.
         \App\Mail\EnvoiCourriel::envoyer($utilisateur->email, new \App\Mail\InscriptionRecue($utilisateur, true));
 
         try {
             \App\Modules\Admin\Services\AlerteSuperadminService::alerter(
                 \App\Modules\Admin\Services\AlerteSuperadminService::CREATION_ENTREPRISE,
                 'Nouvelle inscription à valider : ' . $entreprise->nom,
-                "Entreprise : {$entreprise->nom}\n"
-                . "Administrateur : {$prenom} " . strtoupper($nom) . "\n"
-                . "Courriel : {$utilisateur->email}\n"
-                . "Inscription : avec Google\n"
-                . 'Pack demandé : ' . ($detailsOffre['nom'] ?? $offreDemandee) . "\n"
-                . 'Reçue le : ' . now()->format('d/m/Y à H:i') . "\n"
-                . 'Le compte reste fermé jusqu\'à votre validation.',
+                \App\Mail\InscriptionRecue::resumePourSuperadmin($entreprise, $utilisateur, 'avec Google'),
                 ['adresse' => route('superadmin.entreprises'), 'libelle' => 'Voir les inscriptions à valider']
             );
         } catch (\Throwable $e) {
@@ -267,7 +307,15 @@ class GoogleAuthControleur
         }
 
         return redirect()->route('connexion')
-            ->with('inscription_en_attente', 'Votre demande d\'inscription est bien reçue et en cours de validation par notre équipe. Un courriel de confirmation vient de vous être envoyé.');
+            ->with('inscription_en_attente', 'La demande d\'inscription de « ' . $entreprise->nom . ' » est prise en compte et en cours de validation par notre équipe. Un courriel de confirmation vient de vous être envoyé.');
+    }
+
+    private const NOM_DEJA_PRIS = 'Une entreprise portant ce nom existe déjà. Vérifiez le nom saisi ou ajoutez un complément (ville, forme juridique).';
+
+    private function sessionExpiree(): RedirectResponse
+    {
+        return redirect()->route('inscription')
+            ->withErrors(['inscription_erreur' => 'Votre session d\'inscription avec Google a expiré. Recommencez avec le bouton Google.']);
     }
 
     /**

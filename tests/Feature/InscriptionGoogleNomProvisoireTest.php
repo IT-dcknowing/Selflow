@@ -46,13 +46,23 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
         $this->get(route('inscription.google.entreprise'))
             ->assertOk()->assertSee('premier@exemple.ci')->assertDontSee('PENDING');
 
+        // Le nom ne crée rien : on passe au choix du pack.
         $this->post(route('inscription.google.entreprise.enregistrer'), [
             'nom_entreprise' => 'Boulangerie  du Plateau', 'conditions' => '1',
-        ])->assertRedirect(route('connexion'))->assertSessionHas('inscription_en_attente');
+        ])->assertRedirect(route('inscription.google.pack'));
+        $this->assertSame(0, Entreprise::count());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+
+        $this->get(route('inscription.google.pack'))->assertOk()->assertSee('Boulangerie du Plateau');
+
+        $this->post(route('inscription.google.pack.enregistrer'), ['offre' => 'BUSINESS', 'mois' => 3])
+            ->assertRedirect(route('connexion'))
+            ->assertSessionHas('inscription_en_attente', fn ($m) => str_contains($m, 'Boulangerie du Plateau') && str_contains($m, 'en cours de validation'));
 
         $entreprise = Entreprise::sole();
         $this->assertSame('Boulangerie du Plateau', $entreprise->nom);
         $this->assertSame('en_attente', $entreprise->statut);
+        $this->assertSame('BUSINESS', $entreprise->abonnement_demande);
         $admin = Utilisateur::sole();
         $this->assertSame('premier@exemple.ci', $admin->email);
         $this->assertSame('en_attente', $admin->statut);
@@ -61,11 +71,12 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
             $rendu = $mail->render();
 
             return $mail->hasTo('premier@exemple.ci') && $mail->viaGoogle
-                && str_contains($rendu, 'en ce moment') && ! str_contains($rendu, 'PENDING')
-                && ! str_contains($rendu, 'Boulangerie');
+                && str_contains($rendu, 'en cours de validation') && ! str_contains($rendu, 'PENDING')
+                && str_contains($rendu, 'Boulangerie du Plateau') && str_contains($rendu, 'Business, 3 mois');
         });
         \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\AlerteSuperadminCourriel::class,
             fn ($mail) => str_contains($mail->envelope()->subject, 'Boulangerie du Plateau')
+                && str_contains($mail->render(), 'Business, 3 mois')
                 && ! str_contains($mail->render(), 'PENDING'));
     }
 
@@ -91,6 +102,22 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
         $this->post(route('inscription.google.entreprise.enregistrer'), ['nom_entreprise' => 'X', 'conditions' => '1'])
             ->assertRedirect(route('inscription'));
         $this->assertSame(0, Entreprise::count());
+    }
+
+    public function test_le_pack_est_obligatoire_et_le_nom_doit_preceder(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        $this->retourDeGoogle('trois@exemple.ci', 'Ama Diallo');
+        $this->get(route('auth.google.callback'));
+
+        // Pas de nom encore : retour à l'étape 1.
+        $this->get(route('inscription.google.pack'))->assertRedirect(route('inscription.google.entreprise'));
+
+        $this->post(route('inscription.google.entreprise.enregistrer'), ['nom_entreprise' => 'Atelier Ama', 'conditions' => '1']);
+        $this->post(route('inscription.google.pack.enregistrer'), ['offre' => ''])->assertSessionHasErrors('offre');
+
+        $this->assertSame(0, Entreprise::count());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
     }
 
     public function test_plusieurs_entreprises_au_nom_provisoire_coexistent(): void
