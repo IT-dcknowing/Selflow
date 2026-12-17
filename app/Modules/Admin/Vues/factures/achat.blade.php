@@ -267,11 +267,11 @@ var isReceiptMode = false;
 
 var DATA = {
     achat: {
-        num: {!! json_encode($achat->numero_facture) !!},
+        num: {!! json_encode(e($achat->numero_facture)) !!},
         date: {!! json_encode(\Carbon\Carbon::parse($achat->date_achat)->isoFormat('D MMMM YYYY')) !!},
         etape: {!! json_encode($achat->etape) !!},
         type_facture: {!! json_encode($achat->type_facture) !!},
-        parent_ref: {!! json_encode($achat->parent ? $achat->parent->numero_facture : null) !!},
+        parent_ref: {!! json_encode(e($achat->parent ? $achat->parent->numero_facture : null)) !!},
         parent_fne: {!! json_encode($achat->parent ? $achat->parent->numero_fne : null) !!},
         // Signature electronique de la DGI. Elle figurait sur le bordereau
         // mais sur aucun des quatre modeles de facture d'achat, alors que
@@ -280,10 +280,10 @@ var DATA = {
         numero_fne: {!! json_encode($achat->numero_fne) !!},
         qr_code_data: {!! json_encode($achat->qr_code_data) !!},
         qr_code_image: {!! json_encode(\App\Modules\Admin\Services\QrCodeFneService::imageDeVerification($achat->qr_code_data, 110)) !!},
-        raison_avoir: {!! json_encode($achat->raison_avoir) !!},
-        mode: {!! json_encode($achat->mode_paiement) !!},
-        moyen_bancaire: {!! json_encode($achat->moyen_bancaire) !!},
-        reference_paiement: {!! json_encode($achat->reference_paiement) !!},
+        raison_avoir: {!! json_encode(e($achat->raison_avoir)) !!},
+        mode: {!! json_encode(e($achat->mode_paiement)) !!},
+        moyen_bancaire: {!! json_encode(e($achat->moyen_bancaire)) !!},
+        reference_paiement: {!! json_encode(e($achat->reference_paiement)) !!},
         statut: {!! json_encode($achat->statut) !!},
         montant_ht: {{ $achat->montant_ht }},
         montant_tva: 0,
@@ -294,22 +294,22 @@ var DATA = {
         timbre_fiscal: {{ (float) \App\Modules\Admin\Services\TimbreQuittanceService::pourAchat($achat) }},
         timbre_bareme: {{ $achat->fne_timbre_fiscal === null ? 'true' : 'false' }},
         fournisseur: {
-            nom: {!! json_encode($achat->fournisseur?->nom ?? 'Fournisseur divers') !!},
-            telephone: {!! json_encode($achat->fournisseur?->telephone ?? '') !!},
-            email: {!! json_encode($achat->fournisseur?->email ?? '') !!},
-            secteur: {!! json_encode($achat->fournisseur?->secteur ?? '') !!},
-            ncc: {!! json_encode($achat->fournisseur?->ncc ?? '') !!},
-            regime: {!! json_encode($achat->fournisseur?->regime_imposition ?? '') !!},
-            adresse: {!! json_encode($achat->fournisseur?->adresse ?? '') !!}
+            nom: {!! json_encode(e($achat->fournisseur?->nom ?? 'Fournisseur divers')) !!},
+            telephone: {!! json_encode(e($achat->fournisseur?->telephone ?? '')) !!},
+            email: {!! json_encode(e($achat->fournisseur?->email ?? '')) !!},
+            secteur: {!! json_encode(e($achat->fournisseur?->secteur ?? '')) !!},
+            ncc: {!! json_encode(e($achat->fournisseur?->ncc ?? '')) !!},
+            regime: {!! json_encode(e($achat->fournisseur?->regime_imposition ?? '')) !!},
+            adresse: {!! json_encode(e($achat->fournisseur?->adresse ?? '')) !!}
         },
         items: [
             @foreach($achat->details as $i => $detail)
             {
                 idx: {{ $i + 1 }},
-                ref: {!! json_encode($detail->produit?->reference ?? 'REF-VIR-' . str_pad($detail->id, 3, '0', STR_PAD_LEFT)) !!},
-                nom: {!! json_encode($detail->libelle_virtuel ?? ($detail->produit?->nom ?? 'Article')) !!},
+                ref: {!! json_encode(e($detail->produit?->reference ?? 'REF-VIR-' . str_pad($detail->id, 3, '0', STR_PAD_LEFT))) !!},
+                nom: {!! json_encode(e($detail->libelle_virtuel ?? ($detail->produit?->nom ?? 'Article'))) !!},
                 qty: {{ $detail->quantite }},
-                unite: {!! json_encode($detail->unite ?? 'Unité') !!},
+                unite: {!! json_encode(e($detail->unite ?? 'Unité')) !!},
                 pu: {{ $detail->prix_unitaire }},
                 ht: {{ $detail->quantite * $detail->prix_unitaire }}
             },
@@ -319,25 +319,36 @@ var DATA = {
 };
 
 var COMPANY = {
-    nom: {!! json_encode($entreprise->nom) !!},
-    pdv: {!! json_encode($achat->pointDeVente->nom) !!},
-    adresse: {!! json_encode($entreprise->adresse ?? '') !!},
-    tel: {!! json_encode($entreprise->telephone ?? '') !!},
-    email: {!! json_encode($entreprise->email ?? '') !!},
-    rccm: {!! json_encode($entreprise->rccm ?? '') !!},
-    ncc: {!! json_encode($entreprise->ncc ?? '') !!},
-    regime: {!! json_encode($entreprise->regime_imposition ?? '') !!},
-    centre_impots: {!! json_encode($entreprise->centre_impots ?? '') !!},
-    ref_bancaire: {!! json_encode($entreprise->ref_bancaire ?? '') !!},
+    nom: {!! json_encode(e($entreprise->nom)) !!},
+    pdv: {!! json_encode(e($achat->pointDeVente->nom)) !!},
+    adresse: {!! json_encode(e($entreprise->adresse ?? '')) !!},
+    tel: {!! json_encode(e($entreprise->telephone ?? '')) !!},
+    email: {!! json_encode(e($entreprise->email ?? '')) !!},
+    rccm: {!! json_encode(e($entreprise->rccm ?? '')) !!},
+    ncc: {!! json_encode(e($entreprise->ncc ?? '')) !!},
+    regime: {!! json_encode(e($entreprise->regime_imposition ?? '')) !!},
+    centre_impots: {!! json_encode(e($entreprise->centre_impots ?? '')) !!},
+    ref_bancaire: {!! json_encode(e($entreprise->ref_bancaire ?? '')) !!},
     logo: {!! json_encode($logoUrl) !!}
 };
 
+/**
+ * Un montant au centime (ANO-SF-06, 17/12/2026, accord du propriétaire) :
+ * les centimes s'affichent quand il y en a, jamais d'arrondi au franc.
+ * Affichage seul : rien de ce qui part à la DGI n'en dépend.
+ */
+function fmtMontant(n) {
+    var v = Math.round(Number(n || 0) * 100) / 100;
+    var d = Math.abs(v - Math.trunc(v)) >= 0.005 ? 2 : 0;
+    return v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
 function fmt(n) {
-    return Math.round(n).toLocaleString('fr-FR') + ' F';
+    return fmtMontant(n) + ' F';
 }
 
 function fmtFcfa(n) {
-    return Math.round(n).toLocaleString('fr-FR') + ' FCFA';
+    return fmtMontant(n) + ' FCFA';
 }
 
 function getFormattedMode(d) {

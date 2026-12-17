@@ -65,7 +65,7 @@
 
             <div data-bloc="montant" style="margin-bottom:18px; display:{{ $modeDefaut === 'Crédit' ? 'none' : 'block' }};">
                 <label style="font-weight:700; font-size:12px; text-transform:uppercase; color:#475569; display:block; margin-bottom:6px;">{{ $libelleMontant ?? 'Montant réglé' }}</label>
-                <input type="number" step="any" min="0" name="montant_paye" value="{{ round((float) $montant) }}" {{ $modeDefaut === 'Crédit' ? 'disabled' : '' }}
+                <input type="number" step="0.01" min="0" name="montant_paye" value="{{ number_format(round((float) $montant, 2), 2, '.', '') }}" {{ $modeDefaut === 'Crédit' ? 'disabled' : '' }}
                     style="width:100%; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:700;">
             </div>
 

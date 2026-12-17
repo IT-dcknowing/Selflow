@@ -11,7 +11,7 @@
 --}}
 @php
     /** Format des montants : le PDF n'a pas de `toLocaleString`. */
-    $f = fn ($n) => number_format((float) $n, 0, ',', ' ') . ' F';
+    $f = fn ($n) => \App\Providers\AppServiceProvider::montant($n) . ' F';
 
     /*
      * Le modèle choisi à l'écran. Le PDF rendait toujours le premier : on
@@ -179,7 +179,7 @@
         @foreach($patients as $p)
             <div><strong>{{ $p['nom'] }}</strong>
                 <span class="discret">@if($p['tel']) · Tél : {{ $p['tel'] }}@endif
-                @if($p['lignes']) · {{ $p['lignes'] }} analyse(s) · {{ number_format($p['total'], 0, ',', ' ') }} F @endif</span></div>
+                @if($p['lignes']) · {{ $p['lignes'] }} analyse(s) · @montant($p['total']) F @endif</span></div>
         @endforeach
     </td></tr>
 </table>
