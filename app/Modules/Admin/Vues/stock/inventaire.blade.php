@@ -114,7 +114,13 @@
                                     <span style="display:inline-block; margin-left:6px; background:var(--bg3); color:var(--primary); font-weight:700; font-size:10.5px; padding:1px 6px; border-radius:6px;">N° {{ $numSite }}</span>
                                 @endif
                             </td>
-                            <td style="padding:10px 14px; font-weight:600;">{{ $produit->nom }}</td>
+                            <td style="padding:10px 14px; font-weight:600;">
+                                {{ $produit->nom }}
+                                @if($produit->statut === 'archive')
+                                    {{-- 17/12/2026 : compté ici, mais rangé hors du catalogue. --}}
+                                    <span class="badge badge-warning" style="margin-left:4px;" title="Archivé : absent du catalogue tant qu'il n'y est pas remis">Archivé</span>
+                                @endif
+                            </td>
                             <td style="padding:10px 14px; text-align:right;">
                                 @qte($theorique)
                                 <span style="font-size:11px; color:var(--text-3);">{{ $produit->unite }}</span>

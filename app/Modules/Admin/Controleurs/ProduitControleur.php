@@ -39,10 +39,7 @@ class ProduitControleur
         $produits   = Produit::where('entreprise_id', $entreprise->id)
             ->actifs()
             ->visiblesAuSite($siteDuCatalogue)
-            ->when($filtres['q'] !== '', function ($q) use ($filtres) {
-                $terme = '%' . str_replace(['%', '_'], ['\%', '\_'], $filtres['q']) . '%';
-                $q->where(fn ($w) => $w->where('nom', 'like', $terme)->orWhere('reference', 'like', $terme));
-            })
+            ->when($filtres['q'] !== '', fn ($q) => self::rechercher($q, $filtres['q'], $siteDuCatalogue))
             ->when($filtres['categorie'] > 0, fn ($q) => $q->where('categorie_id', $filtres['categorie']))
             ->when($filtres['type'] !== '', fn ($q) => $q->where('type', $filtres['type']))
             ->with(['category', 'sousCategorieRelation', 'stocks', 'taxes'])
@@ -50,11 +47,21 @@ class ProduitControleur
             ->paginate(24)
             ->withQueryString();
 
+        // Les articles archivés du site (17/12/2026, LA GLOIRE DISTRIBUTION 2 :
+        // « en inventaire mais pas au catalogue »). L'inventaire, le stock et
+        // l'écran d'entrée gardent un archivé tant qu'il porte une quantité ;
+        // le catalogue, lui, n'en montrait aucun, et un clic sur l'icône
+        // d'archive suffisait à faire disparaître un article sans moyen de le
+        // retrouver. Ils sont listés sous le catalogue, avec leur stock et un
+        // bouton pour les y remettre.
         $produits_archives = Produit::where('entreprise_id', $entreprise->id)
             ->archives()
-            ->with(['category'])
+            ->visiblesAuSite($siteDuCatalogue)
+            ->when($filtres['q'] !== '', fn ($q) => self::rechercher($q, $filtres['q'], $siteDuCatalogue))
+            ->with(['category', 'stocks'])
             ->orderBy('nom')
-            ->paginate(24, ['*'], 'page_archives');
+            ->paginate(24, ['*'], 'page_archives')
+            ->withQueryString();
 
         $comptes = \App\Modules\Admin\Modeles\PlanComptable::whereNull('entreprise_id')
             ->orWhere('entreprise_id', $entreprise->id)
@@ -75,6 +82,26 @@ class ProduitControleur
         return view('admin::produits.index', compact(
             'produits', 'produits_archives', 'comptes', 'categories', 'syscohadaKws', 'filtres', 'siteDuCatalogue'
         ));
+    }
+
+    /**
+     * La recherche du catalogue : nom, référence, et N° de l'article sur le
+     * site (17/12/2026). L'inventaire affiche ce N° à côté de la référence ;
+     * le chercher au catalogue ne donnait rien.
+     */
+    private static function rechercher($requete, string $saisie, $site)
+    {
+        $terme = '%' . str_replace(['%', '_'], ['\%', '\_'], $saisie) . '%';
+        $numero = ltrim($saisie, '#Nn°º ');
+
+        return $requete->where(function ($w) use ($terme, $numero, $site) {
+            $w->where('nom', 'like', $terme)->orWhere('reference', 'like', $terme);
+            if ($site && ctype_digit($numero) && \App\Modules\Admin\Modeles\Stock::colonneNumeroProduitExiste()) {
+                $w->orWhereHas('stocks', fn ($s) => $s->where('stocks.point_de_vente_id', $site)
+                    ->where('stocks.reference', true)
+                    ->where('stocks.numero_produit', (int) $numero));
+            }
+        });
     }
 
     public function creer(Request $request): RedirectResponse

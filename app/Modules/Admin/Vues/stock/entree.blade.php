@@ -151,7 +151,7 @@
                             data-site-couleur="{{ $couleurSite }}" data-cout="{{ round($coutPropose, 2) }}"
                             data-stock="{{ (float) $fiche->quantite_disponible }}" data-unite="{{ $produit->unite }}"
                             style="color:{{ $couleurSite }}; font-weight:700;">
-                            {{ $produit->nom }}{{ $produit->reference ? ' — ' . $produit->reference : '' }} — {{ $siteOption->nom }}
+                            {{ $produit->nom }}{{ $produit->reference ? ' — ' . $produit->reference : '' }} — {{ $siteOption->nom }}{{ $produit->statut === 'archive' ? ' (archivé, hors catalogue)' : '' }}
                         </option>
                     @endforeach
                 @endforeach
