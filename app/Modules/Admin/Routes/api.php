@@ -99,9 +99,9 @@ Route::prefix('admin')
             Route::post('/', [FournisseurApiControleur::class, 'creer']);
         });
 
-
-        // routes/api.php
-        Route::post('ventes/devis/enregistrer', [VenteApiControleur::class, 'enregistrerDevis']);
+        // `ventes/devis/enregistrer` a été retirée le 17/12/2026 : elle visait
+        // une méthode `enregistrerDevis` qui n'a jamais existé, et chaque appel
+        // finissait en erreur 500.
 
         // ── Paramètres entreprise ──
         Route::get('/entreprise/parametres', [EntrepriseApiControleur::class, 'parametres']);
