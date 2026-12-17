@@ -36,7 +36,9 @@ class CompteSelflowOuvert extends Mailable
             with: [
                 'prenom'           => trim((string) ($this->utilisateur->prenom ?: $this->utilisateur->nom)),
                 'identifiant'      => $this->utilisateur->email,
-                'nomEntreprise'    => $this->utilisateur->entreprise?->nom,
+                // Le nom provisoire de l'inscription Google n'est pas un nom
+                // d'entreprise : il ne s'affiche jamais (17/12/2026).
+                'nomEntreprise'    => ($nom = $this->utilisateur->entreprise?->nom) === \App\Modules\Admin\Modeles\Entreprise::NOM_PROVISOIRE ? null : $nom,
                 'creeParUnTiers'   => $this->creeParUnTiers,
                 'adresseConnexion' => route('connexion'),
             ],

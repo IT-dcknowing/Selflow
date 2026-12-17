@@ -11,8 +11,9 @@ use Mockery;
 use Tests\TestCase;
 
 /**
- * Plusieurs inscriptions Google peuvent attendre leur nom d'entreprise en
- * même temps (17/12/2026). Le deuxième compte se heurtait au premier :
+ * L'inscription par Google (17/12/2026) : le nom de l'entreprise est demandé
+ * avant de créer l'espace et avant tout courriel. Plusieurs comptes au nom
+ * provisoire (créés avant cette étape) peuvent coexister. Le deuxième compte se heurtait au premier :
  * « Duplicate entry '[pending_onboarding]' for key
  * 'entreprises_nom_normalise_unique' ». Aucun appel ne part vers Google.
  */
@@ -29,18 +30,90 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
         Socialite::shouldReceive('driver')->with('google')->andReturn($pilote);
     }
 
-    public function test_deux_inscriptions_google_coexistent_avec_le_nom_provisoire(): void
+    public function test_l_inscription_google_demande_le_nom_avant_de_creer_quoi_que_ce_soit(): void
     {
+        \Illuminate\Support\Facades\Mail::fake();
         $this->retourDeGoogle('premier@exemple.ci', 'Awa Kone');
-        $this->get(route('auth.google.callback'))->assertSessionHasNoErrors();
 
+        $this->get(route('auth.google.callback'))
+            ->assertRedirect(route('inscription.google.entreprise'));
+
+        // Rien de créé, aucun courriel tant que le nom n'est pas donné.
+        $this->assertSame(0, Entreprise::count());
+        $this->assertSame(0, Utilisateur::count());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+
+        $this->get(route('inscription.google.entreprise'))
+            ->assertOk()->assertSee('premier@exemple.ci')->assertDontSee('PENDING');
+
+        $this->post(route('inscription.google.entreprise.enregistrer'), [
+            'nom_entreprise' => 'Boulangerie  du Plateau', 'conditions' => '1',
+        ])->assertRedirect(route('connexion'))->assertSessionHas('inscription_en_attente');
+
+        $entreprise = Entreprise::sole();
+        $this->assertSame('Boulangerie du Plateau', $entreprise->nom);
+        $this->assertSame('en_attente', $entreprise->statut);
+        $admin = Utilisateur::sole();
+        $this->assertSame('premier@exemple.ci', $admin->email);
+        $this->assertSame('en_attente', $admin->statut);
+
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\InscriptionRecue::class, function ($mail) {
+            $rendu = $mail->render();
+
+            return $mail->hasTo('premier@exemple.ci') && $mail->viaGoogle
+                && str_contains($rendu, 'en ce moment') && ! str_contains($rendu, 'PENDING')
+                && ! str_contains($rendu, 'Boulangerie');
+        });
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\AlerteSuperadminCourriel::class,
+            fn ($mail) => str_contains($mail->envelope()->subject, 'Boulangerie du Plateau')
+                && ! str_contains($mail->render(), 'PENDING'));
+    }
+
+    public function test_l_etape_du_nom_refuse_un_nom_deja_pris_et_les_conditions_non_acceptees(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        Entreprise::create(['nom' => 'Axenova']);
         $this->retourDeGoogle('second@exemple.ci', 'Yao Kouame');
-        $this->get(route('auth.google.callback'))->assertSessionHasNoErrors();
+        $this->get(route('auth.google.callback'));
 
-        $provisoires = Entreprise::where('nom', Entreprise::NOM_PROVISOIRE)->get();
-        $this->assertCount(2, $provisoires);
-        $this->assertTrue($provisoires->every(fn ($e) => $e->nom_normalise === null));
-        $this->assertSame(2, Utilisateur::whereIn('email', ['premier@exemple.ci', 'second@exemple.ci'])->count());
+        $this->post(route('inscription.google.entreprise.enregistrer'), ['nom_entreprise' => ' AXENOVA ', 'conditions' => '1'])
+            ->assertSessionHasErrors('nom_entreprise');
+        $this->post(route('inscription.google.entreprise.enregistrer'), ['nom_entreprise' => 'Quincaillerie Yao'])
+            ->assertSessionHasErrors('conditions');
+
+        $this->assertSame(1, Entreprise::count());
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+    }
+
+    public function test_sans_retour_de_google_l_etape_du_nom_renvoie_a_l_inscription(): void
+    {
+        $this->get(route('inscription.google.entreprise'))->assertRedirect(route('inscription'));
+        $this->post(route('inscription.google.entreprise.enregistrer'), ['nom_entreprise' => 'X', 'conditions' => '1'])
+            ->assertRedirect(route('inscription'));
+        $this->assertSame(0, Entreprise::count());
+    }
+
+    public function test_plusieurs_entreprises_au_nom_provisoire_coexistent(): void
+    {
+        // Les comptes Google créés avant cette étape gardent le nom provisoire.
+        Entreprise::create(['nom' => Entreprise::NOM_PROVISOIRE]);
+        Entreprise::create(['nom' => Entreprise::NOM_PROVISOIRE]);
+
+        $this->assertSame(2, Entreprise::whereNull('nom_normalise')->where('nom', Entreprise::NOM_PROVISOIRE)->count());
+    }
+
+    public function test_le_courriel_d_ouverture_ne_montre_jamais_le_nom_provisoire(): void
+    {
+        $entreprise = Entreprise::create(['nom' => Entreprise::NOM_PROVISOIRE]);
+        $admin = Utilisateur::create([
+            'entreprise_id' => $entreprise->id, 'nom' => 'K', 'prenom' => 'Awa',
+            'email' => 'awa@exemple.ci', 'password' => bcrypt('secret-de-test'),
+            'role' => 'admin', 'statut' => 'actif',
+        ]);
+
+        $rendu = (new \App\Mail\CompteSelflowOuvert($admin, false))->render();
+        $this->assertStringNotContainsString('PENDING', $rendu);
+        $this->assertStringContainsString('Se connecter avec Google', $rendu);
     }
 
     public function test_le_vrai_nom_reprend_la_regle_d_unicite(): void

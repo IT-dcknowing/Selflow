@@ -20,7 +20,8 @@
                     Mot de passe&nbsp;: celui que vous a remis la personne qui a créé votre compte.
                     Il vous sera demandé de le changer à la première connexion.
                 @else
-                    Mot de passe&nbsp;: celui que vous avez choisi à l'inscription.
+                    Mot de passe&nbsp;: celui que vous avez choisi à l'inscription.<br>
+                    Inscrit avec Google&nbsp;? Utilisez le bouton «&nbsp;Se connecter avec Google&nbsp;», sans mot de passe.
                 @endif
             </td>
         </tr>

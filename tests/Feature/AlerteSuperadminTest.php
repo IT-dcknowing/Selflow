@@ -27,22 +27,19 @@ class AlerteSuperadminTest extends TestCase
 
     public function test_alerter_envoie_un_courriel_aux_destinataires(): void
     {
+        Mail::fake();
         ParametrePlateforme::ecrire(ParametrePlateforme::ALERTES_EMAILS, 'alerte@dc.com');
 
-        $recu = [];
-        Mail::shouldReceive('raw')->once()->andReturnUsing(function ($corps, $callback) use (&$recu) {
-            $message = new class($recu) {
-                public function __construct(public &$recu) {}
-                public function to($dest) { $this->recu['to'] = $dest; return $this; }
-                public function subject($s) { $this->recu['subject'] = $s; return $this; }
-            };
-            $callback($message);
+        AlerteSuperadminService::alerter(AlerteSuperadminService::PAIEMENT, 'Paiement', "Entreprise : Axenova\nMontant : 25000");
+
+        Mail::assertSent(\App\Mail\AlerteSuperadminCourriel::class, function ($mail) {
+            $rendu = $mail->render();
+
+            return $mail->hasTo('alerte@dc.com')
+                && str_contains($mail->envelope()->subject, 'Paiement')
+                && str_contains($rendu, 'Axenova')
+                && str_contains($rendu, '#002B5C');
         });
-
-        AlerteSuperadminService::alerter(AlerteSuperadminService::PAIEMENT, 'Paiement', 'corps');
-
-        $this->assertSame(['alerte@dc.com'], $recu['to']);
-        $this->assertStringContainsString('Paiement', $recu['subject']);
     }
 
     public function test_whatsapp_part_au_relais_quand_il_est_configure(): void
@@ -61,7 +58,7 @@ class AlerteSuperadminTest extends TestCase
 
     public function test_une_alerte_qui_echoue_ne_leve_jamais(): void
     {
-        Mail::shouldReceive('raw')->andThrow(new \RuntimeException('smtp down'));
+        Mail::shouldReceive('to')->andThrow(new \RuntimeException('smtp down'));
         $this->expectNotToPerformAssertions();
         AlerteSuperadminService::alerter(AlerteSuperadminService::PANNE, 'x', 'y');
     }

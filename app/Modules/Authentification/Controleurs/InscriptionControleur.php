@@ -232,18 +232,27 @@ class InscriptionControleur
 
             DB::commit();
 
+            // Premier courriel du titulaire : demande reçue, en cours de
+            // validation (17/12/2026). Un échec d'envoi ne défait pas
+            // l'inscription : EnvoiCourriel le journalise.
+            \App\Mail\EnvoiCourriel::envoyer($utilisateur->email, new \App\Mail\InscriptionRecue($utilisateur, false));
+
             // Alerte au superadministrateur : une entreprise vient de s'inscrire
             // (16/10/2026). Enveloppée : une alerte qui échoue ne gâche pas une
             // inscription réussie.
             try {
                 \App\Modules\Admin\Services\AlerteSuperadminService::alerter(
                     \App\Modules\Admin\Services\AlerteSuperadminService::CREATION_ENTREPRISE,
-                    'Nouvelle entreprise inscrite : ' . $entreprise->nom,
+                    'Nouvelle inscription à valider : ' . $entreprise->nom,
                     "Entreprise : {$entreprise->nom}\n"
                     . 'Administrateur : ' . trim(($utilisateur->prenom ?? '') . ' ' . ($utilisateur->nom ?? '')) . "\n"
                     . "Courriel : {$utilisateur->email}\n"
                     . 'Téléphone : ' . ($entreprise->telephone ?: '—') . "\n"
-                    . 'Le ' . now()->format('d/m/Y à H:i') . '.'
+                    . "Inscription : formulaire\n"
+                    . 'Pack demandé : ' . ($offreChoisie['nom'] ?? $request->offre) . "\n"
+                    . 'Reçue le : ' . now()->format('d/m/Y à H:i') . "\n"
+                    . 'Le compte reste fermé jusqu\'à votre validation.',
+                    ['adresse' => route('superadmin.entreprises'), 'libelle' => 'Voir les inscriptions à valider']
                 );
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Alerte inscription non envoyée : ' . $e->getMessage());
@@ -251,7 +260,7 @@ class InscriptionControleur
 
             // L'accès sera ouvert après validation par le superadministrateur.
             $redirection = redirect()->route('connexion')
-                ->with('inscription_en_attente', 'Votre demande d’inscription a bien été reçue. Votre espace sera accessible après validation par notre équipe.');
+                ->with('inscription_en_attente', 'Votre demande d’inscription est bien reçue et en cours de validation par notre équipe. Un courriel de confirmation vient de vous être envoyé.');
 
             if ($ecartees !== []) {
                 $redirection->with('avertissement', 'Non retenu à l\'inscription : ' . implode(' ; ', $ecartees)

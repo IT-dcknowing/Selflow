@@ -66,23 +66,27 @@ class AlerteSuperadminService
      * Envoyer une alerte sur tous les canaux. Ne lève jamais : une alerte qui
      * échoue ne doit pas faire échouer l'action qui l'a déclenchée.
      */
-    public static function alerter(string $type, string $sujet, string $corps): void
+    /**
+     * @param  array{adresse: string, libelle: string}|null  $lien  bouton du
+     *         courriel (ex. la liste des inscriptions à valider)
+     */
+    public static function alerter(string $type, string $sujet, string $corps, ?array $lien = null): void
     {
-        self::parCourriel($sujet, $corps);
+        self::parCourriel($sujet, $corps, $lien);
         self::parWhatsapp($type, $sujet . "\n" . $corps);
     }
 
-    private static function parCourriel(string $sujet, string $corps): void
+    private static function parCourriel(string $sujet, string $corps, ?array $lien = null): void
     {
         $courriels = self::courriels();
         if ($courriels === []) {
             return;
         }
 
+        // Mis en forme comme les autres courriels de Selflow (17/12/2026) :
+        // le texte brut arrivait sans style.
         try {
-            Mail::raw($corps, function ($mail) use ($courriels, $sujet) {
-                $mail->to($courriels)->subject('[Selflow] ' . $sujet);
-            });
+            Mail::to($courriels)->send(new \App\Mail\AlerteSuperadminCourriel($sujet, $corps, $lien));
         } catch (\Throwable $e) {
             Log::warning('AlerteSuperadmin : courriel non envoyé — ' . $e->getMessage());
         }

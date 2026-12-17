@@ -13154,3 +13154,12 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 ### 17/12/2026 (suite) — Retrouver un point de vente renommé (branche `chercher-point-de-vente`)
 - Le client parle d'« EDEN 1 », que l'entreprise 28 n'a plus sous ce nom (renommé selon l'utilisateur).
 - Nouvelle commande en lecture seule `selflow:chercher-point-de-vente "EDEN 1" --entreprise=28` : cherche le nom dans le nom, la ville, la commune et le responsable de tous les points de vente, dans le journal d'audit (ancien et nouveau nom), et liste les points de vente de l'entreprise avec leur activité (fiches de stock, mouvements, dernier mouvement).
+
+## 17/12/2026 — Inscription par Google : nom demandé d'abord, courriels mis en forme
+
+- **Branche `correction-inscription-google-nom-provisoire`** (fusionnée) : chaque compte Google naissait sous « [PENDING_ONBOARDING] » ; depuis l'index unique `entreprises_nom_normalise_unique` (18/11), le deuxième compte en attente échouait (« Duplicate entry '[pending_onboarding]' »). Le nom provisoire n'a plus de `nom_normalise` (NULL) ; fenêtre d'accueil et paramètres refusent un nom déjà pris par un message au lieu d'une erreur SQL ; l'écran d'erreur Google ne montre plus le SQL.
+- **Branche `inscription-google-nom-et-courriels`** (propriétaire, 17/12) : au retour de Google, rien n'est créé ; l'identité est gardée en session (30 min) et la page `inscription/google/entreprise` demande le nom et l'acceptation des conditions. Ensuite seulement : création (en attente), courriel « Votre inscription à Selflow est bien reçue » (`InscriptionRecue`, sans nom d'entreprise), alerte au superadministrateur avec le vrai nom. Le formulaire classique envoie aussi `InscriptionRecue`.
+- Alertes superadministrateur : `Mail::raw` remplacé par `AlerteSuperadminCourriel` (gabarit Selflow, « Libellé : valeur » en tableau, bouton « Voir les inscriptions à valider »).
+- `CompteSelflowOuvert` : ne montre jamais le nom provisoire ; rappelle « Se connecter avec Google » pour les comptes Google.
+- Pas de migration. Le nom d'expéditeur « Sellflow » vient du `.env` du serveur (`MAIL_FROM_NAME`).
+- Tests : `InscriptionGoogleNomProvisoireTest`, `AlerteSuperadminTest` mis à jour.
