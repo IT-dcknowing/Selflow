@@ -141,4 +141,28 @@ class XssStockeeTest extends TestCase
         $this->assertStringNotContainsString('<img', $m[1]);
         $this->assertStringContainsString('&lt;img src=x onerror=alert(7331)&gt;', json_decode($m[1], true)[0]['nom']);
     }
+
+    public function test_la_fenetre_de_details_de_la_plateforme_ne_glisse_aucun_texte_de_l_entreprise(): void
+    {
+        // Le script de la fenêtre « Détails » place les secteurs et toutes
+        // les autres informations de l'entreprise dans son HTML (innerHTML).
+        // Ces textes, l'entreprise les saisit : ils doivent arriver échappés.
+        DB::table('entreprises')->where('id', $this->moi['entreprise']->id)->update([
+            'secteur_activite' => json_encode([self::CHARGES[0]]),
+            'gerant_nom' => self::CHARGES[0],
+        ]);
+
+        $contenu = (string) $this->connecter($this->superadmin)->get(route('superadmin.entreprises'))->assertOk()->getContent();
+        preg_match_all('#ouvrirModalDetails\((.*?), \d+, \d+, \d+\)"#', $contenu, $m);
+        $donnees = collect($m[1])->map(fn ($j) => json_decode(html_entity_decode($j, ENT_QUOTES | ENT_HTML5), true))
+            ->first(fn ($d) => is_array($d) && ($d['id'] ?? null) === $this->moi['entreprise']->id);
+
+        $this->assertIsArray($donnees);
+        $this->assertSame([e(self::CHARGES[0])], $donnees['secteur_activite']);
+        $this->assertSame(e(self::CHARGES[0]), $donnees['gerant_nom']);
+        $this->assertSame(e(self::CHARGES[1]), $donnees['adresse']);
+        // Ce que le script écrit comme du texte reste tel quel.
+        $this->assertSame('ATTAQUANT ' . self::CHARGES[0], $donnees['nom']);
+        $this->assertArrayNotHasKey('comptaflow_sync_key', $donnees);
+    }
 }

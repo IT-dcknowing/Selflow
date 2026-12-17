@@ -238,6 +238,38 @@ class Entreprise extends Model
     /** Le superadmin a refusé, avec un motif que l'entreprise voit. */
     public const DEMANDE_REFUSEE = 'refusee';
 
+    /**
+     * Les données de la fenêtre « Détails » de la liste des entreprises de
+     * la plateforme (17/12/2026).
+     *
+     * Le script de cette fenêtre place les secteurs et « toutes les autres
+     * informations » (adresse, gérant, mentions de facture…) dans son HTML
+     * (innerHTML), et ces textes sont saisis par l'entreprise elle-même :
+     * une adresse piégée exécutait du code chez le superadministrateur qui
+     * ouvrait la fenêtre. Ces valeurs partent donc échappées. Seules restent
+     * brutes celles que le script écrit comme du texte (textContent).
+     */
+    public function pourLaFenetreDeDetails(): array
+    {
+        $brutes = ['id', 'nom', 'email', 'telephone', 'ncc', 'rccm', 'plan_abonnement', 'quota_points_de_vente', 'modules_actifs'];
+        $echapper = function ($valeur) use (&$echapper) {
+            if (is_array($valeur)) {
+                return array_map($echapper, $valeur);
+            }
+
+            return is_string($valeur) ? e($valeur) : $valeur;
+        };
+
+        $donnees = $this->toArray();
+        foreach ($donnees as $cle => $valeur) {
+            if (! in_array($cle, $brutes, true)) {
+                $donnees[$cle] = $echapper($valeur);
+            }
+        }
+
+        return $donnees;
+    }
+
     public function liaisonComptaflowActive(): bool
     {
         if ($this->comptaflow_sync_status !== 'active' || $this->comptaflow_revoquee_le !== null) {
