@@ -18,9 +18,9 @@ class AvoirExcessif extends RuntimeException
         parent::__construct(sprintf(
             "Un avoir ne peut pas dépasser la facture : celui-ci porte %s F, il reste %s F à avoirer sur %s F. "
             . "Rien n'a été enregistré.",
-            number_format($demande, 0, ',', ' '),
-            number_format($reste, 0, ',', ' '),
-            number_format($facture, 0, ',', ' ')
+            \App\Providers\AppServiceProvider::montant($demande),
+            \App\Providers\AppServiceProvider::montant($reste),
+            \App\Providers\AppServiceProvider::montant($facture)
         ));
     }
 }

@@ -390,7 +390,7 @@
                     {{-- Montant reçu --}}
                     <div class="form-group">
                         <label class="form-label">Montant à encaisser / reçu</label>
-                        <input type="number" name="montant_paye" id="montantPayeInput" class="form-control" placeholder="Laisser vide pour la totalité" value="{{ $vente->statut === 'Payé' ? '' : ($vente->statut === 'Avance' ? $vente->montant_ttc - ($vente->reste_a_payer ?? 0) : '') }}">
+                        <input type="number" name="montant_paye" id="montantPayeInput" class="form-control" min="0" step="0.01" placeholder="Laisser vide pour la totalité" value="{{ $vente->statut === 'Payé' ? '' : ($vente->statut === 'Avance' ? $vente->montant_ttc - ($vente->reste_a_payer ?? 0) : '') }}">
                     </div>
                 </div>
 

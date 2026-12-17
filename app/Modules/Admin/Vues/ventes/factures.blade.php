@@ -519,12 +519,12 @@
                          lignes (0 quand il n'y en a pas) ; le timbre a sa colonne
                          au lieu de gonfler le TTC. --}}
                     @php $tvaLigne = \App\Modules\Admin\Controleurs\FneDashboardControleur::tvaDeLaVente($vente); @endphp
-                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($tvaLigne, 0, ',', ' ') }} F</td>
-                    <td style="white-space: nowrap; color:var(--text-2);">{{ number_format($timbreLigne, 0, ',', ' ') }} F</td>
+                    <td style="white-space: nowrap; color:var(--text-2);">@montant($tvaLigne) F</td>
+                    <td style="white-space: nowrap; color:var(--text-2);">@montant($timbreLigne) F</td>
                     <td style="font-weight:700; color:var(--text); white-space: nowrap;">
-                        {{ number_format((float) $vente->montant_ttc, 0, ',', ' ') }} F
-                        @if(abs($netAPayerLigne - (float) $vente->montant_ttc) >= 1)
-                            <div style="font-size:10px; color:var(--text-3); font-weight:500;" title="TTC + timbre + taxes parafiscales">net {{ number_format($netAPayerLigne, 0, ',', ' ') }} F</div>
+                        @montant((float) $vente->montant_ttc) F
+                        @if(abs($netAPayerLigne - (float) $vente->montant_ttc) >= 0.01)
+                            <div style="font-size:10px; color:var(--text-3); font-weight:500;" title="TTC + timbre + taxes parafiscales">net @montant($netAPayerLigne) F</div>
                         @endif
                     </td>
 
@@ -1547,7 +1547,7 @@ function selectionnerFacturePourAvoir(id) {
             {{-- 3. Montant payé --}}
             <div style="margin-bottom:18px;" id="bloc-montant-paye-list">
                 <label style="font-weight:700; font-size:12px; text-transform:uppercase; color:#475569; display:block; margin-bottom:6px;" id="label-montant-paye-list">Montant reçu / réglé *</label>
-                <input type="number" name="montant_paye" id="bl-montant-input-list" value="0" style="width:100%; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:700;">
+                <input type="number" name="montant_paye" id="bl-montant-input-list" value="0" min="0" step="0.01" style="width:100%; padding:10px 14px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; font-weight:700;">
             </div>
 
             {{-- 4. Case à cocher Livraison Immédiate --}}
@@ -1658,7 +1658,8 @@ function ouvrirModalFacturerBL(actionUrl, totalTtc, dejaLivre) {
     form.action = actionUrl;
     
     const montantInput = document.getElementById('bl-montant-input-list');
-    montantInput.value = Math.round(totalTtc);
+    // Au centime : le montant proposé est le total exact (ANO-SF-06).
+    montantInput.value = Math.round(totalTtc * 100) / 100;
     
     const checkContainer = document.getElementById('container-livraison-immediate-list');
     if (dejaLivre) {

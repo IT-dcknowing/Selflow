@@ -733,9 +733,9 @@ class Vente extends Model
         $client = $this->client?->nom ?? 'Client de passage';
         $deja = (float) ($this->deja_avoire ?? 0);
         $montant = $deja > 0
-            ? 'reste ' . number_format(max(0, (float) $this->montant_ttc - $deja), 0, ',', ' ')
-                . ' F sur ' . number_format((float) $this->montant_ttc, 0, ',', ' ') . ' F'
-            : number_format((float) $this->montant_ttc, 0, ',', ' ') . ' F';
+            ? 'reste ' . \App\Providers\AppServiceProvider::montant(max(0, (float) $this->montant_ttc - $deja))
+                . ' F sur ' . \App\Providers\AppServiceProvider::montant((float) $this->montant_ttc) . ' F'
+            : \App\Providers\AppServiceProvider::montant((float) $this->montant_ttc) . ' F';
 
         return "{$this->numero_facture} - {$client} ({$montant})";
     }

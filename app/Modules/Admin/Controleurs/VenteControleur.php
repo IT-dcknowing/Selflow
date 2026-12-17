@@ -142,10 +142,12 @@ class VenteControleur
 
         if ($request->mode_paiement !== 'Crédit') {
             $request->validate([
-                'montant_paye' => ['nullable', 'numeric', 'min:0'],
+                // Au centime (ANO-SF-06) : 4 719,99 F se saisit tel quel.
+                'montant_paye' => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
             ], [
                 'montant_paye.numeric' => 'Le montant payé doit être un nombre.',
                 'montant_paye.min' => 'Le montant payé doit être supérieur ou égal à 0.',
+                'montant_paye.decimal' => 'Le montant payé se saisit au centime près (deux décimales au plus).',
             ]);
         }
 
@@ -316,11 +318,15 @@ class VenteControleur
                 $statutVente = 'Crédit';
             } else {
                 $netAPayer = $montantTtc + $montantAutresTaxes;
+                // Comparé au centime (ANO-SF-06) : le total se calcule en
+                // flottant (4 719,9882…) et s'enregistre à 4 719,99 ; c'est
+                // ce montant que l'écran affiche et que le caissier saisit.
+                // Arrondir les deux côtés sert à comparer, jamais à enregistrer.
                 if ($request->filled('montant_paye')
-                    && (float) $request->input('montant_paye') > $netAPayer + 0.001) {
+                    && round((float) $request->input('montant_paye'), 2) > round($netAPayer, 2)) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         'montant_paye' => 'Le montant payé ne peut pas dépasser le montant total à payer de '
-                            . number_format($netAPayer, 0, ',', ' ') . ' F CFA.',
+                            . \App\Providers\AppServiceProvider::montant($netAPayer) . ' F CFA.',
                     ]);
                 }
                 // Ce que le client tend, et qui n'est pas ce qu'on encaisse :
@@ -338,7 +344,7 @@ class VenteControleur
                 if ($montantPaye <= 0) {
                     $statutVente = 'Crédit';
                     $montantPaye = 0;
-                } elseif ($montantPaye >= $netAPayer) {
+                } elseif (round($montantPaye, 2) >= round($netAPayer, 2)) {
                     $statutVente = 'Payé';
                 } else {
                     $statutVente = 'Avance';
@@ -1220,7 +1226,7 @@ class VenteControleur
                 if ($montantPaye <= 0) {
                     $statutVente = 'Crédit';
                     $montantPaye = 0;
-                } elseif ($montantPaye >= $montantTtc) {
+                } elseif (round($montantPaye, 2) >= round($montantTtc, 2)) {
                     $statutVente = 'Payé';
                 } else {
                     $statutVente = 'Avance';
@@ -1609,7 +1615,7 @@ class VenteControleur
     {
         $request->validate([
             'mode_paiement'      => ['nullable', 'string', 'max:50'],
-            'montant_paye'       => ['nullable', 'numeric', 'min:0'],
+            'montant_paye'       => ['nullable', 'numeric', 'min:0', 'decimal:0,2'],
             'banque_id'          => ['required_if:mode_paiement,Banque', 'nullable', 'integer', Appartenance::a('codes_journaux', 'id')],
             'moyen_bancaire'     => ['required_if:mode_paiement,Banque', 'nullable', 'string', 'in:carte,virement,cheque'],
             'reference_paiement' => ['required_if:mode_paiement,Banque', 'nullable', 'string', 'max:255'],
@@ -1767,8 +1773,8 @@ class VenteControleur
                 'items' => sprintf(
                     "Cette facture a déjà été avoirée en partie : il reste %s F sur %s F. "
                     . "Établissez un avoir sur le reste, ligne par ligne.",
-                    number_format($vente->resteAAvoirer(), 0, ',', ' '),
-                    number_format((float) $vente->montant_ttc, 0, ',', ' ')
+                    \App\Providers\AppServiceProvider::montant($vente->resteAAvoirer()),
+                    \App\Providers\AppServiceProvider::montant((float) $vente->montant_ttc)
                 ),
             ]);
         }
