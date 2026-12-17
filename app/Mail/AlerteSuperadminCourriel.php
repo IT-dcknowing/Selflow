@@ -48,8 +48,12 @@ class AlerteSuperadminCourriel extends Mailable
         return new Content(
             view: 'emails.compte.alerte-superadmin',
             with: [
-                'titre'   => $this->sujet,
-                'rangees' => $rangees,
+                'titre'      => $this->sujet,
+                'badge'      => str_starts_with($this->sujet, 'Nouvelle inscription')
+                    ? ['ton' => 'attente', 'texte' => 'À valider']
+                    : ['ton' => 'info', 'texte' => 'Alerte Selflow'],
+                'titreRecap' => str_starts_with($this->sujet, 'Nouvelle inscription') ? 'La demande' : 'Détail',
+                'rangees'    => $rangees,
                 'textes'  => $textes,
                 'lien'    => $this->lien,
             ],

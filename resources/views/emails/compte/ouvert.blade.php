@@ -1,42 +1,55 @@
 @extends('emails.compte.gabarit')
 
+@section('badge')
+    @include('emails.compte.badge', ['ton' => 'ok', 'texte' => 'Accès ouvert'])
+@endsection
+
 @section('titre', 'Votre accès à Selflow est ouvert')
 
 @section('corps')
-    <p style="margin:0 0 16px;font-size:15px;color:#1e293b;line-height:1.6;">Bonjour{{ $prenom ? ' ' . $prenom : '' }},</p>
-    <p style="margin:0 0 20px;font-size:14px;color:#475569;line-height:1.7;">
+    <p style="margin:0 0 14px;font-size:15px;color:#1e293b;line-height:1.6;">Bonjour{{ $prenom ? ' ' . $prenom : '' }},</p>
+    <p style="margin:0 0 22px;font-size:15px;color:#334155;line-height:1.7;">
         @if($nomEntreprise)
-            Un compte Selflow vient d'être ouvert à votre nom pour <strong>{{ $nomEntreprise }}</strong>.
+            Bonne nouvelle&nbsp;: l'espace Selflow de <strong style="color:#002B5C;">{{ $nomEntreprise }}</strong> est ouvert. Vous pouvez vous connecter dès maintenant.
         @else
-            Un compte Selflow vient d'être ouvert à votre nom.
+            Bonne nouvelle&nbsp;: votre compte Selflow est ouvert. Vous pouvez vous connecter dès maintenant.
         @endif
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
-        style="background:#f0fdf4;border:1px solid #86efac;border-radius:10px;margin:0 0 22px;">
-        <tr>
-            <td style="padding:16px 18px;font-size:14px;color:#166534;line-height:1.8;">
-                Identifiant&nbsp;: <strong>{{ $identifiant }}</strong><br>
-                @if($creeParUnTiers)
-                    Mot de passe&nbsp;: celui que vous a remis la personne qui a créé votre compte.
-                    Il vous sera demandé de le changer à la première connexion.
-                @else
-                    Mot de passe&nbsp;: celui que vous avez choisi à l'inscription.<br>
-                    Inscrit avec Google&nbsp;? Utilisez le bouton «&nbsp;Se connecter avec Google&nbsp;», sans mot de passe.
-                @endif
-            </td>
-        </tr>
-    </table>
+
+    @include('emails.compte.recap', [
+        'titre' => 'Vos accès',
+        'rangees' => array_values(array_filter([
+            $nomEntreprise ? ['libelle' => 'Entreprise', 'valeur' => $nomEntreprise] : null,
+            ['libelle' => 'Identifiant', 'valeur' => $identifiant],
+            $creeParUnTiers
+                ? ['libelle' => 'Mot de passe', 'valeur' => 'Remis par la personne qui a créé votre compte']
+                : ['libelle' => 'Connexion', 'valeur' => 'Avec Google ou votre mot de passe'],
+            ['libelle' => 'Statut', 'valeur' => 'Accès ouvert', 'ton' => 'ok'],
+        ])),
+    ])
+
     @include('emails.compte.bouton', ['adresse' => $adresseConnexion, 'libelle' => 'Me connecter'])
-    <p style="margin:0 0 6px;font-size:12.5px;color:#64748b;line-height:1.6;">
-        Mot de passe inconnu ou égaré&nbsp;? Utilisez «&nbsp;Mot de passe oublié&nbsp;» sur la page de connexion :
+
+    @include('emails.compte.etapes', [
+        'titre' => 'Pour vous connecter',
+        'etapes' => $creeParUnTiers
+            ? [
+                'Cliquez sur « Me connecter ».',
+                'Saisissez votre identifiant et le mot de passe qui vous a été remis.',
+                'Choisissez votre propre mot de passe : il vous est demandé à la première connexion.',
+            ]
+            : [
+                'Cliquez sur « Me connecter ».',
+                'Inscrit avec Google ? Utilisez le bouton « Se connecter avec Google », sans mot de passe.',
+                'Sinon, saisissez votre adresse et le mot de passe choisi à l\'inscription.',
+            ],
+    ])
+
+    <p style="margin:0 0 8px;font-size:13.5px;color:#64748b;line-height:1.7;">
+        Mot de passe inconnu ou égaré&nbsp;? Utilisez «&nbsp;Mot de passe oublié&nbsp;» sur la page de connexion&nbsp;:
         un lien vous sera envoyé à cette adresse.
     </p>
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"
-        style="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;margin:18px 0 0;">
-        <tr>
-            <td style="padding:14px 18px;font-size:12.5px;color:#92400e;line-height:1.7;">
-                <strong>Vous n'attendiez pas ce message&nbsp;?</strong> Répondez-y : nous fermerons ce compte.
-            </td>
-        </tr>
-    </table>
+    <p style="margin:0 0 4px;font-size:13px;color:#94a3b8;line-height:1.7;">
+        Vous n'attendiez pas ce message&nbsp;? Répondez-y&nbsp;: nous fermerons ce compte.
+    </p>
 @endsection

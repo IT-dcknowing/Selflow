@@ -13163,3 +13163,10 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 - `CompteSelflowOuvert` : ne montre jamais le nom provisoire ; rappelle « Se connecter avec Google » pour les comptes Google.
 - Pas de migration. Le nom d'expéditeur « Sellflow » vient du `.env` du serveur (`MAIL_FROM_NAME`).
 - Tests : `InscriptionGoogleNomProvisoireTest`, `AlerteSuperadminTest` mis à jour.
+
+## 17/12/2026 — Nouveau dessin des courriels Selflow
+
+- **Branche `design-courriels-selflow`** (propriétaire, 17/12) : gabarit `emails.compte.gabarit` redessiné, sur le modèle des nouveaux courriels ComptaFlow : logo et « SELFLOW » en tête, carte blanche à liseré bleu, pastille d'état facultative (`@section('badge')`, partiel `emails.compte.badge`), encadré récapitulatif (`emails.compte.recap`), étapes numérotées (`emails.compte.etapes`), bouton bleu.
+- Repris avec ces éléments : inscription prise en compte (« En cours de validation »), alerte superadmin (« À valider » pour une inscription, « Alerte Selflow » sinon), accès ouvert (« Accès ouvert », étapes de connexion), réinitialisation (« Sécurité du compte »). Stickers et B2B gardent leur corps dans le nouveau gabarit.
+- Le logo vient de `asset('images/selflow/logo-bleu.png')` : il s'affiche si `APP_URL` du serveur est juste.
+- Pas de migration. Test d'inscription Google rendu insensible à la casse du statut.

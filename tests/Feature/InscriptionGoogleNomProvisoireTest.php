@@ -71,7 +71,7 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
             $rendu = $mail->render();
 
             return $mail->hasTo('premier@exemple.ci') && $mail->viaGoogle
-                && str_contains($rendu, 'en cours de validation') && ! str_contains($rendu, 'PENDING')
+                && str_contains(mb_strtolower($rendu), 'en cours de validation') && ! str_contains($rendu, 'PENDING')
                 && str_contains($rendu, 'Boulangerie du Plateau') && str_contains($rendu, 'Business, 3 mois');
         });
         \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\AlerteSuperadminCourriel::class,
