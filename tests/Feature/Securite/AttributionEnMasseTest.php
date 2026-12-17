@@ -142,4 +142,28 @@ class AttributionEnMasseTest extends TestCase
         $this->assertGreaterThan(200, $essais);
         $this->assertSame([], $passes, "Champs réservés passés par un formulaire :\n" . implode("\n", $passes));
     }
+
+    /**
+     * Les paramètres de l'entreprise, avec un formulaire complet : l'épreuve
+     * générale ci-dessus s'arrête souvent à la validation, celle-ci passe.
+     */
+    public function test_les_parametres_enregistrent_sans_rien_s_accorder(): void
+    {
+        $entreprise = $this->moi['entreprise'];
+        $avant = $this->reservees($entreprise->id);
+        $timbre = (bool) $entreprise->timbre_quittance;
+
+        $this->connecter($this->moi['admin'])
+            ->put(route('admin.entreprise.parametres.enregistrer'), $this->injection() + [
+                'nom' => $entreprise->nom, 'adresse' => 'Plateau, rue des Essais', 'regime_imposition' => 'RNI',
+                'comptabilite_stock_active' => '0', 'comptabilite_stock_quotidienne' => '0', 'comptabilite_stock_periode_mois' => 3,
+                'comptaflow_mode_deversement' => 'manuel', 'timbre_quittance' => $timbre ? '0' : '1',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('Plateau, rue des Essais', $entreprise->fresh()->adresse, 'Le formulaire enregistre ce qui lui revient.');
+        $this->assertEquals($avant, $this->reservees($entreprise->id), 'Rien de ce que la plateforme accorde ne change.');
+        $this->assertSame($timbre, (bool) $entreprise->fresh()->timbre_quittance, 'Le timbre est un réglage de la plateforme.');
+        $this->assertSame('admin', $this->moi['admin']->fresh()->role);
+    }
 }
