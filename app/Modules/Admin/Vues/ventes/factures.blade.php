@@ -1239,7 +1239,7 @@ function ajouterArticleDuCatalogue() {
     const tdPrice = document.createElement('td');
     tdPrice.style.padding = '10px';
     tdPrice.style.textAlign = 'right';
-    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
+    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" step="0.01" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
     tr.appendChild(tdPrice);
     
     // Stock Action
@@ -1314,7 +1314,7 @@ function ajouterSaisieLibre() {
     const tdPrice = document.createElement('td');
     tdPrice.style.padding = '10px';
     tdPrice.style.textAlign = 'right';
-    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
+    tdPrice.innerHTML = `<input type="number" name="items[${rowId}][prix_unitaire]" class="form-control" value="${price}" min="0" step="0.01" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
     tr.appendChild(tdPrice);
     
     // Stock Action
@@ -1438,7 +1438,7 @@ function selectionnerFacturePourAvoir(id) {
                 const tdPrice = document.createElement('td');
                 tdPrice.style.padding = '10px';
                 tdPrice.style.textAlign = 'right';
-                tdPrice.innerHTML = `<input type="number" name="items[${item.id}][prix_unitaire]" class="form-control" value="${item.prix_unitaire}" min="0" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
+                tdPrice.innerHTML = `<input type="number" name="items[${item.id}][prix_unitaire]" class="form-control" value="${item.prix_unitaire}" min="0" step="0.01" required style="width: 100%; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; text-align: right;">`;
                 tr.appendChild(tdPrice);
                 
                 // Stock Action

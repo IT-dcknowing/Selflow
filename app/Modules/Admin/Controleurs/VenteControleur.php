@@ -2861,8 +2861,15 @@ class VenteControleur
             // connectée (17/12/2026) : celui d'une autre entrait en stock chez
             // elle, au coût de sa propre sortie, que l'écran révélait.
             'items.*.produit_id' => ['nullable', 'integer', Appartenance::a('produits')],
+            // Le prix se saisit au centime (ANO-SF-08) : 1 234,56 F est un
+            // prix, 1 234,567 n'en est pas un. Jamais négatif.
+            'items.*.prix_unitaire' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
         ], [
             'items.*.produit_id.exists' => 'Un article de l\'avoir est inconnu.',
+            'items.*.prix_unitaire.required' => 'Chaque ligne de l\'avoir porte un prix unitaire.',
+            'items.*.prix_unitaire.numeric' => 'Le prix unitaire d\'une ligne de l\'avoir doit être un nombre.',
+            'items.*.prix_unitaire.min' => 'Le prix unitaire d\'une ligne de l\'avoir ne peut pas être négatif.',
+            'items.*.prix_unitaire.decimal' => 'Le prix unitaire d\'une ligne de l\'avoir se saisit au centime (deux décimales au plus).',
         ]);
 
         $parent = Vente::where('uuid', $request->parent_id)->firstOrFail();
