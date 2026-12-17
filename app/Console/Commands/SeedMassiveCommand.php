@@ -1444,7 +1444,7 @@ class SeedMassiveCommand extends Command
     /**
      * Le compte de la plateforme.
      *
-     * Son mot de passe valait « 12345678SUPER@ », en clair dans ce fichier,
+     * Son mot de passe valait « [retiré le 17/12/2026] », en clair dans ce fichier,
      * versionne — un avertissement le signalait meme, sans rien y changer.
      * Il vient desormais de `SUPERADMIN_PASSWORD`, ou est tire au hasard et
      * affiche une seule fois.

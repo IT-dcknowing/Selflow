@@ -314,7 +314,7 @@ Dans l'ordre de priorité recommandé :
    depuis plusieurs sessions, jamais confirmé comme traité par le
    propriétaire. À vérifier : sur tout déploiement déjà initialisé avec les
    anciens semeurs de données (avant le lot 0), le mot de passe
-   "12345678SUPER@" doit être changé manuellement, parce qu'il reste lisible
+   "[retiré le 17/12/2026]" doit être changé manuellement, parce qu'il reste lisible
    dans l'historique Git même après correction du code.
 
 7. **Déplacer le déversement Comptaflow vers une file d'attente.** Actuellement
