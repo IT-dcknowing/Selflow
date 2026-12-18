@@ -13170,3 +13170,11 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 - Repris avec ces éléments : inscription prise en compte (« En cours de validation »), alerte superadmin (« À valider » pour une inscription, « Alerte Selflow » sinon), accès ouvert (« Accès ouvert », étapes de connexion), réinitialisation (« Sécurité du compte »). Stickers et B2B gardent leur corps dans le nouveau gabarit.
 - Le logo vient de `asset('images/selflow/logo-bleu.png')` : il s'affiche si `APP_URL` du serveur est juste.
 - Pas de migration. Test d'inscription Google rendu insensible à la casse du statut.
+
+## 18/12/2026 — Courriel d'ouverture : deux chemins, lien pour définir son mot de passe
+
+- Retour du propriétaire (simulation de création d'entreprise) : le courriel « Votre accès à Selflow est ouvert » arrivait dans l'ancien dessin (branche `design-courriels-selflow` pas encore fusionnée) et son texte n'était pas professionnel (« celui que vous a remis la personne qui a créé votre compte », nom répété).
+- Inscription validée : « Votre espace Selflow est ouvert », mot de passe « celui choisi lors de votre inscription » (ou connexion Google si `avatar_path` vient de Google), bouton « Accéder à mon espace ».
+- Compte ouvert par un tiers (superadministrateur, responsable) : « Votre accès à Selflow est prêt », bouton « Définir mon mot de passe ». Nouveau `DefinitionMotDePasseControleur` : lien signé relatif (`compte.mot-de-passe.definir`), valable 7 jours, à usage unique (empreinte du mot de passe en place dans le lien) ; il enregistre le mot de passe et lève `doit_changer_password`. Page : la vue de réinitialisation, titres paramétrés. Aucune migration.
+- Le nom de l'entreprise ne figure qu'une fois, dans le récapitulatif.
+- Tests : `DefinitionMotDePasseTest`.

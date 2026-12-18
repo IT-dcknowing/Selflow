@@ -26,7 +26,9 @@ class CompteSelflowOuvert extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Votre accès à Selflow est ouvert');
+        return new Envelope(subject: $this->creeParUnTiers
+            ? 'Votre accès à Selflow est prêt : choisissez votre mot de passe'
+            : 'Votre espace Selflow est ouvert');
     }
 
     public function content(): Content
@@ -40,7 +42,16 @@ class CompteSelflowOuvert extends Mailable
                 // d'entreprise : il ne s'affiche jamais (17/12/2026).
                 'nomEntreprise'    => ($nom = $this->utilisateur->entreprise?->nom) === \App\Modules\Admin\Modeles\Entreprise::NOM_PROVISOIRE ? null : $nom,
                 'creeParUnTiers'   => $this->creeParUnTiers,
-                'adresseConnexion' => route('connexion'),
+                'administrateur'   => $this->utilisateur->role === 'admin',
+                // Compte né d'une inscription Google : son avatar vient de Google.
+                'viaGoogle'        => str_starts_with((string) $this->utilisateur->avatar_path, 'http'),
+                'adresseConnexion' => rtrim((string) config('app.url'), '/') . route('connexion', [], false),
+                // Compte ouvert par un tiers : un lien pour choisir son mot de
+                // passe, jamais « celui que vous a remis… » (18/12/2026).
+                'lienMotDePasse'   => $this->creeParUnTiers
+                    ? \App\Modules\Authentification\Controleurs\DefinitionMotDePasseControleur::lien($this->utilisateur)
+                    : null,
+                'joursLien'        => \App\Modules\Authentification\Controleurs\DefinitionMotDePasseControleur::VALIDITE_JOURS,
             ],
         );
     }

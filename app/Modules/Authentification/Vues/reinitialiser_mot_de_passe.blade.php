@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Réinitialiser le mot de passe — Selflow</title>
+    <title>{{ $titrePage ?? 'Réinitialiser le mot de passe' }} — Selflow</title>
     @include('partials.icones-selflow')
     <link rel="stylesheet" href="{{ asset('vendor/inter/inter.css') }}">
     <link rel="stylesheet" href="{{ asset('vendor/fontawesome/css/all.min.css') }}">
@@ -222,11 +222,11 @@
                 </div>
 
                 <div class="slogan-titre">
-                    Nouveau départ
+                    {{ $slogan ?? 'Nouveau départ' }}
                 </div>
 
                 <div class="slogan-sous">
-                    Définissez un mot de passe sécurisé contenant au moins 8 caractères pour protéger votre compte.
+                    {{ $sloganSous ?? 'Définissez un mot de passe sécurisé contenant au moins 8 caractères pour protéger votre compte.' }}
                 </div>
             </div>
         </div>
@@ -235,8 +235,8 @@
         <div class="droite">
             <div class="carte-form">
 
-                <h1 class="form-titre">Nouveau mot de passe</h1>
-                <p class="form-sous">Veuillez saisir votre nouveau mot de passe</p>
+                <h1 class="form-titre">{{ $titrePage ?? 'Nouveau mot de passe' }}</h1>
+                <p class="form-sous">{{ $sousTitre ?? 'Veuillez saisir votre nouveau mot de passe' }}</p>
 
                 @if ($errors->any())
                     <div class="alerte-erreur" role="alert">
@@ -245,11 +245,13 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('password.update') }}" novalidate>
+                <form method="POST" action="{{ $action ?? route('password.update') }}" novalidate>
                     @csrf
 
-                    <input type="hidden" name="token" value="{{ $token }}">
-                    <input type="hidden" name="email" value="{{ $email }}">
+                    @isset($token)
+                        <input type="hidden" name="token" value="{{ $token }}">
+                        <input type="hidden" name="email" value="{{ $email }}">
+                    @endisset
 
                     {{-- Mot de passe --}}
                     <div class="champ">

@@ -137,6 +137,7 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
             'email' => 'awa@exemple.ci', 'password' => bcrypt('secret-de-test'),
             'role' => 'admin', 'statut' => 'actif',
         ]);
+        $admin->forceFill(['avatar_path' => 'https://lh3.googleusercontent.com/a/exemple'])->save();
 
         $rendu = (new \App\Mail\CompteSelflowOuvert($admin, false))->render();
         $this->assertStringNotContainsString('PENDING', $rendu);
