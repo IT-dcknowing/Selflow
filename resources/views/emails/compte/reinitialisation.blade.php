@@ -1,5 +1,9 @@
 @extends('emails.compte.gabarit')
 
+@section('badge')
+    @include('emails.compte.badge', ['ton' => 'info', 'texte' => 'Sécurité du compte'])
+@endsection
+
 @section('titre', 'Réinitialisation de votre mot de passe')
 
 @section('corps')

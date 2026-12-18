@@ -141,6 +141,16 @@ Route::middleware('guest')->group(function () {
         ->name('password.update');
 });
 
+// Premier mot de passe d'un compte ouvert par un tiers (18/12/2026) : lien
+// signé reçu dans le courriel d'ouverture. Hors du groupe « invité » : le
+// lien doit s'ouvrir même si une autre session est ouverte sur le poste.
+Route::get('/compte/mot-de-passe/{utilisateur}', [\App\Modules\Authentification\Controleurs\DefinitionMotDePasseControleur::class, 'afficher'])
+    ->middleware('throttle:reinitialisation')
+    ->name('compte.mot-de-passe.definir');
+Route::post('/compte/mot-de-passe/{utilisateur}', [\App\Modules\Authentification\Controleurs\DefinitionMotDePasseControleur::class, 'enregistrer'])
+    ->middleware('throttle:reinitialisation')
+    ->name('compte.mot-de-passe.enregistrer');
+
 // -----------------------------------------------------------------------
 // Déconnexion (accès authentifié uniquement)
 // -----------------------------------------------------------------------

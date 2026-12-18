@@ -71,7 +71,7 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
             $rendu = $mail->render();
 
             return $mail->hasTo('premier@exemple.ci') && $mail->viaGoogle
-                && str_contains($rendu, 'en cours de validation') && ! str_contains($rendu, 'PENDING')
+                && str_contains(mb_strtolower($rendu), 'en cours de validation') && ! str_contains($rendu, 'PENDING')
                 && str_contains($rendu, 'Boulangerie du Plateau') && str_contains($rendu, 'Business, 3 mois');
         });
         \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\AlerteSuperadminCourriel::class,
@@ -137,6 +137,7 @@ class InscriptionGoogleNomProvisoireTest extends TestCase
             'email' => 'awa@exemple.ci', 'password' => bcrypt('secret-de-test'),
             'role' => 'admin', 'statut' => 'actif',
         ]);
+        $admin->forceFill(['avatar_path' => 'https://lh3.googleusercontent.com/a/exemple'])->save();
 
         $rendu = (new \App\Mail\CompteSelflowOuvert($admin, false))->render();
         $this->assertStringNotContainsString('PENDING', $rendu);

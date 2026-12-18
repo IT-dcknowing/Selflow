@@ -13163,3 +13163,18 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 - `CompteSelflowOuvert` : ne montre jamais le nom provisoire ; rappelle « Se connecter avec Google » pour les comptes Google.
 - Pas de migration. Le nom d'expéditeur « Sellflow » vient du `.env` du serveur (`MAIL_FROM_NAME`).
 - Tests : `InscriptionGoogleNomProvisoireTest`, `AlerteSuperadminTest` mis à jour.
+
+## 17/12/2026 — Nouveau dessin des courriels Selflow
+
+- **Branche `design-courriels-selflow`** (propriétaire, 17/12) : gabarit `emails.compte.gabarit` redessiné, sur le modèle des nouveaux courriels ComptaFlow : logo et « SELFLOW » en tête, carte blanche à liseré bleu, pastille d'état facultative (`@section('badge')`, partiel `emails.compte.badge`), encadré récapitulatif (`emails.compte.recap`), étapes numérotées (`emails.compte.etapes`), bouton bleu.
+- Repris avec ces éléments : inscription prise en compte (« En cours de validation »), alerte superadmin (« À valider » pour une inscription, « Alerte Selflow » sinon), accès ouvert (« Accès ouvert », étapes de connexion), réinitialisation (« Sécurité du compte »). Stickers et B2B gardent leur corps dans le nouveau gabarit.
+- Le logo vient de `asset('images/selflow/logo-bleu.png')` : il s'affiche si `APP_URL` du serveur est juste.
+- Pas de migration. Test d'inscription Google rendu insensible à la casse du statut.
+
+## 18/12/2026 — Courriel d'ouverture : deux chemins, lien pour définir son mot de passe
+
+- Retour du propriétaire (simulation de création d'entreprise) : le courriel « Votre accès à Selflow est ouvert » arrivait dans l'ancien dessin (branche `design-courriels-selflow` pas encore fusionnée) et son texte n'était pas professionnel (« celui que vous a remis la personne qui a créé votre compte », nom répété).
+- Inscription validée : « Votre espace Selflow est ouvert », mot de passe « celui choisi lors de votre inscription » (ou connexion Google si `avatar_path` vient de Google), bouton « Accéder à mon espace ».
+- Compte ouvert par un tiers (superadministrateur, responsable) : « Votre accès à Selflow est prêt », bouton « Définir mon mot de passe ». Nouveau `DefinitionMotDePasseControleur` : lien signé relatif (`compte.mot-de-passe.definir`), valable 7 jours, à usage unique (empreinte du mot de passe en place dans le lien) ; il enregistre le mot de passe et lève `doit_changer_password`. Page : la vue de réinitialisation, titres paramétrés. Aucune migration.
+- Le nom de l'entreprise ne figure qu'une fois, dans le récapitulatif.
+- Tests : `DefinitionMotDePasseTest`.
