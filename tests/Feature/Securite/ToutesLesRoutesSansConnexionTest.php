@@ -45,6 +45,8 @@ class ToutesLesRoutesSansConnexionTest extends TestCase
         'password.email'      => 'envoi du lien (limité en débit)',
         'password.reset'      => 'écran du lien de réinitialisation',
         'password.update'     => 'réinitialisation par jeton (limitée en débit)',
+        'compte.mot-de-passe.definir'     => 'premier mot de passe : lien signé à usage unique',
+        'compte.mot-de-passe.enregistrer' => 'premier mot de passe : lien signé à usage unique',
         'vitrine'             => 'vitrine publique',
         'vitrine.guide'       => 'vitrine publique',
         'vitrine.politique'   => 'vitrine publique',
