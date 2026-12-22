@@ -121,7 +121,7 @@ class EcritureFactureRecueService
         }
 
         if ($facture->estUnAvoirEmis()) {
-            return 'avoir émis par l’entreprise à son client : il reste dans le registre FNE des ventes';
+            return 'avoir client, établi par l’entreprise : il reste dans le registre FNE des ventes';
         }
 
         if ($facture->liste_portail === 'issued') {
@@ -215,7 +215,7 @@ class EcritureFactureRecueService
         $journal     = CodeJournal::where('entreprise_id', $entreprise->id)
             ->where('type', 'Achat')->value('code') ?? 'ACH';
         $date        = ($facture->date_facture ?? $facture->date_scraping ?? now())->toDateString();
-        $libelle     = trim(($estAvoir ? 'Avoir reçu ' : 'Facture reçue ') . $facture->reference
+        $libelle     = trim(($estAvoir ? 'Avoir fournisseur ' : 'Facture reçue ') . $facture->reference
             . ' — ' . ($fournisseur->nom ?? $facture->emetteur_nom ?? 'Fournisseur'));
 
         DB::transaction(function () use ($facture, $entreprise, $mouvements, $fournisseur, $estAvoir, $journal, $date, $libelle) {

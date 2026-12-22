@@ -155,6 +155,52 @@ class PointDeVenteDesAchatsFneTest extends TestCase
         $this->assertSame([], $this->getJson(route('admin.ventes.portail_fne.sites_a_choisir'))->json('groupes'));
     }
 
+    /** 22/12/2026 : « quand je fais la section avoirs, intégrer uniquement les avoirs ». */
+    public function test_chaque_section_s_integre_seule(): void
+    {
+        $achat = $this->piece(['commercialMessage' => 'Livraison : Marcory']);
+        $avoir = $this->piece(['parentReference' => $achat->reference], ['subtype' => 'refund']);
+        $vente = $this->piece(['clientPointOfSale' => 'PDV-Marcory', 'clientNcc' => '', 'clientCompanyName' => 'CLIENT DE PASSAGE', 'paymentMethod' => 'cash'],
+            ['liste_portail' => 'issued', 'emetteur_ncc' => '2155555T', 'emetteur_nom' => 'NEGOCE TEST']);
+        $arrierePlan = app(IntegrationPortailEnArrierePlan::class);
+        $section = function (?string $nature) use ($arrierePlan) {
+            $this->assertSame($nature, $arrierePlan->demander($this->entreprise, $this->admin->id, false, $nature)['nature']);
+
+            return $arrierePlan->lot($this->entreprise, 50);
+        };
+
+        // Les ventes seules : ni l'achat ni l'avoir ne bougent.
+        $this->assertSame(1, $section('vente')['faites']);
+        $this->assertSame(1, \App\Modules\Admin\Modeles\Vente::where('numero_fne', $vente->reference)->count());
+        $this->assertSame(0, Achat::count());
+
+        // Les avoirs seuls : sa facture attend, l'avoir l'attend et le dit.
+        $etat = $section('avoir_achat');
+        $this->assertSame(0, $etat['faites']);
+        $this->assertStringContainsString('elle attend dans la section « Factures d’achat »', $etat['motifs'][$avoir->id]);
+        $this->assertNull($achat->fresh()->achat_id, 'La facture n’est pas intégrée avec les avoirs.');
+
+        $this->assertSame(1, $section('achat')['faites']);
+        $this->assertSame(1, $section('avoir_achat')['faites']);
+        $this->assertSame($achat->fresh()->achat_id, $avoir->fresh()->achat->parent_id);
+    }
+
+    public function test_la_fenetre_d_une_section_ne_demande_que_ses_factures(): void
+    {
+        $facture = $this->piece();
+        $avoir = $this->piece([], ['subtype' => 'refund']);
+        $ids = fn (string $nature) => collect($this->getJson(route('admin.ventes.portail_fne.sites_a_choisir', ['nature' => $nature]))->assertOk()->json('groupes'))
+            ->flatMap(fn ($g) => array_column($g['pieces'], 'id'))->all();
+
+        $this->assertSame([$facture->id], $ids('achat'));
+        $this->assertSame([$avoir->id], $ids('avoir_achat'));
+        $this->assertSame([], $ids('vente'));
+
+        $this->get(route('admin.ventes.portail_fne.index'))->assertOk()
+            ->assertSee('Intégrer les factures d’achat')->assertSee('Intégrer les avoirs fournisseurs')->assertSee('Tout intégrer')
+            ->assertDontSee('Avoirs reçus')->assertDontSee('Avoirs émis');
+    }
+
     public function test_on_n_affecte_ni_au_site_d_une_autre_entreprise_ni_une_facture_deja_integree(): void
     {
         $autre = Entreprise::create([

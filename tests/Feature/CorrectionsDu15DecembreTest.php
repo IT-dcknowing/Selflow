@@ -194,26 +194,26 @@ class CorrectionsDu15DecembreTest extends TestCase
         }
 
         $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', ['nature' => 'achat']))->assertOk()
-            ->assertSee('Factures d’achat reçues', false)
+            ->assertSee('Factures d’achat', false)
             ->assertSee('(30 · 25 sur cette page)', false);
 
         $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', ['nature' => 'achat', 'page' => 2]))->assertOk()
             ->assertSee('(30 · 5 sur cette page)', false);
 
-        // L'onglet des avoirs reçus, vide, n'affiche aucun achat.
+        // L'onglet des avoirs fournisseurs, vide, n'affiche aucun achat.
         $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', ['nature' => 'avoir_achat']))->assertOk()
-            ->assertDontSee('Factures d’achat reçues', false)
+            ->assertDontSee('Intégrer comme achat', false)
             ->assertSee('Aucune facture du portail en attente', false);
     }
 
-    /** 16/12/2026 : l'onglet noir suit l'onglet cliqué (il restait sur « Avoirs reçus »). */
+    /** 16/12/2026 : l'onglet noir suit l'onglet cliqué (il restait sur « Avoirs fournisseurs »). */
     public function test_l_onglet_noir_suit_le_filtre_choisi(): void
     {
         $this->factureDuPortail('2026FAC001');
         $this->factureDuPortail('2026ACH001', '1864699A', 'received', ['emetteur_ncc' => '9999999Z']);
         $actif = 'background:#0D1B3E; color:#fff;">';
 
-        foreach (['' => 'Toutes', 'vente' => 'Ventes', 'achat' => 'Achats', 'avoir_achat' => 'Avoirs reçus'] as $cle => $libelle) {
+        foreach (['' => 'Toutes', 'vente' => 'Factures de vente', 'avoir_vente' => 'Avoirs clients', 'achat' => 'Factures d’achat', 'avoir_achat' => 'Avoirs fournisseurs'] as $cle => $libelle) {
             $html = $this->actingAs($this->admin)->get(route('admin.ventes.portail_fne.index', $cle === '' ? [] : ['nature' => $cle]))->assertOk()->getContent();
             $this->assertSame(1, substr_count($html, $actif), "Un seul onglet actif sur « {$libelle} »");
             $this->assertMatchesRegularExpression('/' . preg_quote($actif, '/') . '\\s*' . preg_quote($libelle, '/') . ' /u', $html, "« {$libelle} » doit être l'onglet actif");

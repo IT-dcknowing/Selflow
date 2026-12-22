@@ -13,17 +13,17 @@
         @endif
         <details style="font-size:12.5px; color:var(--text-2);">
             <summary style="cursor:pointer; color:var(--primary); font-weight:600; list-style:none;"><i class="fas fa-circle-info"></i> De quoi s'agit-il ?</summary>
-            <div style="margin-top:6px; max-width:640px; line-height:1.6;">Les pièces certifiées sur le portail de la DGI, hors de Selflow : factures et avoirs, émis et reçus. Une fois intégrées, ce sont des ventes, des achats et des avoirs comme les autres : elles comptent dans les listes, les soldes des tiers et la comptabilité. Ce que Selflow a déjà enregistré n'est jamais repris.</div>
+            <div style="margin-top:6px; max-width:640px; line-height:1.6;">Les pièces certifiées sur le portail de la DGI, hors de Selflow : factures de vente et d'achat, avoirs clients et avoirs fournisseurs. Une fois intégrées, ce sont des ventes, des achats et des avoirs comme les autres : elles comptent dans les listes, les soldes des tiers et la comptabilité. Ce que Selflow a déjà enregistré n'est jamais repris.</div>
         </details>
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <a href="{{ route('admin.ventes.factures') }}" class="btn btn-outline btn-sm" style="white-space:nowrap;"><i class="fas fa-arrow-left"></i> Factures de vente</a>
         <span data-tableau="gestes" style="display:contents;">
         @if($factures->isNotEmpty())
-        <button type="button" class="btn btn-outline btn-sm" id="btn-reconnus" onclick="choisirPuisIntegrer(true)" style="white-space:nowrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-reconnus" onclick="choisirPuisIntegrer({ reconnus: true })" style="white-space:nowrap;">
             <i class="fas fa-id-card"></i> Intégrer les reconnus par NCC
         </button>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-tout-integrer" onclick="choisirPuisIntegrer(false)" style="white-space:nowrap;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-tout-integrer" onclick="choisirPuisIntegrer({})" style="white-space:nowrap;">
             <i class="fas fa-check-double"></i> Tout intégrer
         </button>
         @endif
@@ -32,7 +32,7 @@
 </div>
 {{-- Un seul parcours pour toutes les pièces (30/11/2026) : filtrer par nature. --}}
 @php
-    $__natures = ['' => 'Toutes', 'vente' => 'Ventes', 'avoir_vente' => 'Avoirs émis', 'achat' => 'Achats', 'avoir_achat' => 'Avoirs reçus'];
+    $__natures = ['' => 'Toutes'] + \App\Modules\Admin\Services\IntegrationFacturePortailService::LIBELLES;
 @endphp
 <div data-tableau="natures" style="display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px;">
     @foreach($__natures as $cle => $lib)
@@ -75,6 +75,7 @@ function afficherEtat(e) {
         const cle = String(m).replace(/\S*\d{6,}\S*/g, '…');
         raisons[cle] = (raisons[cle] || 0) + 1;
     });
+    const section = e.section ? e.section + ' : ' : '';
     const echapper = function (t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
     const detail = Object.keys(raisons).length
         ? '<div style="font-size:12px; color:var(--text-3); margin-top:6px;">À la main : ' + Object.entries(raisons).map(function (r) { return echapper(r[0]) + (r[1] > 1 ? ' (' + r[1] + ')' : ''); }).join(' · ') + '</div>'
@@ -82,10 +83,10 @@ function afficherEtat(e) {
     const dejaTexte = (deja ? ' ' + deja + ' déjà dans Selflow, rapprochée(s).' : '')
         + (attente ? ' ' + attente + ' avoir(s) attendent leur facture d\'origine, demandée au portail FNE : ils s\'intégreront dès qu\'elle arrivera.' : '');
     if (e.etat === 'termine') {
-        zone.innerHTML = '<strong>' + e.faites + ' pièce(s) intégrée(s).</strong>' + dejaTexte + (e.a_la_main.length ? ' ' + e.a_la_main.length + ' restent à compléter à la main ci-dessous.' : (attente ? '' : ' Tout est dans Selflow.')) + detail;
+        zone.innerHTML = '<strong>' + echapper(section) + e.faites + ' pièce(s) intégrée(s).</strong>' + dejaTexte + (e.a_la_main.length ? ' ' + e.a_la_main.length + ' restent à compléter à la main ci-dessous.' : (attente ? '' : ' Tout est dans Selflow.')) + detail;
         return;
     }
-    zone.innerHTML = '<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;"><strong><i class="fas fa-spinner fa-spin"></i> Intégration en cours sur le serveur</strong><span>' + e.faites + ' intégrée(s) · ' + (deja ? deja + ' déjà dans Selflow · ' : '') + (attente ? attente + ' en attente de leur facture d\'origine · ' : '') + (e.a_la_main.length ? e.a_la_main.length + ' à compléter à la main · ' : '') + e.restantes + ' restante(s)</span></div>'
+    zone.innerHTML = '<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;"><strong><i class="fas fa-spinner fa-spin"></i> Intégration en cours sur le serveur' + (e.section ? ' · ' + echapper(e.section) : '') + '</strong><span>' + e.faites + ' intégrée(s) · ' + (deja ? deja + ' déjà dans Selflow · ' : '') + (attente ? attente + ' en attente de leur facture d\'origine · ' : '') + (e.a_la_main.length ? e.a_la_main.length + ' à compléter à la main · ' : '') + e.restantes + ' restante(s)</span></div>'
         + '<div style="height:8px; background:var(--border); border-radius:6px; margin-top:8px; overflow:hidden;"><div style="height:100%; width:' + pct + '%; background:var(--primary); transition:width .4s;"></div></div>'
         + '<div style="font-size:12px; color:var(--text-3); margin-top:6px;">Vous pouvez quitter cette page ou changer d\'entreprise : le travail continue, et cette barre reprend à votre retour.</div>'
         + detail;
@@ -102,26 +103,31 @@ function suivre() {
         } catch (err) { /* réseau : on réessaie au tour suivant */ }
     }, 4000);
 }
-async function toutIntegrer(reconnus) {
-    const bouton = document.getElementById(reconnus ? 'btn-reconnus' : 'btn-tout-integrer');
-    bouton.disabled = true;
+// `quoi` : { reconnus: true } pour les tiers reconnus par NCC, { nature: 'vente' }
+// pour une seule section (22/12/2026), vide pour tout intégrer. Une
+// intégration à la fois : les boutons attendent qu'elle finisse.
+function bloquerLesBoutons(oui) {
+    document.querySelectorAll('.js-integrer, #btn-reconnus, #btn-tout-integrer').forEach(b => { b.disabled = oui; });
+}
+async function toutIntegrer(quoi) {
+    bloquerLesBoutons(true);
     try {
         const reponse = await fetch(@json(route('admin.ventes.portail_fne.arriere_plan')), {
             method: 'POST',
             headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.__csrf || '' },
-            body: JSON.stringify({ reconnus: !!reconnus })
+            body: JSON.stringify({ reconnus: !!quoi.reconnus, nature: quoi.nature || null })
         });
         if (!reponse.ok) throw new Error('echec');
         afficherEtat(await reponse.json());
         suivre();
     } catch (e) {
-        bouton.disabled = false;
+        bloquerLesBoutons(false);
         if (window.selflowErreurTache) window.selflowErreurTache();
     }
 }
 document.addEventListener('DOMContentLoaded', function () {
     const etat = @json($arrierePlan);
-    if (etat && etat.etat !== 'termine') { afficherEtat(etat); suivre(); }
+    if (etat && etat.etat !== 'termine') { bloquerLesBoutons(true); afficherEtat(etat); suivre(); }
 });
 </script>
 
@@ -140,7 +146,14 @@ document.addEventListener('DOMContentLoaded', function () {
 {{-- Le nombre du titre est celui de toutes les pages (16/12/2026) : il
      restait figé à 25, la taille d'une page, quel que soit le total. --}}
 @php $__total = $groupes[$nature]['pieces'] ?? $groupe->count(); @endphp
-<h2 style="font-size:16px; margin:24px 0 10px;">{{ \App\Modules\Admin\Services\IntegrationFacturePortailService::LIBELLES[$nature] ?? 'Autres pièces' }} <span style="color:var(--text-3); font-weight:400;">({{ number_format($__total, 0, ',', ' ') }}{{ $__total > $groupe->count() ? ' · ' . $groupe->count() . ' sur cette page' : '' }})</span></h2>
+<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:24px 0 10px;">
+<h2 style="font-size:16px; margin:0;">{{ \App\Modules\Admin\Services\IntegrationFacturePortailService::LIBELLES[$nature] ?? 'Autres pièces' }} <span style="color:var(--text-3); font-weight:400;">({{ number_format($__total, 0, ',', ' ') }}{{ $__total > $groupe->count() ? ' · ' . $groupe->count() . ' sur cette page' : '' }})</span></h2>
+{{-- Chaque section s'intègre seule (22/12/2026, propriétaire) ; « Tout
+     intégrer », en haut, garde son rôle. --}}
+@if(!$factureFiltre && isset($__natures[$nature]))
+<button type="button" class="btn btn-primary btn-sm js-integrer" onclick="choisirPuisIntegrer({ nature: '{{ $nature }}' })"><i class="fas fa-check"></i> Intégrer les {{ mb_strtolower($__natures[$nature]) }}</button>
+@endif
+</div>
 @foreach($groupe as $facture)
     @php
         $p = $propositions[$facture->id];
@@ -254,7 +267,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <i class="fas fa-ban"></i> Écarter
             </button>
             <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i>
-                {{ ['vente' => 'Intégrer comme vente normalisée', 'avoir_vente' => 'Intégrer comme avoir', 'achat' => 'Intégrer comme achat', 'avoir_achat' => 'Intégrer comme avoir fournisseur'][$p['nature']] ?? 'Intégrer' }}
+                {{ ['vente' => 'Intégrer comme vente normalisée', 'avoir_vente' => 'Intégrer comme avoir client', 'achat' => 'Intégrer comme achat', 'avoir_achat' => 'Intégrer comme avoir fournisseur'][$p['nature']] ?? 'Intégrer' }}
             </button>
         </div>
     </form>
@@ -264,12 +277,15 @@ document.addEventListener('DOMContentLoaded', function () {
 @if(!empty($groupes))
 <aside class="card" style="flex:0 1 300px; min-width:260px; padding:14px 16px; position:sticky; top:80px;">
     <div style="font-weight:800; font-size:14px; margin-bottom:4px;"><i class="fas fa-layer-group" style="color:var(--primary);"></i> Groupes d'articles</div>
-    <div style="font-size:11.5px; color:var(--text-3); margin-bottom:10px;">Ventes, avoirs émis, achats et avoirs reçus : les lignes des pièces de cette page et le compte qui sera passé. Vérifiez-le avant d'intégrer.</div>
-    @foreach($groupes as $nature)
+    <div style="font-size:11.5px; color:var(--text-3); margin-bottom:10px;">Factures de vente, avoirs clients, factures d'achat et avoirs fournisseurs : les lignes des pièces de cette page et le compte qui sera passé. Vérifiez-le avant d'intégrer.</div>
+    @foreach($groupes as $cleNature => $nature)
         <div style="margin-top:10px; padding:6px 8px; border-radius:8px; background:var(--bg3); display:flex; justify-content:space-between; gap:8px; font-size:12.5px;">
             <strong>{{ $nature['libelle'] }}</strong>
             <span style="color:var(--text-2); white-space:nowrap;">{{ $nature['pieces'] }} pièce(s) en attente</span>
         </div>
+        @if(!$factureFiltre)
+        <button type="button" class="btn btn-outline btn-sm js-integrer" style="margin-top:6px; width:100%; justify-content:center;" onclick="choisirPuisIntegrer({ nature: '{{ $cleNature }}' })"><i class="fas fa-check"></i> Intégrer les {{ mb_strtolower($nature['libelle']) }}</button>
+        @endif
         @forelse($nature['groupes'] as $nom => $g)
         <div style="padding:8px 0 8px 6px; border-bottom:1px solid var(--border);">
             <div style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px;">
@@ -294,6 +310,6 @@ document.addEventListener('DOMContentLoaded', function () {
 @if($pointsDeVente->count() > 1)
     @include('admin::portail-fne.choix-des-sites')
 @else
-    <script>function choisirPuisIntegrer(reconnus) { toutIntegrer(reconnus); }</script>
+    <script>function choisirPuisIntegrer(quoi) { toutIntegrer(quoi); }</script>
 @endif
 @endsection

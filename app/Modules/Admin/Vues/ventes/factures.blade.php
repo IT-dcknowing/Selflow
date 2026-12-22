@@ -1,6 +1,6 @@
 @extends('admin::gabarits.application')
 @section('titre', 'Factures · Ventes')
-@section('topbar_titre', $type === 'avoir' ? 'Ventes · Avoirs' : 'Ventes · Factures & Commandes')
+@section('topbar_titre', $type === 'avoir' ? 'Ventes · Avoirs clients' : 'Ventes · Factures & Commandes')
 
 @section('contenu')
 @php
@@ -17,7 +17,7 @@
 <div class="page-header">
     <div>
         @if($type === 'avoir')
-            <h1><i class="fas fa-file-circle-minus" style="color:#e17055;"></i> Avoirs Clients</h1>
+            <h1><i class="fas fa-file-circle-minus" style="color:#e17055;"></i> Avoirs clients</h1>
             <p>{{ $ventes->total() }} avoir(s) client(s) au total</p>
         @elseif($voirArchives)
             <h1><i class="fas fa-archive"></i> Archives · {{ $etapeActive === 'Devis' ? 'Devis' : 'Bons de commande' }}</h1>
@@ -55,7 +55,7 @@
 <div style="margin:16px 0; padding:12px 16px; border:1px solid #bfdbfe; border-radius:10px; background:#eff6ff; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
     <span style="color:var(--marque-800, #1e40af);"><i class="fas fa-file-import"></i>
         <strong>{{ $aIntegrer }} facture(s) émise(s) sur le portail FNE</strong> attendent d'être intégrées dans Selflow.</span>
-    <a href="{{ route('admin.ventes.portail_fne.index') }}" class="btn btn-primary btn-sm">Intégrer</a>
+    <a href="{{ route('admin.ventes.portail_fne.index', ['nature' => 'vente']) }}" class="btn btn-primary btn-sm">Intégrer les factures de vente</a>
 </div>
 @endif
 
