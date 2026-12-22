@@ -13219,4 +13219,4 @@ Demande du propriétaire (22/12/2026) : les administrateurs reçoivent un mail q
 - Commande `portail-fne:annoncer` : `--constat` (qui recevrait quoi, lecture seule), `--essai=adresse` (un exemple, à cette seule adresse).
 - Le passage dépend du planificateur (`schedule:run` dans la crontab, lot 218) : sans lui, ni passage ni courriel.
 - FNE gelée : `FneService` et consorts non touchés.
-- Tests : `AnnonceFacturesFneTest` (13), sans envoi réel. Suite complète passée sur GitHub par un contrôle temporaire, retiré ensuite : 2 402 tests, 206 échecs, exactement les mêmes que sur `main` (2 389 tests) ; aucun nouvel échec.
+- Tests : `AnnonceFacturesFneTest` (13), sans envoi réel. Suite complète passée sur GitHub par un contrôle temporaire, retiré ensuite : 2 405 tests, 206 échecs, exactement les mêmes que sur `main` (4d1f498d, 2 392 tests) ; aucun nouvel échec.
