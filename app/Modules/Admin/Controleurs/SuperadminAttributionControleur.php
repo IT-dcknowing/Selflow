@@ -48,6 +48,7 @@ class SuperadminAttributionControleur
                 });
             })
             ->orderBy('nom')
+            ->orderBy('id')
             ->paginate(25)
             ->withQueryString();
 

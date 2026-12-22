@@ -25,7 +25,7 @@ class SuperadminMotsClesControleur extends Controller
 
         $mots = MotCle::with('famille.profil.categorie', 'famille.typeArticle')
             ->when($recherche !== '', fn ($q) => $q->where('mot', 'like', '%' . MotCle::normaliser($recherche) . '%'))
-            ->orderBy('mot')->paginate(60)->withQueryString();
+            ->orderBy('mot')->orderBy('id')->paginate(60)->withQueryString();
 
         $resultat = null;
         if ($essai !== '') {

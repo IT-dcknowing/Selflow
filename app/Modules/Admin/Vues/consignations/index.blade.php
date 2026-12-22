@@ -18,7 +18,7 @@
     </div>
 </div>
 
-<div style="display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap;">
+<div data-tableau="sens" style="display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap;">
     <a href="{{ route('admin.consignations.index', ['sens' => 'client', 'etat' => $etat]) }}"
        class="btn" style="{{ $auClient ? 'background:#0D1B3E; color:#fff;' : '' }}">
         <i class="fas fa-user"></i> Consigné aux clients
@@ -122,16 +122,16 @@
     </form>
 </div>
 
-<div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+<div data-tableau="etats" style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
     @foreach(['en_cours' => 'En cours', 'en_retard' => 'Délai dépassé', 'closes' => 'Closes', 'tout' => 'Tout'] as $cle => $libelle)
-        <a href="{{ route('admin.consignations.index', ['sens' => $sens, 'etat' => $cle]) }}"
+        <a data-tableau-lien href="{{ route('admin.consignations.index', ['sens' => $sens, 'etat' => $cle]) }}"
            class="btn" style="padding:6px 12px; font-size:12.5px; {{ $etat === $cle ? 'background:var(--bg3);' : '' }}">
             {{ $libelle }}
         </a>
     @endforeach
 </div>
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         <table>
             <thead>

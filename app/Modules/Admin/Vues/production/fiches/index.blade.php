@@ -30,22 +30,23 @@
         <form method="GET" action="{{ route('admin.production.fiches_techniques.index') }}" id="formRechercheFiches" style="display:flex; gap:12px; align-items:center;">
             <div style="flex:1; position:relative;">
                 <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-3); font-size:13px;"></i>
-                <input type="text" name="recherche" value="{{ request('recherche') }}" placeholder="Rechercher par nom ou référence de produit..." class="form-control" style="padding-left:36px; height:40px;"
-                       title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formRechercheFiches').submit(); }">
+                <input type="text" name="recherche" value="{{ request('recherche') }}" placeholder="Rechercher par nom ou référence de produit..." class="form-control" style="padding-left:36px; height:40px;">
             </div>
             <button type="submit" class="btn btn-outline" style="height:40px;">
                 <i class="fas fa-filter"></i> Filtrer
             </button>
+            <span data-tableau="effacer" style="display:contents;">
             @if(request('recherche'))
-                <a href="{{ route('admin.production.fiches_techniques.index') }}" class="btn btn-outline" style="height:40px; color:var(--danger); border-color:var(--danger);">
+                <a data-tableau-lien href="{{ route('admin.production.fiches_techniques.index') }}" class="btn btn-outline" style="height:40px; color:var(--danger); border-color:var(--danger);">
                     Effacer
                 </a>
             @endif
+            </span>
         </form>
     </div>
 </div>
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         @if($fiches->isEmpty())
             <div style="padding:60px; text-align:center; color:var(--text-3);">
@@ -110,16 +111,4 @@
         @endif
     </div>
 </div>
-@endsection
-
-@section('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const champ = document.querySelector('#formRechercheFiches input[name="recherche"]');
-        if (champ && champ.value) {
-            champ.focus();
-            champ.setSelectionRange(champ.value.length, champ.value.length);
-        }
-    });
-</script>
 @endsection

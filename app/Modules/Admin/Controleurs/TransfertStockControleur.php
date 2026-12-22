@@ -47,7 +47,9 @@ class TransfertStockControleur
             ->whereHas('produit', fn($q) => $q->where('entreprise_id', $entreprise->id))
             ->when($site, fn ($q) => $q->where(fn ($t) => $t->where('point_de_vente_source_id', $site)->orWhere('point_de_vente_destination_id', $site)))
             ->latest()
-            ->paginate(20);
+            ->latest('id')
+            ->paginate(20)
+            ->withQueryString();
 
         return view('admin::stock.transfert', compact('produits', 'pointsDeVente', 'transferts', 'siteSource'));
     }

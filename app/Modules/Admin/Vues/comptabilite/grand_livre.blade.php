@@ -47,6 +47,7 @@
     </div>
 </form>
 
+<div data-tableau="livre">
 @forelse($livre as $compte)
     <div class="card" style="padding:0; overflow:hidden; margin-bottom:20px;">
         <div style="padding:12px 18px; background:var(--bg3); border-bottom:1px solid var(--border);
@@ -144,4 +145,5 @@
         Aucune écriture sur cette période et cette plage de comptes.
     </div>
 @endforelse
+</div>
 @endsection

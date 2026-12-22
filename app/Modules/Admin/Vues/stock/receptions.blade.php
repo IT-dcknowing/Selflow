@@ -20,7 +20,7 @@
     </div>
 @endif
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         @if($achats->isEmpty())
             <div style="padding:48px; text-align:center; color:var(--text-3);">

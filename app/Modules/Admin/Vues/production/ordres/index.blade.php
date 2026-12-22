@@ -69,17 +69,19 @@
             <button type="submit" class="btn btn-outline" style="height:40px;">
                 <i class="fas fa-filter"></i> Filtrer
             </button>
+            <span data-tableau="effacer" style="display:contents;">
             @if(request('statut') || request('site'))
-                <a href="{{ route('admin.production.ordres.index') }}" class="btn btn-outline" style="height:40px; color:var(--danger); border-color:var(--danger);">
+                <a data-tableau-lien href="{{ route('admin.production.ordres.index') }}" class="btn btn-outline" style="height:40px; color:var(--danger); border-color:var(--danger);">
                     Effacer
                 </a>
             @endif
+            </span>
         </form>
     </div>
 </div>
 
 {{-- Tableau des OP --}}
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         @if($ordres->isEmpty())
             <div style="padding:60px; text-align:center; color:var(--text-3);">

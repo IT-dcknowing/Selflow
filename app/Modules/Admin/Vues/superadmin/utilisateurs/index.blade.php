@@ -23,27 +23,24 @@
     <form method="GET" action="{{ route('superadmin.utilisateurs') }}" id="formRechercheUtilisateurs" style="display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 16px; align-items: flex-end;">
         <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" style="font-weight: 600; margin-bottom: 6px; display: block; font-size: 12.5px;">Rechercher une entreprise</label>
-            <input type="text" name="recherche_entreprise" value="{{ request('recherche_entreprise') }}" class="form-control" placeholder="Ex: Maison Dupont..." style="border-radius: 8px;"
-                   title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); localStorage.setItem('selflow_user_active_focus', 'recherche_entreprise'); document.getElementById('formRechercheUtilisateurs').submit(); }">
+            <input type="text" name="recherche_entreprise" value="{{ request('recherche_entreprise') }}" class="form-control" placeholder="Ex: Maison Dupont..." style="border-radius: 8px;">
         </div>
         
         <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" style="font-weight: 600; margin-bottom: 6px; display: block; font-size: 12.5px;">Rechercher un utilisateur</label>
-            <input type="text" name="recherche_utilisateur" value="{{ request('recherche_utilisateur') }}" class="form-control" placeholder="Ex: Nom, prénom ou e-mail..." style="border-radius: 8px;"
-                   title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); localStorage.setItem('selflow_user_active_focus', 'recherche_utilisateur'); document.getElementById('formRechercheUtilisateurs').submit(); }">
+            <input type="text" name="recherche_utilisateur" value="{{ request('recherche_utilisateur') }}" class="form-control" placeholder="Ex: Nom, prénom ou e-mail..." style="border-radius: 8px;">
         </div>
 
         <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" style="font-weight: 600; margin-bottom: 6px; display: block; font-size: 12.5px;">Point de vente</label>
-            <input type="text" name="recherche_pdv" value="{{ request('recherche_pdv') }}" class="form-control" placeholder="Ex: farell..." style="border-radius: 8px;"
-                   title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formRechercheUtilisateurs').submit(); }">
+            <input type="text" name="recherche_pdv" value="{{ request('recherche_pdv') }}" class="form-control" placeholder="Ex: farell..." style="border-radius: 8px;">
         </div>
 
         <div style="display: flex; gap: 10px;">
             <button type="submit" class="btn btn-primary" style="padding: 10px 16px; font-weight: 600; border-radius: 8px;">
                 <i class="fas fa-search"></i> Filtrer
             </button>
-            <a href="{{ route('superadmin.utilisateurs') }}" class="btn btn-outline" style="padding: 10px; border-radius: 8px; justify-content: center; display: inline-flex; align-items: center;">
+            <a data-tableau-lien title="Effacer les filtres" href="{{ route('superadmin.utilisateurs') }}" class="btn btn-outline" style="padding: 10px; border-radius: 8px; justify-content: center; display: inline-flex; align-items: center;">
                 <i class="fas fa-rotate"></i>
             </a>
         </div>
@@ -51,7 +48,7 @@
 </div>
 
 {{-- ── TABLEAU DES UTILISATEURS ── --}}
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         <table>
             <thead>
@@ -324,18 +321,6 @@
         const backdrop = document.getElementById('modalPermissionsBackdrop');
         if (e.target === backdrop) {
             fermerModalPermissions();
-        }
-    });
-
-    document.addEventListener('DOMContentLoaded', () => {
-        const activeFocusKey = localStorage.getItem('selflow_user_active_focus');
-        if (activeFocusKey) {
-            const input = document.querySelector(`#formRechercheUtilisateurs input[name="${activeFocusKey}"]`);
-            if (input && input.value) {
-                input.focus();
-                input.setSelectionRange(input.value.length, input.value.length);
-            }
-            localStorage.removeItem('selflow_user_active_focus');
         }
     });
 </script>

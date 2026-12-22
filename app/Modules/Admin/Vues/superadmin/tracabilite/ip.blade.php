@@ -60,7 +60,7 @@
         </div>
     </div>
 
-    <div class="card" style="padding:0; overflow:hidden;">
+    <div class="card" data-tableau="liste" style="padding:0; overflow:hidden;">
         <h3 style="font-size:14px; font-weight:800; padding:14px 18px; margin:0; border-bottom:1px solid var(--border);">Journal des requêtes</h3>
         <div style="overflow-x:auto;">
         <table class="table" style="width:100%; font-size:12px;">

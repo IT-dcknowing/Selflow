@@ -67,7 +67,7 @@ class SuperadminSwitchControleur
             ->when($request->filled('pdv'), fn ($q) => $q->whereHas('pointsDeVente', fn ($p) => $p->where('nom', 'like', '%' . $request->string('pdv') . '%')))
             ->when($request->input('statut') === 'actif', fn ($q) => $q->where(fn ($w) => $w->whereNull('statut')->orWhere('statut', '!=', 'bloque')))
             ->when($request->input('statut') === 'bloque', fn ($q) => $q->where('statut', 'bloque'))
-            ->orderBy('nom');
+            ->orderBy('nom')->orderBy('id');
 
         $kpi = [
             'total'        => Entreprise::horsCorbeille()->count(),

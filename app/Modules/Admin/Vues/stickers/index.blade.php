@@ -105,7 +105,7 @@
         </form>
     </div>
 
-    <div class="card" style="padding:0; overflow:hidden;">
+    <div class="card" data-tableau="liste" style="padding:0; overflow:hidden;">
         <div style="padding:16px 20px; border-bottom:1px solid var(--border); font-weight:800; font-size:15px;">Mes demandes</div>
         @if($demandes->isEmpty())
             <p style="padding:30px; text-align:center; color:var(--text-3); font-size:13px;">Aucune demande pour l'instant.</p>

@@ -52,12 +52,12 @@
             </div>
             <div style="display:flex; gap:6px;">
                 <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter"></i> Filtrer</button>
-                <a href="{{ route('superadmin.tracabilite.audit') }}" class="btn btn-outline btn-sm">Réinitialiser</a>
+                <a data-tableau-lien href="{{ route('superadmin.tracabilite.audit') }}" class="btn btn-outline btn-sm">Réinitialiser</a>
             </div>
         </form>
     </div>
 
-    <div class="card" style="padding:0; overflow-x:auto;">
+    <div class="card" data-tableau="liste" style="padding:0; overflow-x:auto;">
         @if($journal->isEmpty())
             <p style="padding:30px; text-align:center; color:var(--text-3);">Aucune action enregistrée pour ces critères.</p>
         @else

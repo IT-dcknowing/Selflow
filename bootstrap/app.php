@@ -70,6 +70,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // En-têtes de sécurité HTTP sur toutes les réponses web (Section 17.11)
         $middleware->appendToGroup('web', \App\Http\Middleware\AjouterEntetesSecurite::class);
 
+        // Tableaux sans rechargement (22/12/2026) : le contenu nu d'un tableau ne
+        // se garde jamais en mémoire à la place de la page.
+        $middleware->appendToGroup('web', \App\Http\Middleware\EntetesDesTableaux::class);
+
         // Vérifier si l'entreprise rattachée est active ou bloquée
         $middleware->appendToGroup('web', \App\Http\Middleware\VerifierEntrepriseActive::class);
 

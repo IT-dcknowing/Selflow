@@ -32,7 +32,7 @@ class DemandeStickerControleur extends Controller
 
         return view('admin::stickers.index', [
             'entreprise'    => $entreprise,
-            'demandes'      => DemandeSticker::where('entreprise_id', $entreprise->id)->with(['pointDeVente', 'utilisateur'])->latest()->paginate(15),
+            'demandes'      => DemandeSticker::where('entreprise_id', $entreprise->id)->with(['pointDeVente', 'utilisateur'])->latest()->latest('id')->paginate(15)->withQueryString(),
             'pointsDeVente' => PointDeVente::where('entreprise_id', $entreprise->id)->orderBy('nom')->get(),
             'prixUnitaire'  => (float) config('selflow.sticker_prix_unitaire', 20),
             'alerte'        => \App\Modules\Admin\Services\AlerteStickersService::pour($entreprise),
@@ -118,6 +118,7 @@ class DemandeStickerControleur extends Controller
                 ->orderByRaw("CASE WHEN statut IN ('recue','en_cours') THEN 0 ELSE 1 END")
                 ->orderByRaw("CASE WHEN urgence = 'urgente' THEN 0 ELSE 1 END")
                 ->latest()
+                ->latest('id')
                 ->paginate(25)
                 ->withQueryString(),
             'statut'   => $statut,

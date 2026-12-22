@@ -29,6 +29,7 @@
     <button class="btn btn-outline"><i class="fas fa-filter"></i> Afficher</button>
 </form>
 
+<div data-tableau="liste">
 <div class="card" style="padding:0; overflow-x:auto; margin-bottom:16px;">
     <table class="table" style="width:100%;">
         <thead><tr><th>Prestataire</th><th>Spécialité</th><th style="text-align:right;">Prestations</th><th style="text-align:right;">Clients</th><th style="text-align:right;">Chiffre (TTC)</th><th></th></tr></thead>
@@ -73,5 +74,6 @@
         @endforelse
         </tbody>
     </table>
+</div>
 </div>
 @endsection

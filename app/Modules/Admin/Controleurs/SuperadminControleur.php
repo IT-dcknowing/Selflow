@@ -104,7 +104,8 @@ class SuperadminControleur
      */
     /**
      * Les entreprises, en PDF ou en Excel (23/11/2026), avec les filtres de
-     * l'écran (état, entreprise, NCC) : on exporte ce qu'on regarde.
+     * l'écran (état, entreprise, NCC, point de vente) : on exporte ce qu'on
+     * regarde.
      */
     public function exporterEntreprises(Request $request, string $format, \App\Modules\Admin\Services\DocumentPdfService $pdf): \Symfony\Component\HttpFoundation\Response
     {
@@ -126,6 +127,10 @@ class SuperadminControleur
         if ($ncc !== '') {
             $requete->where(fn ($q) => $q->where('ncc', 'like', '%' . $ncc . '%')
                 ->orWhereHas('fneCredential', fn ($c) => $c->where('ncc_associe', 'like', '%' . $ncc . '%')));
+        }
+        $pdv = trim((string) $request->query('pdv', ''));
+        if ($pdv !== '') {
+            $requete->whereHas('pointsDeVente', fn ($p) => $p->where('nom', 'like', '%' . $pdv . '%'));
         }
 
         $lignes = $requete->orderBy('nom')->get()->values()->map(fn (Entreprise $e, $i) => [
@@ -761,7 +766,9 @@ class SuperadminControleur
         $entreprises = Entreprise::enCorbeille()
             ->withCount('utilisateurs')
             ->orderByDesc('corbeille_le')
-            ->paginate(15);
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
 
         return view('admin::superadmin.corbeille', compact('entreprises'));
     }
@@ -901,7 +908,7 @@ class SuperadminControleur
             });
         }
 
-        $utilisateurs = $query->with('pointDeVente:id,nom')->orderBy('created_at', 'desc')->paginate(15)->withQueryString();
+        $utilisateurs = $query->with('pointDeVente:id,nom')->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate(15)->withQueryString();
         $entreprises = Entreprise::orderBy('nom')->get();
 
         return view('admin::superadmin.utilisateurs.index', compact('utilisateurs', 'entreprises'));
@@ -960,7 +967,7 @@ class SuperadminControleur
             });
         }
 
-        $admins = $query->orderBy('created_at', 'desc')->paginate(15);
+        $admins = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate(15)->withQueryString();
         return view('admin::superadmin.admins.index', compact('admins'));
     }
 

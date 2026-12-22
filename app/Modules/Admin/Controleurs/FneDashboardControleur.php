@@ -21,7 +21,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
@@ -1026,6 +1025,9 @@ class FneDashboardControleur
                 });
             }
 
+            // Les totaux portent sur tout le résultat, et non sur la page
+            // affichée (22/12/2026).
+            $totaux = ['ht' => (float) (clone $query)->sum('montant_ht'), 'ttc' => (float) (clone $query)->sum('montant_ttc')];
             $documents = $query->orderByDesc('date_vente')->orderByDesc('id')->paginate($parPage);
 
             $lignes = $documents->getCollection()->map(function (Vente $v) {
@@ -1169,26 +1171,44 @@ class FneDashboardControleur
             $portail = $this->facturesDuPortail($entreprise->id, $categorie, $pdvId, $recherche, $request);
 
             if ($portail === null) {
+                $totaux = ['ht' => (float) (clone $query)->sum('montant_ht'), 'ttc' => (float) (clone $query)->sum('montant_ttc')];
                 $documents = $query->orderByDesc('date_achat')->orderByDesc('id')->paginate($parPage);
                 $lignes = $documents->getCollection()->map($enLigne);
             } else {
-                // Deux sources, un seul registre : la pagination se fait en
-                // mémoire faute de pouvoir trier deux tables sans rapport par une
-                // seule requête. La période retenue borne déjà l'ensemble.
-                $fusion = $query->orderByDesc('date_achat')->orderByDesc('id')->get()
-                    ->map($enLigne)
-                    ->concat($portail)
-                    ->sortByDesc(fn (array $d) => [$d['date'] ?? '', $d['num_piece']])
+                // Deux sources, un seul registre : l'ordre se fait en mémoire
+                // faute de pouvoir trier deux tables sans rapport par une seule
+                // requête. Il se fait sur des lignes légères (date, numéro,
+                // montants) ; seules les pièces de la page se lisent en entier,
+                // avec leurs lignes (22/12/2026) : trois mille factures reçues
+                // étaient chargées pour en montrer vingt.
+                $index = (clone $query)->setEagerLoads([])
+                    ->get(['id', 'date_achat', 'numero_facture', 'montant_ht', 'montant_ttc'])
+                    ->map(fn (Achat $a) => ['de' => 'achat', 'id' => $a->id, 'date' => $a->date_achat?->toDateString() ?? '', 'num' => (string) $a->numero_facture, 'ht' => (float) $a->montant_ht, 'ttc' => (float) $a->montant_ttc])
+                    ->toBase()
+                    ->concat((clone $portail)->setEagerLoads([])
+                        ->get(['id', 'date_facture', 'montant_ht', 'montant_ttc'])
+                        ->map(fn (PortailFneFactureRecue $f) => ['de' => 'portail', 'id' => $f->id, 'date' => $f->date_facture?->toDateString() ?? '', 'num' => '—', 'ht' => (float) $f->montant_ht, 'ttc' => (float) $f->montant_ttc]))
+                    ->sortByDesc(fn (array $d) => [$d['date'], $d['num'], $d['id']])
                     ->values();
 
-                $documents = new LengthAwarePaginator(
-                    $fusion->forPage((int) $request->input('page', 1), $parPage)->values(),
-                    $fusion->count(),
-                    $parPage,
-                    (int) $request->input('page', 1)
-                );
+                $totaux = ['ht' => $index->sum('ht'), 'ttc' => $index->sum('ttc')];
+                $pageDemandee = max(1, (int) $request->input('page', 1));
+                $deLaPage = $index->forPage($pageDemandee, $parPage)->values();
+                $achatsDeLaPage = $query->whereIn('id', $deLaPage->where('de', 'achat')->pluck('id'))->get()->keyBy('id');
+                $recuesDeLaPage = $portail->whereIn('id', $deLaPage->where('de', 'portail')->pluck('id'))->get()->keyBy('id');
 
-                $lignes = collect($documents->items());
+                $lignes = $deLaPage->map(function (array $d) use ($achatsDeLaPage, $recuesDeLaPage, $enLigne) {
+                    if ($d['de'] === 'achat') {
+                        $achat = $achatsDeLaPage->get($d['id']);
+
+                        return $achat ? $enLigne($achat) : null;
+                    }
+                    $recue = $recuesDeLaPage->get($d['id']);
+
+                    return $recue ? self::ligneDuPortail($recue) : null;
+                })->filter()->values();
+
+                $documents = new LengthAwarePaginator($lignes, $index->count(), $parPage, $pageDemandee);
             }
         }
 
@@ -1201,10 +1221,7 @@ class FneDashboardControleur
                 'de' => $documents->firstItem() ?? 0,
                 'a' => $documents->lastItem() ?? 0,
             ],
-            'totaux' => [
-                'ht' => $lignes->sum('ht'),
-                'ttc' => $lignes->sum('ttc'),
-            ],
+            'totaux' => $totaux,
         ]);
     }
 
@@ -1240,8 +1257,9 @@ class FneDashboardControleur
      * revient. Elle reste visible sur « Tous », et sur l'écran des achats qui,
      * lui, ne totalise pas et propose de l'affecter.
      *
-     * @return Collection<int, array<string, mixed>>|null  pièces reçues pour
-     *         les onglets « Factures Reçues » et « Avoirs fournisseurs ».
+     * @return \Illuminate\Database\Eloquent\Builder|null  les pièces reçues des
+     *         onglets « Factures Reçues » et « Avoirs fournisseurs », avec les
+     *         filtres affichés ; `null` pour l'onglet de nos bordereaux.
      */
     private function facturesDuPortail(
         int $entrepriseId,
@@ -1249,7 +1267,7 @@ class FneDashboardControleur
         ?string $pdvId,
         string $recherche,
         Request $request
-    ): ?Collection {
+    ): ?\Illuminate\Database\Eloquent\Builder {
         if ($categorie === 'emis') {
             return null;
         }
@@ -1294,7 +1312,13 @@ class FneDashboardControleur
             });
         }
 
-        return $query->with('lignes')->orderByDesc('date_facture')->get()->map(fn (PortailFneFactureRecue $f) => [
+        return $query->with('lignes');
+    }
+
+    /** Une facture reçue du portail, comme une ligne du registre. */
+    private static function ligneDuPortail(PortailFneFactureRecue $f): array
+    {
+        return [
             'id' => $f->id,
             'type_doc' => $f->subtype === 'refund' ? 'Avoir fournisseur' : $f->libelleDuSousType(),
             'is_recu' => (bool) $f->est_rne,
@@ -1336,7 +1360,7 @@ class FneDashboardControleur
             'origine' => 'portail',
             'statut_rapprochement' => $f->statut_rapprochement,
             'rapprocher_url' => route('admin.achats.factures', ['etape' => 'Facture', 'section' => $f->subtype === 'refund' ? 'avoirs_fournisseur' : 'dgi']),
-        ]);
+        ];
     }
 
     // ─────────────────────────────────────────────────────────────────

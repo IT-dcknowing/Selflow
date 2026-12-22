@@ -55,12 +55,12 @@
             </div>
             <div style="display:flex; gap:6px;">
                 <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter"></i> Filtrer</button>
-                <a href="{{ route('superadmin.switch.index') }}" class="btn btn-outline btn-sm">Effacer</a>
+                <a data-tableau-lien href="{{ route('superadmin.switch.index') }}" class="btn btn-outline btn-sm">Effacer</a>
             </div>
         </form>
     </div>
 
-    <div class="card" style="padding:0; overflow-x:auto;">
+    <div class="card" data-tableau="liste" style="padding:0; overflow-x:auto;">
         <table class="table" style="width:100%; font-size:13px;">
             <thead><tr><th>Entreprise</th><th>Utilisateurs</th><th>Points de vente</th><th>Création</th><th>Statut</th><th style="text-align:right;">Actions</th></tr></thead>
             <tbody>

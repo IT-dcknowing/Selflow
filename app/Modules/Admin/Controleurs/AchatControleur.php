@@ -526,29 +526,7 @@ class AchatControleur
             }
         }
 
-        // Filtres additionnels (recherche, statut, période) — appliqués
-        // automatiquement dès la saisie côté vue, aucun bouton requis.
-        if (request()->filled('recherche')) {
-            $recherche = request('recherche');
-            $baseQuery->where(function ($q) use ($recherche) {
-                $q->where('numero_facture', 'like', "%{$recherche}%")
-                  ->orWhere('numero_fne', 'like', "%{$recherche}%")
-                  ->orWhereHas('fournisseur', fn($qf) => $qf->where('nom', 'like', "%{$recherche}%"));
-            });
-        }
-        if (request()->filled('statut_filtre')) {
-            $baseQuery->where('statut', request('statut_filtre'));
-        }
-        if (request()->filled('dgi_filtre')) {
-            $dgiFiltre = request('dgi_filtre');
-            $baseQuery->where('normalise', $dgiFiltre === 'oui');
-        }
-        if (request()->filled('date_debut')) {
-            $baseQuery->whereDate('date_achat', '>=', request('date_debut'));
-        }
-        if (request()->filled('date_fin')) {
-            $baseQuery->whereDate('date_achat', '<=', request('date_fin'));
-        }
+        self::filtrerLesAchats($baseQuery);
 
         // Calcul des totaux par étape
         $compteQuery = Achat::whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id))
@@ -596,7 +574,7 @@ class AchatControleur
             ->where('statut_rapprochement', PortailFneFactureRecue::ECARTEE)
             ->count();
 
-        $achats = $baseQuery->latest()->paginate(20)->appends(request()->query());
+        $achats = $baseQuery->latest()->latest('id')->paginate(20)->withQueryString();
 
         // `$facturesDispo` servait au modal « Créer une facture d'avoir »,
         // retiré le 25/09/2026. La vue ne la lit plus : elle sort aussi d'ici.
@@ -621,7 +599,12 @@ class AchatControleur
         // Cet écran ne totalise aucun montant : les y faire figurer ne fausse
         // donc aucun cumul, contrairement à l'écran FNE qui, lui, les écarte
         // dès qu'un site précis est demandé.
-        $facturesPortail = collect();
+        //
+        // Par pages de vingt, comme les autres listes (22/12/2026) : elles
+        // s'affichaient toutes à la fois, et chaque ligne cherche dans la base
+        // l'achat auquel la rattacher. Trois mille factures reçues faisaient
+        // donc des milliers de recherches à chaque ouverture.
+        $facturesPortail = new \Illuminate\Pagination\LengthAwarePaginator([], 0, 20);
         if ($etapeActive === 'Facture' && in_array($section, ['dgi', 'avoirs_fournisseur'], true)) {
             // **Toutes**, et non les seules non rattachées. L'écran séparé
             // `/admin/achats/factures-recues` était jusqu'ici le seul endroit
@@ -674,7 +657,9 @@ class AchatControleur
                 ->when(request()->filled('date_fin'), fn ($q) => $q->whereDate('date_facture', '<=', request('date_fin')))
                 ->with(['lignes', 'pointDeVente'])
                 ->orderByDesc('date_facture')
-                ->get();
+                ->orderByDesc('id')
+                ->paginate(20)
+                ->withQueryString();
         }
 
         // Pour le sélecteur de site des factures du portail. Chargés une fois
@@ -710,19 +695,18 @@ class AchatControleur
             }
         }
 
-        // Les KPI des factures d'achat (19/10/2026), sur le site et les dates
-        // affichés. Seul le bordereau se normalise : « non normalisées » ne
+        // Les KPI des factures d'achat (19/10/2026), sur le site et les filtres
+        // affichés (tous, depuis le 22/12/2026). Seul le bordereau se normalise : « non normalisées » ne
         // compte donc que les bordereaux en attente.
         $kpiFactures = [];
         if ($etapeActive === 'Facture') {
             // Une requête neuve : `$compteQuery` porte déjà un `groupBy`, qui
             // fausserait les sommes.
-            $kpiBase = Achat::whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
+            $kpiBase = self::filtrerLesAchats(Achat::query())
+                ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
                 ->when($pointDeVenteId, fn ($q) => $q->where('point_de_vente_id', $pointDeVenteId))
                 ->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))
-                ->where('etape', 'Facture')
-                ->when(request()->filled('date_debut'), fn ($q) => $q->whereDate('date_achat', '>=', request('date_debut')))
-                ->when(request()->filled('date_fin'), fn ($q) => $q->whereDate('date_achat', '<=', request('date_fin')));
+                ->where('etape', 'Facture');
             $mesure = fn ($requete) => ['nombre' => (clone $requete)->count(), 'montant' => (float) (clone $requete)->sum('montant_ttc')];
             $annule = ['Annulée', 'Annulé'];
             $actifs = (clone $kpiBase)->where(fn ($q) => $q->whereNull('statut')->orWhereNotIn('statut', $annule));
@@ -743,6 +727,35 @@ class AchatControleur
         ));
     }
 
+    /**
+     * Les filtres de la liste (recherche, statut, DGI, période), les mêmes pour
+     * le tableau et pour ses totaux (22/12/2026).
+     */
+    private static function filtrerLesAchats(\Illuminate\Database\Eloquent\Builder $requete): \Illuminate\Database\Eloquent\Builder
+    {
+        if (request()->filled('recherche')) {
+            $recherche = request('recherche');
+            $requete->where(function ($q) use ($recherche) {
+                $q->where('numero_facture', 'like', "%{$recherche}%")
+                  ->orWhere('numero_fne', 'like', "%{$recherche}%")
+                  ->orWhereHas('fournisseur', fn($qf) => $qf->where('nom', 'like', "%{$recherche}%"));
+            });
+        }
+        if (request()->filled('statut_filtre')) {
+            $requete->where('statut', request('statut_filtre'));
+        }
+        if (request()->filled('dgi_filtre')) {
+            $requete->where('normalise', request('dgi_filtre') === 'oui');
+        }
+        if (request()->filled('date_debut')) {
+            $requete->whereDate('date_achat', '>=', request('date_debut'));
+        }
+        if (request()->filled('date_fin')) {
+            $requete->whereDate('date_achat', '<=', request('date_fin'));
+        }
+
+        return $requete;
+    }
 
 
     /**

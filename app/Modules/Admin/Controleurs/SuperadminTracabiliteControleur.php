@@ -97,7 +97,9 @@ class SuperadminTracabiliteControleur
         $visites = Visite::where('ip', $ip)
             ->where('cree_le', '>=', $depuis7j)
             ->orderByDesc('cree_le')
-            ->paginate(50);
+            ->orderByDesc('id')
+            ->paginate(50)
+            ->withQueryString();
 
         $pages = Visite::where('ip', $ip)->where('cree_le', '>=', $depuis7j)
             ->select('chemin', DB::raw('COUNT(*) as vues'), DB::raw('AVG(duree_ms) as duree_moy'))

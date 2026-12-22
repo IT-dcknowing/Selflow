@@ -18,6 +18,7 @@
     <button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-search"></i> Rechercher</button>
 </form>
 
+<div data-tableau="liste">
 <div class="card">
     <div class="table-wrap">
         <table>
@@ -47,4 +48,5 @@
     </div>
 </div>
 <p style="color:var(--text-3); font-size:12px; margin-top:8px;">{{ $noms->count() }} nom(s).</p>
+</div>
 @endsection

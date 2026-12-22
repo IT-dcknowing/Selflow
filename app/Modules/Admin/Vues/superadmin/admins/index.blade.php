@@ -33,21 +33,22 @@
 {{-- ── BARRE DE RECHERCHE ── --}}
 <div class="card" style="padding: 20px; margin-bottom: 20px; background: var(--bg2); border: 1px solid var(--border);">
     <form method="GET" action="{{ route('superadmin.admins.index') }}" style="display: flex; gap: 12px; align-items: center; max-width: 500px;" id="formRechercheAdmins">
-        <input type="text" name="search" value="{{ request('search') }}" class="form-control" placeholder="Rechercher par nom, prénom ou e-mail..." style="border-radius: 8px; flex: 1;"
-               title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formRechercheAdmins').submit(); }">
+        <input type="text" name="search" value="{{ request('search') }}" class="form-control" placeholder="Rechercher par nom, prénom ou e-mail..." style="border-radius: 8px; flex: 1;">
         <button type="submit" class="btn btn-primary" style="padding: 10px 16px; font-weight: 600; border-radius: 8px;">
             <i class="fas fa-search"></i>
         </button>
+        <span data-tableau="effacer" style="display:contents;">
         @if(request()->filled('search'))
-            <a href="{{ route('superadmin.admins.index') }}" class="btn btn-outline" style="padding: 10px 14px; border-radius: 8px;">
+            <a data-tableau-lien title="Effacer" href="{{ route('superadmin.admins.index') }}" class="btn btn-outline" style="padding: 10px 14px; border-radius: 8px;">
                 <i class="fas fa-times"></i>
             </a>
         @endif
+        </span>
     </form>
 </div>
 
 {{-- ── TABLEAU DES SUPERADMINS ── --}}
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         <table>
             <thead>
@@ -150,16 +151,4 @@
     </div>
     @endif
 </div>
-@endsection
-
-@section('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const champ = document.querySelector('#formRechercheAdmins input[name="search"]');
-        if (champ && champ.value) {
-            champ.focus();
-            champ.setSelectionRange(champ.value.length, champ.value.length);
-        }
-    });
-</script>
 @endsection

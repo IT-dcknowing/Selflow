@@ -174,7 +174,10 @@ let dernierePagination = { derniere_page: 1 };
 let debounceTimer = null;
 
 function formatF(n) {
-    return new Intl.NumberFormat('fr-FR').format(Math.round(n || 0)) + ' F';
+    // Aucun arrondi au franc : les centimes s'affichent quand il y en a.
+    const v = Number(n) || 0;
+    const centimes = Math.abs(v - Math.trunc(v)) >= 0.005;
+    return new Intl.NumberFormat('fr-FR', { minimumFractionDigits: centimes ? 2 : 0, maximumFractionDigits: 2 }).format(v) + ' F';
 }
 
 function debouncedRafraichir() {
@@ -182,13 +185,60 @@ function debouncedRafraichir() {
     debounceTimer = setTimeout(rafraichirFactures, 400);
 }
 
-function changerFlux(f) {
+function montrerFlux(f) {
     flux = f;
     document.getElementById('btn-flux-ventes').classList.toggle('active', f === 'ventes');
     document.getElementById('btn-flux-achats').classList.toggle('active', f === 'achats');
     document.getElementById('onglets-ventes').style.display = f === 'ventes' ? 'flex' : 'none';
     document.getElementById('onglets-achats').style.display = f === 'achats' ? 'flex' : 'none';
     document.getElementById('th-tiers').textContent = f === 'ventes' ? 'Client' : 'Fournisseur';
+}
+
+function montrerCategorie(cat) {
+    categorie = cat;
+    document.querySelectorAll(`#onglets-${flux} button`).forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+}
+
+/*
+ * L'adresse porte le flux, l'onglet, la page et les filtres (22/12/2026) :
+ * actualiser la page, revenir en arrière ou partager le lien retrouve le même
+ * registre au même endroit.
+ */
+const CHAMPS_ADRESSE = { filtre_mois: 'f-mois', filtre_semaine: 'f-semaine', filtre_jour: 'f-jour', pdv_id: 'f-pdv', recherche: 'f-recherche' };
+
+function lireAdresse() {
+    const p = new URLSearchParams(location.search);
+    montrerFlux(p.get('flux') === 'achats' ? 'achats' : 'ventes');
+    const cats = Array.from(document.querySelectorAll(`#onglets-${flux} button`)).map(b => b.dataset.cat);
+    montrerCategorie(cats.includes(p.get('categorie')) ? p.get('categorie') : cats[0]);
+    Object.entries(CHAMPS_ADRESSE).forEach(([nom, id]) => {
+        const champ = document.getElementById(id);
+        const vide = champ.tagName === 'SELECT' ? 'tous' : '';
+        champ.value = p.get(nom) ?? vide;
+        if (champ.tagName === 'SELECT' && champ.selectedIndex < 0) champ.value = vide;
+        if (nom === 'filtre_mois') rafraichirSemainesFne();
+    });
+    page = Math.max(1, parseInt(p.get('page'), 10) || 1);
+}
+
+function ecrireAdresse(params) {
+    const p = new URLSearchParams();
+    params.forEach((v, k) => {
+        const defaut = v === '' || v === 'tous' || (k === 'page' && v === '1') || (k === 'flux' && v === 'ventes') || (k === 'categorie' && v === (flux === 'ventes' ? 'emis' : 'recu'));
+        if (!defaut) p.set(k, v);
+    });
+    const suite = p.toString();
+    const adresse = location.pathname + (suite ? '?' + suite : '');
+    if (adresse === location.pathname + location.search) return;
+    // Une recherche tapée lettre à lettre ne fait qu'un pas de Retour.
+    const saisie = document.activeElement && document.activeElement.id === 'f-recherche';
+    history[saisie && history.state && history.state.saisie ? 'replaceState' : 'pushState']({ registreFne: true, saisie: !!saisie }, '', adresse);
+}
+
+window.addEventListener('popstate', () => { lireAdresse(); rafraichirFactures(false); });
+
+function changerFlux(f) {
+    montrerFlux(f);
     categorie = f === 'ventes' ? 'emis' : 'recu';
     document.querySelectorAll(`#onglets-${f} button`).forEach((b, i) => b.classList.toggle('active', i === 0));
     page = 1;
@@ -196,9 +246,7 @@ function changerFlux(f) {
 }
 
 function changerCategorie(cat) {
-    categorie = cat;
-    const conteneurId = flux === 'ventes' ? 'onglets-ventes' : 'onglets-achats';
-    document.querySelectorAll(`#${conteneurId} button`).forEach(b => b.classList.toggle('active', b.dataset.cat === cat));
+    montrerCategorie(cat);
     page = 1;
     rafraichirFactures();
 }
@@ -270,20 +318,29 @@ function actualiserAvoirsFne() {
     });
 }
 
-function rafraichirFactures() {
+let demandeEnCours = 0;
+
+function rafraichirFactures(noterAdresse = true) {
     const params = parametresFiltreFne();
     params.set('flux', flux);
     params.set('categorie', categorie);
     params.set('recherche', document.getElementById('f-recherche').value);
     params.set('page', page);
 
-    document.getElementById('corps-table').innerHTML = '<tr><td colspan="15" style="text-align:center; padding:30px; color:var(--text-3);"><i class="fas fa-spinner fa-spin"></i> Chargement...</td></tr>';
+    if (noterAdresse) ecrireAdresse(params);
+
+    // Les lignes restent en place, pâlies, jusqu'à l'arrivée des nouvelles :
+    // le tableau ne se vide plus à chaque page.
+    const moi = ++demandeEnCours;
+    document.getElementById('corps-table').style.opacity = '.5';
 
     fetch("{{ route('admin.fne.factures.donnees') }}?" + params.toString())
-        .then(r => r.json())
+        .then(r => { if (!r.ok) throw new Error('registre'); return r.json(); })
         .then(d => {
+            if (moi !== demandeEnCours) return;
             dernierePagination = d.pagination;
             const corps = document.getElementById('corps-table');
+            corps.style.opacity = '';
 
             if (d.documents.length === 0) {
                 corps.innerHTML = '<tr><td colspan="15" style="text-align:center; padding:30px; color:var(--text-3);">Aucun document pour cette période/catégorie.</td></tr>';
@@ -341,15 +398,17 @@ function rafraichirFactures() {
             }
 
             document.getElementById('pagination-info').textContent =
-                d.pagination.total > 0 ? `${d.pagination.de}–${d.pagination.a} sur ${d.pagination.total} document(s) — Total TTC affiché : ${formatF(d.totaux.ttc)}` : 'Aucun résultat';
+                d.pagination.total > 0 ? `${d.pagination.de}–${d.pagination.a} sur ${d.pagination.total} document(s) — Total TTC de tout le résultat : ${formatF(d.totaux.ttc)}` : 'Aucun résultat';
             document.getElementById('btn-precedent').disabled = d.pagination.page_courante <= 1;
             document.getElementById('btn-suivant').disabled = d.pagination.page_courante >= d.pagination.derniere_page;
         })
         .catch(() => {
+            if (moi !== demandeEnCours) return;
+            document.getElementById('corps-table').style.opacity = '';
             document.getElementById('corps-table').innerHTML = '<tr><td colspan="15" style="text-align:center; padding:30px; color:#991b1b;">Erreur de chargement. Réessayez.</td></tr>';
         });
 }
 
-document.addEventListener('DOMContentLoaded', rafraichirFactures);
+document.addEventListener('DOMContentLoaded', () => { lireAdresse(); rafraichirFactures(false); });
 </script>
 @endsection

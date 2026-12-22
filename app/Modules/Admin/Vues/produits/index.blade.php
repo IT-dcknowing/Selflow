@@ -10,7 +10,7 @@
 <div class="page-header">
     <div>
         <h1><i class="fas fa-barcode"></i> Catalogue produits</h1>
-        <p>{{ $produits->total() }} produit(s) actif(s)
+        <p data-tableau="total">{{ $produits->total() }} produit(s) actif(s)
             {{-- Le catalogue d'un site (20/10/2026). --}}
             @if($siteDuCatalogue ?? null)
                 · articles de <strong>{{ session('point_de_vente_actif_nom') }}</strong>
@@ -49,6 +49,8 @@
 {{-- Barre de recherche et filtres : envoyés au serveur, ils portent sur
      tout le catalogue et non sur la seule page affichée. --}}
 <form method="GET" action="{{ route('admin.produits.index') }}" id="form-filtres-produits" class="card" style="padding:14px 20px; margin-bottom:16px;">
+    {{-- « Tout le catalogue de l'entreprise » reste choisi pendant la recherche. --}}
+    @if(request()->boolean('tout'))<input type="hidden" name="tout" value="1">@endif
     <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
         <div style="flex:1; min-width:200px; position:relative;">
             <i class="fas fa-search" style="position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-3);"></i>
@@ -57,30 +59,33 @@
                 style="width:100%; padding:8px 12px 8px 36px; border:1px solid var(--border); border-radius:8px; background:var(--bg2); color:var(--text-1); font-size:13px;">
         </div>
         <button type="submit" class="btn btn-primary" style="font-size:12.5px;"><i class="fas fa-search"></i> Rechercher</button>
-        <select name="categorie" id="filtre-categorie" onchange="this.form.submit()"
+        <select name="categorie" id="filtre-categorie"
             style="padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg2); color:var(--text-1); font-size:13px;">
             <option value="">Toutes les catégories</option>
             @foreach($categories as $cat)
                 <option value="{{ $cat->id }}" @selected($filtres['categorie'] === $cat->id)>{{ $cat->nom }}</option>
             @endforeach
         </select>
-        <select name="type" id="filtre-type" onchange="this.form.submit()"
+        <select name="type" id="filtre-type"
             style="padding:8px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg2); color:var(--text-1); font-size:13px;">
             <option value="">Tous les types</option>
             @foreach(\App\Modules\Admin\Modeles\Produit::TYPES as $val => $lib)
                 <option value="{{ $val }}" @selected($filtres['type'] === $val)>{{ $lib }}</option>
             @endforeach
         </select>
+        <span data-tableau="effacer" style="display:contents;">
         @if($filtres['q'] !== '' || $filtres['categorie'] || $filtres['type'] !== '')
-            <a href="{{ route('admin.produits.index') }}" class="btn btn-outline" style="font-size:12.5px;">
+            <a data-tableau-lien href="{{ route('admin.produits.index', request()->only('tout')) }}" class="btn btn-outline" style="font-size:12.5px;">
                 <i class="fas fa-xmark"></i> Effacer
             </a>
         @endif
+        </span>
     </div>
 </form>
 
 {{-- ═══════════════════ VUE CARTES ═══════════════════ --}}
 <div id="vue-cartes" style="display:none;">
+<div data-tableau="cartes">
     @if($produits->isEmpty())
         <div class="card" style="text-align:center; padding:60px; color:var(--text-3);">
             <i class="fas fa-box-open" style="font-size:48px; margin-bottom:16px; opacity:.4;"></i>
@@ -183,12 +188,13 @@
     <div style="margin-top:8px;">{{ $produits->links() }}</div>
     @endif
 </div>
+</div>
 
 {{-- ═══════════════════ VUE TABLEAU (EXISTANTE) ═══════════════════ --}}
 <div id="vue-tableau">
 
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         <table>
             <thead>
@@ -411,6 +417,7 @@
 {{-- Articles archivés (17/12/2026) : l'inventaire et les entrées les gardent
      tant qu'ils portent du stock ; ils se retrouvent ici, et un clic les
      remet au catalogue. --}}
+<div data-tableau="archives">
 @if($produits_archives->total() > 0)
 <div class="card" id="articles-archives" style="margin-top:24px; padding:0; overflow:hidden;">
     <div style="padding:14px 16px; border-bottom:1px solid var(--border);">
@@ -470,6 +477,7 @@
     </div>
 </div>
 @endif
+</div>
 
 {{-- Modal Nouveau Produit --}}
 <div class="modal-overlay" id="modalNouveauProduit">
@@ -860,12 +868,23 @@ function reindexerTaxesProduit(cle) {
     });
 }
 
-document.addEventListener('DOMContentLoaded', function () {
-    Object.entries(window.taxesProduitInitiales || {}).forEach(([cle, taxes]) => {
-        (taxes || []).forEach(taxe => ajouterTaxeProduit(cle, taxe.nom, taxe.taux));
+// Les fenêtres « Modifier » vivent dans le tableau : elles arrivent avec
+// chaque page. Leurs taxes et leurs champs de stock se préparent donc aussi
+// après un changement de page ou de filtre — une taxe absente de la fenêtre
+// serait effacée de l'article à l'enregistrement.
+function preparerLesFenetresArticle(racine) {
+    racine.querySelectorAll('[id^="taxes_produit_"]').forEach(conteneur => {
+        if (conteneur.children.length) return;
+        const cle = conteneur.id.replace('taxes_produit_', '');
+        ((window.taxesProduitInitiales || {})[cle] || []).forEach(taxe => ajouterTaxeProduit(cle, taxe.nom, taxe.taux));
         rafraichirApercuCodeTva(cle);
     });
-});
+    racine.querySelectorAll('[id^="type_select_"]').forEach(select => {
+        toggleStockFields(select.id.replace('type_select_', ''));
+    });
+}
+document.addEventListener('DOMContentLoaded', () => preparerLesFenetresArticle(document));
+document.addEventListener('selflow:tableau', e => e.detail.zones.forEach(preparerLesFenetresArticle));
 
 // ─── Toggle Vue Tableau / Cartes ────────────────────────────────────────────
 
@@ -892,15 +911,6 @@ function setVue(mode) {
     }
     localStorage.setItem('selflow_produits_vue', mode);
 }
-
-// ─── Recherche : envoyée au serveur par Entrée ou par le bouton ─────────────
-// Elle porte sur tout le catalogue. Elle partait seule une demi-seconde après
-// la dernière frappe : la page se rechargeait au milieu du mot (retest).
-// Après l'envoi, le curseur reprend sa place dans le champ.
-document.addEventListener('DOMContentLoaded', function () {
-    const champ = document.getElementById('recherche-produit');
-    if (champ && champ.value) { champ.focus(); champ.setSelectionRange(champ.value.length, champ.value.length); }
-});
 
 // ─── Upload photo (AJAX) ─────────────────────────────────────────────────────
 
@@ -940,12 +950,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Initialiser le champ référence (mode auto par défaut)
     toggleReferenceManual('nouveau');
-
-    // Initialiser pour chaque produit de la page
-    document.querySelectorAll('[id^="type_select_"]').forEach(select => {
-        const id = select.id.replace('type_select_', '');
-        toggleStockFields(id);
-    });
 });
 </script>
 @include('admin::composants.modal-import', ['type' => 'produits', 'label' => 'Produits', 'id' => 'modalImportProduits'])

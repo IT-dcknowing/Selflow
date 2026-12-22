@@ -43,7 +43,7 @@ class ProductionControleur extends Controller
             });
         }
 
-        $fiches = $query->latest()->paginate(15);
+        $fiches = $query->latest()->latest('id')->paginate(15)->withQueryString();
 
         return view('admin::production.fiches.index', compact('fiches'));
     }

@@ -19,25 +19,25 @@
 </div>
 
 {{-- Résumé solde --}}
-<div class="stats-grid" style="grid-template-columns: repeat(3,1fr); margin-bottom:22px;">
+<div class="stats-grid" data-tableau="totaux" style="grid-template-columns: repeat(3,1fr); margin-bottom:22px;">
     <div class="stat-card">
         <div class="stat-icon green"><i class="fas fa-arrow-down"></i></div>
         <div>
-            <div class="stat-value" style="color:var(--success)">{{ number_format($totalEntrees, 0, ',', ' ') }} F</div>
+            <div class="stat-value" style="color:var(--success)">@montant($totalEntrees) F</div>
             <div class="stat-label">Total encaissements</div>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon red"><i class="fas fa-arrow-up"></i></div>
         <div>
-            <div class="stat-value" style="color:var(--danger)">{{ number_format($totalSorties, 0, ',', ' ') }} F</div>
+            <div class="stat-value" style="color:var(--danger)">@montant($totalSorties) F</div>
             <div class="stat-label">Total décaissements</div>
         </div>
     </div>
     <div class="stat-card">
         <div class="stat-icon blue"><i class="fas fa-scale-balanced"></i></div>
         <div>
-            <div class="stat-value" style="{{ $soldeFinal >= 0 ? 'color:var(--success)' : 'color:var(--danger)' }}">{{ number_format($soldeFinal, 0, ',', ' ') }} F</div>
+            <div class="stat-value" style="{{ $soldeFinal >= 0 ? 'color:var(--success)' : 'color:var(--danger)' }}">@montant($soldeFinal) F</div>
             <div class="stat-label">Solde net</div>
         </div>
     </div>
@@ -48,7 +48,7 @@
         {{-- Point de Vente --}}
         <div class="form-group" style="margin-bottom:0;">
             <label class="form-label" style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--text-3); margin-bottom:6px;"><i class="fas fa-store"></i> Point de vente</label>
-            <select name="point_de_vente_id" class="form-control" style="padding:8px 12px; font-size:13px;" onchange="document.getElementById('formFiltreTresorerie').submit();" @if(Auth::user()->estCaissier()) disabled @endif>
+            <select name="point_de_vente_id" class="form-control" style="padding:8px 12px; font-size:13px;" @if(Auth::user()->estCaissier()) disabled @endif>
                 <option value="tous" {{ $pointDeVenteId === 'tous' ? 'selected' : '' }}>Tous les sites</option>
                 @foreach($pointsDeVente as $pdv)
                     <option value="{{ $pdv->id }}" {{ $pointDeVenteId == $pdv->id ? 'selected' : '' }}>{{ $pdv->nom }}</option>
@@ -62,7 +62,7 @@
         {{-- Mode de Paiement --}}
         <div class="form-group" style="margin-bottom:0;">
             <label class="form-label" style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--text-3); margin-bottom:6px;"><i class="fas fa-credit-card"></i> Moyen de Paiement</label>
-            <select name="mode_paiement" class="form-control" style="padding:8px 12px; font-size:13px;" onchange="document.getElementById('formFiltreTresorerie').submit();">
+            <select name="mode_paiement" class="form-control" style="padding:8px 12px; font-size:13px;">
                 <option value="">Tous</option>
                 @foreach($modesDisponibles as $m)
                     <option value="{{ $m }}" {{ request('mode_paiement') === $m ? 'selected' : '' }}>{{ $m }}</option>
@@ -73,7 +73,7 @@
         {{-- Moyen Bancaire / Banque --}}
         <div class="form-group" style="margin-bottom:0;">
             <label class="form-label" style="font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--text-3); margin-bottom:6px;"><i class="fas fa-bank"></i> Banque / Moyen bancaire</label>
-            <select name="moyen_bancaire" class="form-control" style="padding:8px 12px; font-size:13px;" onchange="document.getElementById('formFiltreTresorerie').submit();">
+            <select name="moyen_bancaire" class="form-control" style="padding:8px 12px; font-size:13px;">
                 <option value="">Toutes</option>
                 @foreach($moyensBancairesDisponibles as $mb)
                     <option value="{{ $mb }}" {{ request('moyen_bancaire') === $mb ? 'selected' : '' }}>{{ $mb }}</option>
@@ -84,13 +84,13 @@
         <button type="submit" class="btn btn-primary" style="padding: 10px; font-weight: 600; justify-content: center; border-radius: 8px;" title="Les filtres s'appliquent déjà automatiquement — utile uniquement si JavaScript est désactivé">
             <i class="fas fa-filter"></i> Filtrer
         </button>
-        <a href="{{ route('admin.tresorerie.journal') }}" class="btn btn-outline" style="padding: 10px; font-weight: 600; justify-content: center; border-radius: 8px;">
+        <a data-tableau-lien href="{{ route('admin.tresorerie.journal') }}" class="btn btn-outline" style="padding: 10px; font-weight: 600; justify-content: center; border-radius: 8px;">
             Réinitialiser
         </a>
     </form>
 </div>
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         @if($operations->isEmpty())
         <div style="padding:48px; text-align:center; color:var(--text-3);">
@@ -127,13 +127,13 @@
                     <td style="font-size:12px; color:var(--text-3);">{{ $op->pointDeVente->nom }}</td>
                     <td style="font-size:12px;">{{ $op->mode_paiement }}</td>
                     <td style="font-weight:700; color:var(--success);">
-                        {{ $op->montant_entree > 0 ? number_format($op->montant_entree, 0, ',', ' ') . ' F' : '—' }}
+                        {{ $op->montant_entree > 0 ? \App\Providers\AppServiceProvider::montant($op->montant_entree) . ' F' : '—' }}
                     </td>
                     <td style="font-weight:700; color:var(--danger);">
-                        {{ $op->montant_sortie > 0 ? number_format($op->montant_sortie, 0, ',', ' ') . ' F' : '—' }}
+                        {{ $op->montant_sortie > 0 ? \App\Providers\AppServiceProvider::montant($op->montant_sortie) . ' F' : '—' }}
                     </td>
                     <td style="font-weight:800; {{ $op->solde_resultat >= 0 ? 'color:var(--success)' : 'color:var(--danger)' }}">
-                        {{ number_format($op->solde_resultat, 0, ',', ' ') }} F
+                        @montant($op->solde_resultat) F
                     </td>
                     <td style="font-family:monospace; font-size:11px; color:var(--primary);">{{ $op->reference_document ?? '—' }}</td>
                 </tr>

@@ -13,6 +13,7 @@
     </form>
 </div>
 
+<div data-tableau="liste">
 <div class="card" style="padding:0; overflow-x:auto;">
     <table class="table" style="width:100%;">
         <thead><tr><th>Prestataire</th><th style="text-align:right;">Factures</th><th style="text-align:right;">Patients envoyés</th><th style="text-align:right;">Chiffre d'affaires</th><th style="text-align:right;">Reste à encaisser</th><th></th></tr></thead>
@@ -35,5 +36,6 @@
             <td style="text-align:right;">{{ number_format((float) $lignes->sum('chiffre'), 0, ',', ' ') }} F</td><td style="text-align:right;">{{ number_format((float) $lignes->sum('du_reste'), 0, ',', ' ') }} F</td><td></td></tr></tfoot>
         @endif
     </table>
+</div>
 </div>
 @endsection

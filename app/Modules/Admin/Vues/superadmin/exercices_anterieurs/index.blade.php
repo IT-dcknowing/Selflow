@@ -15,6 +15,7 @@
     @if(session('error'))<div class="alert alert-danger" style="margin-bottom:14px;">{{ session('error') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger" style="margin-bottom:14px;">{{ $errors->first() }}</div>@endif
 
+    <div data-tableau="liste">
     <div class="card" style="padding:0;overflow:hidden;">
         <table class="table" style="width:100%;">
             <thead>
@@ -84,5 +85,6 @@
         </table>
     </div>
     <div style="margin-top:12px;">{{ $demandes->links() }}</div>
+    </div>
 </div>
 @endsection

@@ -15,7 +15,7 @@
 </div>
 
 {{-- Onglets / Sections (Style Odoo) --}}
-<div style="display:flex; border-bottom:2px solid var(--border); margin-bottom:20px; gap:8px;">
+<div data-tableau="sections" style="display:flex; border-bottom:2px solid var(--border); margin-bottom:20px; gap:8px;">
     @php
         $sections = [
             'tous'        => ['label' => 'Tous les mouvements', 'icon' => 'fa-list'],
@@ -27,14 +27,14 @@
         ];
     @endphp
     @foreach($sections as $key => $sec)
-        <a href="{{ route('admin.stock.mouvements', ['section' => $key]) }}"
+        <a data-tableau-lien href="{{ route('admin.stock.mouvements', ['section' => $key]) }}"
            style="text-decoration:none; display:flex; align-items:center; gap:8px; padding:12px 20px; font-size:13px; font-weight:700; border-bottom:3px solid {{ $section === $key ? 'var(--primary)' : 'transparent' }}; color:{{ $section === $key ? 'var(--primary)' : 'var(--text-3)' }}; transition:all .2s;">
             <i class="fas {{ $sec['icon'] }}"></i> {{ $sec['label'] }}
         </a>
     @endforeach
 </div>
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         @if($mouvements->isEmpty())
         <div style="padding:48px; text-align:center; color:var(--text-3);">

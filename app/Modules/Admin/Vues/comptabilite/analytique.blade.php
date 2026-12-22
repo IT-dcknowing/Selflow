@@ -42,7 +42,7 @@
 <form method="GET" action="{{ route('admin.comptabilite.analytique') }}" style="margin-bottom:18px;">
     <div class="card" style="padding:14px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
         <label class="form-label" style="margin:0; font-weight:700;">Mois</label>
-        <select name="filtre_mois" class="form-control" style="width:auto;" onchange="this.form.submit()">
+        <select name="filtre_mois" class="form-control" style="width:auto;">
             <option value="tous">Tout l'exercice</option>
             @foreach(range(1, 12) as $numeroMois)
                 <option value="{{ $numeroMois }}"
@@ -58,6 +58,7 @@
 {{-- Une écriture sans site rend la comparaison incomplète. Le taire ferait que
      la somme des sites ne vaudrait pas le résultat de l'entreprise, sans que
      rien ne l'explique. --}}
+<div data-tableau="resultat">
 @if($orphelines)
     <div style="margin-bottom:18px; padding:14px 18px; background:#fffbeb; border:1px solid #fcd34d; border-radius:10px; color:#92400e;">
         <strong><i class="fas fa-triangle-exclamation"></i>
@@ -142,6 +143,7 @@
             @endif
         </table>
     </div>
+</div>
 </div>
 
 <p style="font-size:12px; color:var(--text-3); margin:12px 0 30px;">

@@ -13,9 +13,9 @@
         'clos'    => ['#f1f5f9', '#64748b'],
     ];
 @endphp
-<div style="display:flex; gap:4px; margin-bottom:16px; border-bottom:2px solid var(--border);">
+<div data-tableau="onglets" style="display:flex; gap:4px; margin-bottom:16px; border-bottom:2px solid var(--border);">
     @foreach(['devis' => ['fa-file-alt', 'Demandes de prix', $devis->total()], 'commandes' => ['fa-file-invoice', 'Commandes', $commandes->total()]] as $cle => [$icone, $libelle, $nombre])
-        <a href="{{ request()->fullUrlWithQuery(['tab' => $cle]) }}"
+        <a data-tableau-lien href="{{ request()->fullUrlWithQuery(['tab' => $cle]) }}"
            style="padding:10px 20px; font-weight:700; font-size:13px; text-decoration:none; border-bottom:3px solid {{ $tab === $cle ? 'var(--primary)' : 'transparent' }}; color:{{ $tab === $cle ? 'var(--primary)' : 'var(--text-2)' }}; display:inline-flex; align-items:center; gap:7px;">
             <i class="fas {{ $icone }}"></i> {{ $libelle }}
             <span style="background:{{ $tab === $cle ? 'var(--primary)' : 'var(--border)' }}; color:{{ $tab === $cle ? '#fff' : 'var(--text-2)' }}; border-radius:20px; padding:1px 8px; font-size:11px;">{{ $nombre }}</span>
@@ -23,7 +23,7 @@
     @endforeach
 </div>
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         <table>
             <thead>

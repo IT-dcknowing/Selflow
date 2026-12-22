@@ -80,6 +80,7 @@ class RejetFneControleur
             )
             ->orderByRaw("CASE statut WHEN 'ouvert' THEN 0 WHEN 'diagnostique' THEN 1 ELSE 2 END")
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate(25)
             // Sans quoi la page 2 revient sur la liste entière, et l'on croit
             // que le filtre a lâché.

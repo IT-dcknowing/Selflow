@@ -14,7 +14,8 @@
 @if($errors->any())<div class="alert alert-danger" style="margin-bottom:12px;">{{ $errors->first() }}</div>@endif
 <p style="font-size:12.5px; color:var(--text-3); margin:-4px 0 12px;">Le nom de l'entreprise, son e-mail de contact et l'adresse avec laquelle son responsable se connecte. Chaque modification est tracée.</p>
 
-@foreach($entreprises as $e)
+<div data-tableau="liste">
+@forelse($entreprises as $e)
     @php $resp = $responsables->get($e->id); @endphp
     <form method="POST" action="{{ route('superadmin.identites.enregistrer', $e) }}" class="card"
           style="padding:12px 14px; margin-bottom:10px; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; align-items:end;">
@@ -30,6 +31,9 @@
             @else<div style="font-size:12px; color:var(--text-3); padding:9px 0;">Aucun responsable</div>@endif</label>
         <button class="btn btn-primary btn-sm" style="height:38px;"><i class="fas fa-floppy-disk"></i> Enregistrer</button>
     </form>
-@endforeach
+@empty
+    <p class="card" style="padding:24px; text-align:center; color:var(--text-3);">Aucune entreprise ne correspond.</p>
+@endforelse
 {{ $entreprises->links() }}
+</div>
 @endsection

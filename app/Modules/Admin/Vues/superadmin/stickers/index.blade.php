@@ -12,10 +12,11 @@
         <strong>{{ $ouvertes }}</strong> demande{{ $ouvertes > 1 ? 's' : '' }} en cours.
     </div>
 
+    <div data-tableau="liste">
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-        <a href="{{ route('superadmin.stickers.index') }}" class="btn {{ $statut ? 'btn-outline' : 'btn-primary' }} btn-sm">Toutes</a>
+        <a data-tableau-lien href="{{ route('superadmin.stickers.index') }}" class="btn {{ $statut ? 'btn-outline' : 'btn-primary' }} btn-sm">Toutes</a>
         @foreach(Demande::STATUTS as $cle => $libelle)
-            <a href="{{ route('superadmin.stickers.index', ['statut' => $cle]) }}" class="btn {{ $statut === $cle ? 'btn-primary' : 'btn-outline' }} btn-sm">{{ $libelle }}</a>
+            <a data-tableau-lien href="{{ route('superadmin.stickers.index', ['statut' => $cle]) }}" class="btn {{ $statut === $cle ? 'btn-primary' : 'btn-outline' }} btn-sm">{{ $libelle }}</a>
         @endforeach
     </div>
 
@@ -101,6 +102,7 @@
         </table>
         <div style="padding:0 16px;">{{ $demandes->links() }}</div>
         @endif
+    </div>
     </div>
 </div>
 @endsection

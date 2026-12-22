@@ -151,10 +151,11 @@
         <strong>{{ $ouverts }}</strong> paiement{{ $ouverts > 1 ? 's' : '' }} à traiter.
     </div>
 
+    <div data-tableau="liste">
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-        <a href="{{ route('superadmin.paiements.index', ['vue' => 'paiements']) }}" class="btn {{ $statut ? 'btn-outline' : 'btn-primary' }} btn-sm">Tous</a>
+        <a data-tableau-lien href="{{ route('superadmin.paiements.index', ['vue' => 'paiements']) }}" class="btn {{ $statut ? 'btn-outline' : 'btn-primary' }} btn-sm">Tous</a>
         @foreach(Paiement::STATUTS as $cle => $libelle)
-            <a href="{{ route('superadmin.paiements.index', ['statut' => $cle]) }}" class="btn {{ $statut === $cle ? 'btn-primary' : 'btn-outline' }} btn-sm">{{ $libelle }}</a>
+            <a data-tableau-lien href="{{ route('superadmin.paiements.index', ['statut' => $cle]) }}" class="btn {{ $statut === $cle ? 'btn-primary' : 'btn-outline' }} btn-sm">{{ $libelle }}</a>
         @endforeach
     </div>
 
@@ -172,6 +173,7 @@
         </table>
         <div style="padding:0 16px;">{{ $paiements->links() }}</div>
         @endif
+    </div>
     </div>
 @endif
 </div>

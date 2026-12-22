@@ -145,7 +145,7 @@
 <form method="GET" class="ref-barre">
     <div class="form-group" style="margin-bottom:0;">
         <label>Catégorie</label>
-        <select name="categorie" class="form-control" onchange="this.form.submit()">
+        <select name="categorie" class="form-control">
             <option value="">Toutes ({{ $compteurs['profils'] }})</option>
             @foreach($categories as $categorie)
                 <option value="{{ $categorie->id }}" {{ request('categorie') == $categorie->id ? 'selected' : '' }}>
@@ -160,13 +160,16 @@
                placeholder="Nom ou code du profil…">
     </div>
     <button class="btn btn-primary"><i class="fas fa-magnifying-glass"></i> Filtrer</button>
+    <span data-tableau="effacer" style="display:contents;">
     @if(request()->hasAny(['categorie', 'recherche']))
-        <a href="{{ route('superadmin.referentiel.index') }}" class="btn btn-outline">
+        <a data-tableau-lien href="{{ route('superadmin.referentiel.index') }}" class="btn btn-outline">
             <i class="fas fa-rotate-left"></i> Réinitialiser
         </a>
     @endif
+    </span>
 </form>
 
+<div data-tableau="profils">
 <div class="cadre-defilant">
     <table class="ref-table">
         <thead>
@@ -206,5 +209,5 @@
         </tbody>
     </table>
 </div>
-
+</div>
 @endsection

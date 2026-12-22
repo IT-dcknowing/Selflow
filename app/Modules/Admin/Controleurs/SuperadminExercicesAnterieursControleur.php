@@ -22,7 +22,9 @@ class SuperadminExercicesAnterieursControleur
         $demandes = DemandeExercicesAnterieurs::with(['entreprise', 'demandeur'])
             ->orderByRaw("CASE WHEN statut = 'en_attente' THEN 0 ELSE 1 END")
             ->orderByDesc('created_at')
-            ->paginate(20);
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
 
         return view('admin::superadmin.exercices_anterieurs.index', compact('demandes'));
     }

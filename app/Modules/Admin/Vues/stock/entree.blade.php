@@ -42,7 +42,7 @@
 <form method="GET" action="{{ route('admin.stock.entree') }}" style="margin-bottom:18px;">
     <div class="card" style="padding:14px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; border-left:4px solid {{ $modeTous ? '#7c3aed' : ($couleursSites[$pointDeVenteId] ?? 'var(--border)') }};">
         <label class="form-label" style="margin:0; font-weight:700;"><i class="fas fa-store" style="color:var(--text-2);"></i> Vue des articles</label>
-        <select name="point_de_vente_id" id="filtreSiteEntree" class="form-control" style="width:auto; min-width:240px; font-weight:700; border-width:2px;" onchange="this.form.submit()">
+        <select name="point_de_vente_id" id="filtreSiteEntree" class="form-control" style="width:auto; min-width:240px; font-weight:700; border-width:2px;">
             <option value="" {{ $selectionSite === '' ? 'selected' : '' }}>Choisir un point de vente</option>
             <option value="tout" data-couleur="#7c3aed" style="color:#7c3aed; font-weight:700;" {{ $modeTous ? 'selected' : '' }}>TOUS LES POINTS DE VENTE</option>
             @foreach($pointsDeVente as $site)

@@ -135,10 +135,10 @@ function moisDuLot(v) {
 </div>
 
 {{-- Les programmations --}}
-<div class="card" style="padding:0; margin-bottom:16px; overflow-x:auto;">
+<div class="card" id="programmations" style="padding:0; margin-bottom:16px; overflow-x:auto;">
     <div style="padding:12px 16px; border-bottom:1px solid var(--border);">
         <form method="GET" style="display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
-            <strong style="align-self:center; margin-right:6px;">Programmations ({{ $programmations->count() }})</strong>
+            <strong data-tableau="nombre" style="align-self:center; margin-right:6px;">Programmations ({{ $programmations->count() }})</strong>
             <input type="search" name="q" value="{{ request('q') }}" class="form-control form-control-sm" placeholder="N°, {{ mb_strtolower($tiersLibelle) }}, libellé" style="width:200px;">
             <select name="frequence" class="form-control form-control-sm" style="width:160px;">
                 <option value="">Toutes fréquences</option>
@@ -152,10 +152,10 @@ function moisDuLot(v) {
             <label style="font-size:12px;">Prochaine du <input type="date" name="du" value="{{ request('du') }}" class="form-control form-control-sm" style="width:140px;"></label>
             <label style="font-size:12px;">au <input type="date" name="au" value="{{ request('au') }}" class="form-control form-control-sm" style="width:140px;"></label>
             <button class="btn btn-outline btn-sm"><i class="fas fa-magnifying-glass"></i> Filtrer</button>
-            @if(request()->hasAny(['q', 'frequence', 'statut', 'du', 'au']))<a href="{{ route($prefixe . '.recurrences') }}" class="btn btn-outline btn-sm">Effacer</a>@endif
+            <span data-tableau="effacer" style="display:contents;">@if(request()->hasAny(['q', 'frequence', 'statut', 'du', 'au']))<a data-tableau-lien href="{{ route($prefixe . '.recurrences') }}" class="btn btn-outline btn-sm">Effacer</a>@endif</span>
         </form>
     </div>
-    <table class="table" style="width:100%; font-size:13px;">
+    <table data-tableau="programmations" class="table" style="width:100%; font-size:13px;">
         <thead><tr>
             <th>Facture</th><th>{{ $tiersLibelle }}</th><th>Libellé</th><th>Fréquence</th><th>Prochaine</th><th>Dernière</th>
             <th style="text-align:right;">Créées</th><th>Statut</th><th></th>
@@ -228,7 +228,35 @@ function moisDuLot(v) {
 </div>
 
 <script>
+/*
+ * La liste ne porte que les trois cents dernières factures. Quand aucune ne
+ * correspond, la recherche se poursuit sur toutes les factures de l'entreprise
+ * (22/12/2026) ; effacer le mot rend la liste de départ.
+ */
+var piecesRecentes = null, minuteriePieces = null, demandePieces = 0;
 function filtrerPieces(texte) {
+    clearTimeout(minuteriePieces);
+    var moi = ++demandePieces, select = document.getElementById('choixPiece');
+    if (piecesRecentes === null) piecesRecentes = select.innerHTML;
+    else if (select.dataset.trouvees) { select.innerHTML = piecesRecentes; delete select.dataset.trouvees; }
+    var mot = (texte || '').trim();
+    if (montrerPieces(mot) || mot.length < 2 || !window.fetch) return;
+    minuteriePieces = setTimeout(function () {
+        var u = new URL(location.pathname, location.href);
+        u.searchParams.set('chercher_piece', mot);
+        fetch(u.href, { headers: { 'Accept': 'text/html', @json(\App\Http\Middleware\EntetesDesTableaux::ENTETE): '1' }, credentials: 'same-origin' })
+            .then(function (r) { if (!r.ok) throw new Error('pieces'); return r.text(); })
+            .then(function (html) {
+                var neuf = new DOMParser().parseFromString(html, 'text/html').getElementById('choixPiece');
+                if (moi !== demandePieces || !neuf) return;
+                select.innerHTML = neuf.innerHTML;
+                select.dataset.trouvees = '1';
+                if (select.options.length > 1) select.selectedIndex = 1;
+            })
+            .catch(function () {});
+    }, 400);
+}
+function montrerPieces(texte) {
     var t = (texte || '').toLowerCase().trim();
     var select = document.getElementById('choixPiece');
     var premier = null;
@@ -239,6 +267,7 @@ function filtrerPieces(texte) {
         if (visible && !premier) premier = o;
     });
     if (t && premier && (select.selectedOptions[0] || {}).hidden !== false) select.value = premier.value;
+    return !t || premier !== null;
 }
 </script>
 @endsection

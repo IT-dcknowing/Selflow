@@ -44,13 +44,14 @@ class B2bControleur extends Controller
 
         $baseQuery = B2bNegotiation::with(['entrepriseFournisseur'])
             ->where('entreprise_client_id', $entrepriseId)
-            ->latest();
+            ->latest()
+            ->latest('id');
 
         // Devis demandés
-        $devis = (clone $baseQuery)->where('type_demande', 'rfq')->paginate(15, ['*'], 'page_devis');
+        $devis = (clone $baseQuery)->where('type_demande', 'rfq')->paginate(15, ['*'], 'page_devis')->withQueryString();
 
         // Commandes demandées
-        $commandes = (clone $baseQuery)->where('type_demande', 'commande')->paginate(15, ['*'], 'page_cmd');
+        $commandes = (clone $baseQuery)->where('type_demande', 'commande')->paginate(15, ['*'], 'page_cmd')->withQueryString();
 
         $negociations = $tab === 'commandes' ? $commandes : $devis;
 
@@ -74,13 +75,14 @@ class B2bControleur extends Controller
 
         $baseQuery = B2bNegotiation::with(['entrepriseClient'])
             ->where('entreprise_fournisseur_id', $entrepriseId)
-            ->latest();
+            ->latest()
+            ->latest('id');
 
         // Devis reçus (RFQ = type_demande rfq ou statut RFQ)
-        $devis = (clone $baseQuery)->where('type_demande', 'rfq')->paginate(15, ['*'], 'page_devis');
+        $devis = (clone $baseQuery)->where('type_demande', 'rfq')->paginate(15, ['*'], 'page_devis')->withQueryString();
 
         // Bons de commande reçus
-        $commandes = (clone $baseQuery)->where('type_demande', 'commande')->paginate(15, ['*'], 'page_cmd');
+        $commandes = (clone $baseQuery)->where('type_demande', 'commande')->paginate(15, ['*'], 'page_cmd')->withQueryString();
 
         // Rétro-compat : $negociations pointe sur la collection active
         $negociations = $tab === 'commandes' ? $commandes : $devis;

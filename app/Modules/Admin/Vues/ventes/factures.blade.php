@@ -47,15 +47,9 @@
     @endif
 </div>
 
-@include('admin::partials.kpi-factures', ['kpiFactures' => $kpiFactures ?? []])
+<div data-tableau="kpi">@include('admin::partials.kpi-factures', ['kpiFactures' => $kpiFactures ?? []])</div>
 
-@if($etapeActive === 'Facture' && $type !== 'avoir' && ($facturesFnePortail ?? collect())->isNotEmpty())
-@php
-    // Forme bloc : la forme courte, sur une ligne, avalait le bloc suivant
-    // de la vue, et `$statutsFiltre` n'était plus défini (panne du 23/11/2026).
-    $aIntegrer = $facturesFnePortail->filter(fn ($document) => !$document->vente_locale)->count();
-@endphp
-@if($aIntegrer > 0)
+@if(($aIntegrer ?? 0) > 0)
 {{-- Les factures du portail ne sont plus un registre à part (23/11/2026) :
      intégrées, ce sont des ventes de la liste, normalisées. --}}
 <div style="margin:16px 0; padding:12px 16px; border:1px solid #bfdbfe; border-radius:10px; background:#eff6ff; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
@@ -63,7 +57,6 @@
         <strong>{{ $aIntegrer }} facture(s) émise(s) sur le portail FNE</strong> attendent d'être intégrées dans Selflow.</span>
     <a href="{{ route('admin.ventes.portail_fne.index') }}" class="btn btn-primary btn-sm">Intégrer</a>
 </div>
-@endif
 @endif
 
 {{-- Onglets du workflow vente --}}
@@ -171,9 +164,9 @@
             'facture'        => ['label' => 'Facturé',       'icon' => 'fa-file-invoice'],
         ];
     @endphp
-    <div style="display:flex; gap:8px; margin-bottom:15px; flex-wrap:wrap;">
+    <div data-tableau="statuts" style="display:flex; gap:8px; margin-bottom:15px; flex-wrap:wrap;">
         @foreach($statutsFiltre as $val => $info)
-        <a href="{{ route($routeBase, ['etape' => 'Bon de livraison'] + ($val ? ['statut' => $val] : [])) }}"
+        <a data-tableau-lien href="{{ route($routeBase, ['etape' => 'Bon de livraison'] + ($val ? ['statut' => $val] : [])) }}"
            style="display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:8px; text-decoration:none; font-weight:600; font-size:13px; transition:all .15s;
                   {{ $subStatut === ($val ?: null) || (!$subStatut && !$val) ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:0.5px solid var(--border);' }}">
             <i class="fas {{ $info['icon'] }}"></i> {{ $info['label'] }}
@@ -190,14 +183,13 @@
 
     <div class="form-group" style="margin-bottom:0; flex:1; min-width:200px;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Recherche</label>
-        <input type="text" name="recherche" value="{{ request('recherche') }}" class="form-control" placeholder="N° facture, N° FNE, client..."
-               title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formFiltreVentes').submit(); }">
+        <input type="text" name="recherche" value="{{ request('recherche') }}" class="form-control" placeholder="N° facture, N° FNE, client...">
     </div>
     @if($etapeActive === 'Facture')
     @if($gestionApporteurs ?? false)
     <div class="form-group" style="margin-bottom:0;min-width:190px;">
         <label class="form-label" style="font-size:11px;text-transform:uppercase;font-weight:700;color:var(--text-3);margin-bottom:4px;display:block;">Prestataire externe</label>
-        <select name="apporteur_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
+        <select name="apporteur_filtre" class="form-control">
             <option value="">Tous les prestataires</option>
             @foreach($apporteurs as $apporteur)
             <option value="{{ $apporteur->id }}" {{ (string)request('apporteur_filtre') === (string)$apporteur->id ? 'selected' : '' }}>{{ $apporteur->nom }}</option>
@@ -207,7 +199,7 @@
     @endif
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut</label>
-        <select name="statut_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
+        <select name="statut_filtre" class="form-control">
             <option value="">Tous</option>
             @foreach(request('type') === 'avoir' ? [\App\Modules\Admin\Modeles\Vente::STATUT_AVOIR] : ['Payé', 'Avance', 'Crédit'] as $s)
                 <option value="{{ $s }}" {{ request('statut_filtre') === $s ? 'selected' : '' }}>{{ $s }}</option>
@@ -216,7 +208,7 @@
     </div>
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut DGI</label>
-        <select name="dgi_filtre" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
+        <select name="dgi_filtre" class="form-control">
             <option value="">Tous</option>
             <option value="oui" {{ request('dgi_filtre') === 'oui' ? 'selected' : '' }}>Normalisée (DGI)</option>
             <option value="non" {{ request('dgi_filtre') === 'non' ? 'selected' : '' }}>Non normalisée</option>
@@ -225,22 +217,19 @@
     @endif
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Du</label>
-        <input type="date" name="date_debut" value="{{ request('date_debut') }}" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
+        <input type="date" name="date_debut" value="{{ request('date_debut') }}" class="form-control">
     </div>
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Au</label>
-        <input type="date" name="date_fin" value="{{ request('date_fin') }}" class="form-control" onchange="document.getElementById('formFiltreVentes').submit();">
+        <input type="date" name="date_fin" value="{{ request('date_fin') }}" class="form-control">
     </div>
+    <span data-tableau="effacer" style="display:contents;">
     @if(request('recherche') || request('statut_filtre') || request('dgi_filtre') || request('apporteur_filtre') || request('date_debut') || request('date_fin'))
-        <a href="{{ route($routeBase, array_filter(['etape' => $etapeActive, 'type' => $type, 'archives' => $voirArchives ? '1' : null])) }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i> Effacer</a>
+        <a data-tableau-lien href="{{ route($routeBase, array_filter(['etape' => $etapeActive, 'type' => $type, 'archives' => $voirArchives ? '1' : null])) }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i> Effacer</a>
     @endif
+    </span>
+    <noscript><button type="submit" class="btn btn-outline"><i class="fas fa-filter"></i> Filtrer</button></noscript>
 </form>
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const champ = document.querySelector('#formFiltreVentes input[name="recherche"]');
-        if (champ && champ.value) { champ.focus(); champ.setSelectionRange(champ.value.length, champ.value.length); }
-    });
-</script>
 @endif
 
 @php
@@ -301,7 +290,7 @@
             </button>
         </div>
     @endif
-    <div class="table-wrap">
+    <div class="table-wrap" data-tableau="liste">
         @if($estBL)
         {{-- =========== TABLE BONS DE LIVRAISON =========== --}}
         @if($ventes->isEmpty())
@@ -926,16 +915,30 @@
         @endif
         {{-- Fin de @else : section Ventes (Devis / BC / Facture) --}}
         @endif
+        @if(!$estBL && $ventes->isNotEmpty() && \App\Support\Structure::aTable('normalisations_robot') && \App\Modules\Admin\Modeles\NormalisationRobot::whereIn('vente_id', $ventes->pluck('id'))->where('statut', 'en_attente')->exists())
+        <span id="robot-en-attente" hidden></span>
+        @endif
     </div>
 </div>
 
-@if(isset($ventes) && \App\Support\Structure::aTable('normalisations_robot') && \App\Modules\Admin\Modeles\NormalisationRobot::whereIn('vente_id', $ventes->pluck('id'))->where('statut', 'en_attente')->exists())
 <script>
 // Une pièce est chez le robot : la liste se relit toute seule jusqu'à sa
 // réponse (02/12/2026 — il fallait recharger à la main, parfois longtemps).
-setTimeout(() => { if (!document.querySelector('.modal.open, [style*="display: flex"]')) location.reload(); }, 15000);
+// Depuis le 22/12/2026, seul le tableau se relit, et jamais pendant qu'une
+// fenêtre est ouverte ou que des factures sont cochées.
+let relectureRobot = null;
+function relireSiLeRobotTravaille() {
+    clearTimeout(relectureRobot);
+    if (!document.getElementById('robot-en-attente')) return;
+    relectureRobot = setTimeout(() => {
+        const occupe = document.querySelector('.modal.open, .modal-overlay.open, .modal-overlay[style*="flex"], .modal-backdrop[style*="flex"], #modal-annulation[style*="flex"], #carte-liste-ventes .sale-checkbox:checked');
+        if (occupe) { relireSiLeRobotTravaille(); return; }
+        window.selflowTableaux.aller(location.href, { historique: 'replace' });
+    }, 15000);
+}
+document.addEventListener('DOMContentLoaded', relireSiLeRobotTravaille);
+document.addEventListener('selflow:tableau', relireSiLeRobotTravaille);
 </script>
-@endif
 <script>
 function basculerListePleine(forcer) {
     const carte = document.getElementById('carte-liste-ventes');
@@ -1738,6 +1741,9 @@ function updateSelectedSalesCount() {
     btn.disabled = selectedSalesIds.length === 0;
 }
 
+// Un tableau remplacé (page, filtre) repart sans aucune facture cochée.
+document.addEventListener('selflow:tableau', updateSelectedSalesCount);
+
 function selectFirst15NonNormalized() {
     document.querySelectorAll('.sale-checkbox').forEach(cb => cb.checked = false);
     
@@ -2143,14 +2149,15 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
 </div>
 <script>
-document.querySelectorAll('.btn-encaisser').forEach(function (b) {
-    b.addEventListener('click', function () {
+// Un seul écouteur pour la page : les lignes changent sans rechargement.
+document.addEventListener('click', function (e) {
+        var b = e.target.closest('.btn-encaisser');
+        if (!b) return;
         document.getElementById('encaisserClient').value = b.dataset.client;
         document.getElementById('encaisserNumero').value = b.dataset.numero;
         document.getElementById('encaisserMontant').value = b.dataset.montant || '';
         document.getElementById('encaisserLibelle').textContent = 'Facture ' + b.dataset.numero + (b.dataset.nom ? ' · ' + b.dataset.nom : '');
         document.getElementById('modalEncaisser').classList.add('open');
-    });
 });
 </script>
 @endif
