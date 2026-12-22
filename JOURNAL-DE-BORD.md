@@ -13194,4 +13194,4 @@ Règle du propriétaire (22/12/2026), qui remplace le choix à la main dès qu'i
 - **La raison** s'affiche sous le point de vente dans « Factures FNE à intégrer » et reste dans la note de la pièce intégrée.
 - **Achats déjà intégrés : non touchés.** `php artisan portail-fne:sites-des-achats [entreprise]` (lecture seule) dit où iraient les pièces en attente, combien d'achats intégrés la règle mettrait ailleurs, et montre ce que les fournisseurs écrivent dans leurs textes libres.
 - Aucune migration. FNE gelée : `FneService` et consorts non touchés.
-- Tests : `PointDeVenteDesAchatsFneTest`.
+- Tests : `PointDeVenteDesAchatsFneTest` (16). Suite complète passée sur GitHub par un contrôle temporaire, retiré ensuite : 2 389 tests, 207 échecs, exactement les mêmes que sur `main` (f0e9384f, 2 373 tests) ; aucun nouvel échec.
