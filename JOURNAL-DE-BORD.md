@@ -13195,3 +13195,19 @@ Règle du propriétaire (22/12/2026), qui remplace le choix à la main dès qu'i
 - **Achats déjà intégrés : non touchés.** `php artisan portail-fne:sites-des-achats [entreprise]` (lecture seule) dit où iraient les pièces en attente, combien d'achats intégrés la règle mettrait ailleurs, et montre ce que les fournisseurs écrivent dans leurs textes libres.
 - Aucune migration. FNE gelée : `FneService` et consorts non touchés.
 - Tests : `PointDeVenteDesAchatsFneTest` (16). Suite complète passée sur GitHub par un contrôle temporaire, retiré ensuite : 2 389 tests, 207 échecs, exactement les mêmes que sur `main` (f0e9384f, 2 373 tests) ; aucun nouvel échec.
+
+## 22/12/2026 — Le courriel des nouvelles factures FNE (branche `mail-des-factures-fne-recues`)
+
+Demande du propriétaire (22/12/2026) : les administrateurs reçoivent un mail quand des factures FNE sont récupérées, avec leur nombre, aux heures de la récupération ; rien de nouveau, pas de mail ; pas de mail pour les anciennes factures. Avant ce lot, seule la notification dans l'application existait (`PortailFneNotificationService`, inchangée).
+
+- **Un courriel par entreprise et par passage** du robot (`PORTAIL_FNE_PASSAGES`, 01:00, 13:00 et 20:00 par défaut), dès que ses relevés sont finis et rangés ; au bout de quatre heures, on n'attend plus un robot en panne. Ce qui arrive entre deux passages (« Actualiser ») attend le passage suivant.
+- **Contenu** : le nombre de factures d'achat, de vente, d'avoirs reçus et émis. Ni montant, ni fournisseur, ni numéro. Nouveau dessin des courriels.
+- **Ce qui ne compte pas** : une facture datée d'avant le premier relevé de factures de l'entreprise (le moment où sa FNE a été branchée sur Selflow, plutôt que la création de l'entreprise, qui peut la précéder de plusieurs mois) ; les ventes établies dans Selflow ; nos propres bordereaux d'achat ; les pièces mises de côté.
+- **Destinataires** : les administrateurs actifs de l'entreprise (rôle `admin`) et ceux qu'un groupe d'entreprises autorise à y entrer, un courriel par entreprise. Ni administrateur secondaire, ni responsable de point de vente, ni caissier, ni superadministrateur.
+- **Jamais deux fois** : `portail_fne_annonces` (entreprise et passage, clé unique) et `courriel_annonce_le` sur chaque pièce, écrits avant l'envoi. Aucun courriel parti : les pièces sont annoncées au passage suivant. L'annonce est une tâche à part : un envoi raté ne touche pas la récupération.
+- **Éteint par défaut** : `PORTAIL_FNE_COURRIELS=true` dans le `.env` de la production l'allume. Même allumé, rien ne part si `APP_URL` est celle d'une copie de test (`selflow-dev…`). Éteint, les passages sont marqués sans envoi : allumer plus tard n'annonce pas le retard.
+- **Migration** `2026_12_22_000001_annonces_des_factures_fne_par_courriel` : elle marque aussi tout ce qui est déjà en base comme annoncé. Sans elle, la tâche ne fait rien.
+- Commande `portail-fne:annoncer` : `--constat` (qui recevrait quoi, lecture seule), `--essai=adresse` (un exemple, à cette seule adresse).
+- Le passage dépend du planificateur (`schedule:run` dans la crontab, lot 218) : sans lui, ni passage ni courriel.
+- FNE gelée : `FneService` et consorts non touchés.
+- Tests : `AnnonceFacturesFneTest` (13), sans envoi réel. Suite complète passée sur GitHub par un contrôle temporaire, retiré ensuite : 2 402 tests, 206 échecs, exactement les mêmes que sur `main` (2 389 tests) ; aucun nouvel échec.
