@@ -1140,7 +1140,7 @@ class FneDashboardControleur
 
                 return [
                     'id' => $a->id,
-                    'type_doc' => $a->type_facture === 'avoir' ? 'Facture Avoir' : ($a->type_facture === 'bapa' ? 'BAPA' : 'Facture'),
+                    'type_doc' => $a->type_facture === 'avoir' ? 'Avoir fournisseur' : ($a->type_facture === 'bapa' ? 'BAPA' : 'Facture'),
                     'is_recu' => false,
                     'num_piece' => $a->numero_facture,
                     // Le numéro que la DGI détient prime sur celui que Selflow a

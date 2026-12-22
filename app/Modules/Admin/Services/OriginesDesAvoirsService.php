@@ -348,7 +348,7 @@ class OriginesDesAvoirsService
             return;
         }
 
-        app(IntegrationPortailEnArrierePlan::class)->demander($entreprise, (int) ($etat['utilisateur'] ?? 0), (bool) ($etat['reconnus'] ?? false));
+        app(IntegrationPortailEnArrierePlan::class)->demander($entreprise, (int) ($etat['utilisateur'] ?? 0), (bool) ($etat['reconnus'] ?? false), $etat['nature'] ?? null);
         ArtisanEnArrierePlan::lancer('integration-portail', ['portail-fne:integrer-demandes --secondes=1200'], 21);
     }
 }
