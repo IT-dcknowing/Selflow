@@ -294,7 +294,8 @@ class IntegrationFacturePortailService
         });
 
         // Une pièce reçue suit la règle du 22/12/2026 : site unique, point de
-        // livraison lu sur la facture, sinon siège.
+        // livraison lu sur la facture, sinon c'est l'utilisateur qui choisit.
+        // Le siège n'est alors qu'une proposition.
         $nomSite = $estAchat ? '' : (string) ($brut['clientPointOfSale'] ?? '');
         $siteAchat = $estAchat ? $this->siteDeLAchat($facture, $entreprise, $nature === self::AVOIR_ACHAT) : null;
 
@@ -347,6 +348,100 @@ class IntegrationFacturePortailService
 
         return app(SiteDUneFactureRecueService::class)
             ->decider($sites, $brut, $facture->lignes->pluck('designation')->all(), (string) $entreprise->nom);
+    }
+
+    /**
+     * Les pièces reçues en attente dont le point de vente n'est pas sûr, pour
+     * la fenêtre ouverte à l'intégration (22/12/2026) : toutes, et non celles
+     * de la page. Rangées par lieu lu sur la facture, sinon par fournisseur :
+     * un seul choix vaut pour les 62 factures livrées à « ANGRE 8ème ».
+     *
+     * Un avoir dont la facture d'origine est dans Selflow, ou attend elle
+     * aussi, n'y figure pas : il suivra sa facture.
+     *
+     * @return array<int, array{libelle: string, livraison: bool, proposition: int|null, pieces: array<int, array<string, mixed>>}>
+     */
+    public function sitesAChoisir(Entreprise $entreprise, bool $reconnus = false): array
+    {
+        if ($this->sites($entreprise)->count() < 2) {
+            return [];
+        }
+
+        $recues = $this->enAttente($entreprise, false)
+            ->filter(fn ($f) => $f->liste_portail === 'received' && ! $f->point_de_vente_id)->values();
+        if ($reconnus) {
+            $recues = $this->filtrerReconnus($entreprise, $recues);
+        }
+        $references = $recues->pluck('reference')->filter()->flip();
+        $regle = app(SiteDUneFactureRecueService::class);
+
+        $groupes = [];
+        foreach ($recues->pluck('id')->chunk(200) as $ids) {
+            foreach (PortailFneFactureRecue::with('lignes')->whereIn('id', $ids->all())->orderBy('date_facture')->orderBy('id')->get() as $piece) {
+                $estAvoir = $piece->subtype === 'refund';
+                $brut = (array) ($piece->contenu_brut ?? []);
+                if ($estAvoir && isset($references[trim((string) ($brut['parentReference'] ?? ''))])) {
+                    continue;
+                }
+                $avis = $this->siteDeLAchat($piece, $entreprise, $estAvoir);
+                if (! SiteDUneFactureRecueService::aChoisir($avis['code'])) {
+                    continue;
+                }
+
+                $lieux = $regle->livraisons($brut, $piece->lignes->pluck('designation')->all());
+                $fournisseur = trim((string) $piece->emetteur_nom) ?: 'Fournisseur';
+                $libelle = $lieux !== [] ? implode(' / ', $lieux) : $fournisseur;
+                $cle = ($lieux !== [] ? 'l:' : 'f:') . self::cle($libelle);
+                $groupes[$cle] ??= ['libelle' => $libelle, 'livraison' => $lieux !== [], 'proposition' => $avis['site']?->id, 'pieces' => []];
+                $groupes[$cle]['pieces'][] = [
+                    'id'          => (int) $piece->id,
+                    'reference'   => (string) $piece->reference,
+                    'fournisseur' => $fournisseur,
+                    'date'        => $piece->date_facture?->format('d/m/Y') ?? '',
+                    'ttc'         => $piece->totaux()['ttc'],
+                    'avoir'       => $estAvoir,
+                ];
+            }
+        }
+
+        // Les lieux lus d'abord, puis les plus gros groupes.
+        $groupes = array_values($groupes);
+        usort($groupes, fn ($a, $b) => [$b['livraison'], count($b['pieces'])] <=> [$a['livraison'], count($a['pieces'])]);
+
+        return $groupes;
+    }
+
+    /**
+     * Range des pièces en attente sous le point de vente choisi par
+     * l'utilisateur. Rien n'est intégré ici : la pièce garde la décision.
+     *
+     * @param  array<int, array{point_de_vente_id: int, factures: array<int, int>}>  $affectations
+     */
+    public function affecterLesSites(Entreprise $entreprise, array $affectations): int
+    {
+        $sites = $this->sites($entreprise)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        foreach ($affectations as $a) {
+            if (! in_array((int) $a['point_de_vente_id'], $sites, true)) {
+                throw new \DomainException("Ce point de vente n'existe pas dans votre entreprise.");
+            }
+        }
+
+        return DB::transaction(function () use ($entreprise, $affectations) {
+            $n = 0;
+            foreach ($affectations as $a) {
+                foreach (array_chunk(array_map('intval', $a['factures']), 500) as $ids) {
+                    // Une pièce déjà devenue un achat ne bouge pas.
+                    $n += PortailFneFactureRecue::query()
+                        ->where('entreprise_id', $entreprise->id)
+                        ->where('liste_portail', 'received')
+                        ->whereNull('achat_id')
+                        ->whereIn('id', $ids)
+                        ->update(['point_de_vente_id' => (int) $a['point_de_vente_id']]);
+                }
+            }
+
+            return $n;
+        });
     }
 
     /**
@@ -700,7 +795,10 @@ class IntegrationFacturePortailService
         $this->appartient($facture, $entreprise);
         $proposition = $this->proposer($facture, $entreprise);
 
-        $pdvId = (int) ($choix['point_de_vente_id'] ?? $proposition['point_de_vente']?->id ?? 0);
+        // Le siège proposé n'est pas un choix : sans décision de l'utilisateur,
+        // la pièce l'attend (22/12/2026).
+        $incertain = SiteDUneFactureRecueService::aChoisir($proposition['code_point_de_vente']);
+        $pdvId = (int) ($choix['point_de_vente_id'] ?? ($incertain ? 0 : $proposition['point_de_vente']?->id) ?? 0);
         $pdv = PointDeVente::where('entreprise_id', $entreprise->id)->find($pdvId);
 
         $parent = null;
@@ -714,8 +812,8 @@ class IntegrationFacturePortailService
             // Sans facture d'origine dans Selflow, le relevé ou le portail,
             // l'avoir s'intègre seul au point de vente de la pièce, contre le
             // compte du fournisseur : le dernier recours (16/12/2026).
-            // La règle du siège ne sépare pas un avoir de sa facture : sauf
-            // point de vente changé à la main, il va où est sa facture.
+            // La proposition du siège ne sépare pas un avoir de sa facture :
+            // sauf point de vente changé à la main, il va où est sa facture.
             if ($parent && ($pdvId === 0 || ($pdvId === (int) $proposition['point_de_vente']?->id
                 && $proposition['code_point_de_vente'] !== SiteDUneFactureRecueService::CHOISI))) {
                 $pdv = $parent->pointDeVente ?? $pdv;
@@ -728,7 +826,7 @@ class IntegrationFacturePortailService
 
         // La raison reste sur la pièce : on sait, après coup, pourquoi elle est là.
         $raisonSite = match (true) {
-            (int) $pdv->id === (int) $proposition['point_de_vente']?->id => $proposition['raison_point_de_vente'],
+            ! $incertain && (int) $pdv->id === (int) $proposition['point_de_vente']?->id => $proposition['raison_point_de_vente'],
             $parent && (int) $pdv->id === (int) $parent->point_de_vente_id => "celui de la facture d'origine {$proposition['origine']}",
             default => 'choisi à la main',
         };
