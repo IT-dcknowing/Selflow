@@ -293,18 +293,17 @@ class IntegrationFacturePortailService
             ];
         });
 
-        // Une pièce reçue ne dit pas lequel de nos sites l'a reçue : à choisir,
-        // sauf si l'entreprise n'en a qu'un.
+        // Une pièce reçue suit la règle du 22/12/2026 : site unique, point de
+        // livraison lu sur la facture, sinon siège.
         $nomSite = $estAchat ? '' : (string) ($brut['clientPointOfSale'] ?? '');
-        // Le site déjà posé sur une pièce reçue (par le relevé, quand
-        // l'entreprise n'en a qu'un, ou à la main) vaut décision (16/12/2026).
-        $siteDeLaPiece = $estAchat && $facture->point_de_vente_id
-            ? $this->sites($entreprise)->firstWhere('id', (int) $facture->point_de_vente_id)
-            : null;
+        $siteAchat = $estAchat ? $this->siteDeLAchat($facture, $entreprise, $nature === self::AVOIR_ACHAT) : null;
 
         return [
             'nature'         => $nature,
-            'point_de_vente' => $siteDeLaPiece ?? $this->pointDeVentePour($entreprise, $nomSite),
+            'point_de_vente' => $estAchat ? $siteAchat['site'] : $this->pointDeVentePour($entreprise, $nomSite),
+            // Pourquoi ce point de vente, pour une pièce reçue (22/12/2026).
+            'raison_point_de_vente' => $siteAchat['raison'] ?? null,
+            'code_point_de_vente'   => $siteAchat['code'] ?? null,
             'nom_point_de_vente' => $nomSite,
             'client'         => $estAchat ? null : (trim((string) ($brut['clientNcc'] ?? '')) === '' ? null : $this->clientPour($entreprise, $brut)),
             'client_divers'  => !$estAchat && trim((string) ($brut['clientNcc'] ?? '')) === '',
@@ -317,6 +316,37 @@ class IntegrationFacturePortailService
             'reconnu_ncc'    => $this->tiersReconnuParNcc($entreprise, $facture, $estAchat),
             'lignes'         => $lignes,
         ];
+    }
+
+    /**
+     * Le point de vente d'une pièce reçue, et pourquoi (règle du 22/12/2026,
+     * `SiteDUneFactureRecueService`). Passent avant la règle : le site déjà
+     * posé sur la pièce (par le relevé quand l'entreprise n'en a qu'un, ou à
+     * la main, 16/12/2026), et, pour un avoir, celui de sa facture d'origine.
+     *
+     * @return array{site: PointDeVente|null, code: string, raison: string}
+     */
+    public function siteDeLAchat(PortailFneFactureRecue $facture, Entreprise $entreprise, bool $estAvoir = false): array
+    {
+        $sites = $this->sites($entreprise);
+        $pose = $facture->point_de_vente_id ? $sites->firstWhere('id', (int) $facture->point_de_vente_id) : null;
+        if ($pose && $sites->count() > 1) {
+            return ['site' => $pose, 'code' => SiteDUneFactureRecueService::CHOISI, 'raison' => 'déjà affectée à ce point de vente'];
+        }
+
+        $brut = (array) ($facture->contenu_brut ?? []);
+        $origine = $estAvoir ? trim((string) ($brut['parentReference'] ?? '')) : '';
+        if ($origine !== '' && $sites->count() > 1) {
+            $parent = Achat::query()->where('numero_facture_fournisseur', $origine)
+                ->whereIn('point_de_vente_id', $sites->pluck('id'))->first(['id', 'point_de_vente_id']);
+            if ($parent) {
+                return ['site' => $sites->firstWhere('id', (int) $parent->point_de_vente_id),
+                    'code' => SiteDUneFactureRecueService::ORIGINE, 'raison' => "celui de la facture d'origine {$origine}"];
+            }
+        }
+
+        return app(SiteDUneFactureRecueService::class)
+            ->decider($sites, $brut, $facture->lignes->pluck('designation')->all(), (string) $entreprise->nom);
     }
 
     /**
@@ -684,16 +714,28 @@ class IntegrationFacturePortailService
             // Sans facture d'origine dans Selflow, le relevé ou le portail,
             // l'avoir s'intègre seul au point de vente de la pièce, contre le
             // compte du fournisseur : le dernier recours (16/12/2026).
-            $pdv = $pdv ?? $parent?->pointDeVente;
+            // La règle du siège ne sépare pas un avoir de sa facture : sauf
+            // point de vente changé à la main, il va où est sa facture.
+            if ($parent && ($pdvId === 0 || ($pdvId === (int) $proposition['point_de_vente']?->id
+                && $proposition['code_point_de_vente'] !== SiteDUneFactureRecueService::CHOISI))) {
+                $pdv = $parent->pointDeVente ?? $pdv;
+            }
         }
 
         if (!$pdv) {
-            throw new \DomainException("Choisissez le point de vente qui a reçu la pièce {$facture->reference}.");
+            throw new \DomainException("Choisissez le point de vente qui a reçu la pièce {$facture->reference} : {$proposition['raison_point_de_vente']}.");
         }
+
+        // La raison reste sur la pièce : on sait, après coup, pourquoi elle est là.
+        $raisonSite = match (true) {
+            (int) $pdv->id === (int) $proposition['point_de_vente']?->id => $proposition['raison_point_de_vente'],
+            $parent && (int) $pdv->id === (int) $parent->point_de_vente_id => "celui de la facture d'origine {$proposition['origine']}",
+            default => 'choisi à la main',
+        };
 
         // L'achat naît rattaché à sa pièce : pas de rapprochement de toute
         // l'entreprise à chaque achat (16/12/2026).
-        return Achat::sansRapprochementAutomatique(fn () => DB::transaction(function () use ($facture, $entreprise, $utilisateurId, $choix, $proposition, $pdv, $parent, $estAvoir) {
+        return Achat::sansRapprochementAutomatique(fn () => DB::transaction(function () use ($facture, $entreprise, $utilisateurId, $choix, $proposition, $pdv, $parent, $estAvoir, $raisonSite) {
             $facture = $this->verrouiller($facture);
             if (Achat::where('numero_facture_fournisseur', $facture->reference)
                 ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))->exists()) {
@@ -789,9 +831,10 @@ class IntegrationFacturePortailService
             $facture->update([
                 'achat_id'             => $achat->id,
                 'statut_rapprochement' => PortailFneFactureRecue::RAPPROCHEE,
-                'note_rapprochement'   => $estAvoir && ! $parent
+                'note_rapprochement'   => ($estAvoir && ! $parent
                     ? "Intégrée comme {$numero}, avoir de la facture " . ($proposition['origine'] ?: 'inconnue') . ', ' . $this->sansSonOrigine() . '.'
-                    : "Intégrée comme {$numero}.",
+                    : "Intégrée comme {$numero}.")
+                    . " Point de vente {$pdv->nom} : {$raisonSite}.",
                 'point_de_vente_id'    => $pdv->id,
             ]);
 

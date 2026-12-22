@@ -13178,3 +13178,20 @@ LA GLOIRE DISTRIBUTION 2 (enregistrée « GLOIRE DISTRIBUSTION SARL 2 », entrep
 - Compte ouvert par un tiers (superadministrateur, responsable) : « Votre accès à Selflow est prêt », bouton « Définir mon mot de passe ». Nouveau `DefinitionMotDePasseControleur` : lien signé relatif (`compte.mot-de-passe.definir`), valable 7 jours, à usage unique (empreinte du mot de passe en place dans le lien) ; il enregistre le mot de passe et lève `doit_changer_password`. Page : la vue de réinitialisation, titres paramétrés. Aucune migration.
 - Le nom de l'entreprise ne figure qu'une fois, dans le récapitulatif.
 - Tests : `DefinitionMotDePasseTest`.
+
+## 22/12/2026 — Le point de vente des factures d'achat FNE (branche `achats-fne-au-bon-point-de-vente`)
+
+Règle du propriétaire (22/12/2026), qui remplace le choix à la main dès qu'il y avait plusieurs sites :
+
+1. un seul point de vente : la facture y va ;
+2. plusieurs : le point de livraison écrit sur la facture, s'il concorde avec un point de vente ;
+3. aucune indication, ou un doute : le point de vente siège.
+
+- **Où se lit le point de livraison.** Le référentiel DGI n'a pas de champ pour cela, et le relevé ne rapporte pas le PDF des pièces reçues. `clientPointOfSale` et `clientEstablishment` décrivent l'émetteur (constat du 07/09) : jamais lus. `SiteDUneFactureRecueService` lit les textes libres du fournisseur (message commercial, description, pied de page) et les lignes d'articles, et tout champ que le portail nommerait lui-même « livraison » ou « delivery ». Un lieu ne compte que s'il est annoncé comme une livraison (« Point de livraison : … », « Livré à … ») : l'adresse du fournisseur en pied de page ne passe pas pour la nôtre.
+- **La comparaison** ignore accents, casse, ponctuation, « PDV », « Dépôt », quelques abréviations (Yop, Treich…) et une lettre d'écart sur un mot long ; elle regarde le nom, puis la commune, puis la ville seule. Deux sites possibles, ou « Marcory 3 » quand on a « Marcory 2 » : doute, donc siège.
+- **Le siège** est le point de vente dont le nom porte « siège » (« Siège », « FACTURATION SIEGE ») : Selflow n'a pas d'autre marque. Sans siège reconnu, la pièce reste à choisir à la main et l'écran dit pourquoi.
+- **Passent avant la règle** : le choix fait à l'écran, le site déjà posé sur la pièce et, pour un avoir, le site de sa facture d'origine.
+- **La raison** s'affiche sous le point de vente dans « Factures FNE à intégrer » et reste dans la note de la pièce intégrée.
+- **Achats déjà intégrés : non touchés.** `php artisan portail-fne:sites-des-achats [entreprise]` (lecture seule) dit où iraient les pièces en attente, combien d'achats intégrés la règle mettrait ailleurs, et montre ce que les fournisseurs écrivent dans leurs textes libres.
+- Aucune migration. FNE gelée : `FneService` et consorts non touchés.
+- Tests : `PointDeVenteDesAchatsFneTest`.

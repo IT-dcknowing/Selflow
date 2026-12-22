@@ -186,6 +186,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         <option value="{{ $site->id }}" @selected($p['point_de_vente']?->id === $site->id)>{{ $site->nom }}</option>
                     @endforeach
                 </select>
+                @if($estAchat && $p['raison_point_de_vente'])
+                    <span style="display:block; margin-top:4px; color:{{ $p['point_de_vente'] ? 'var(--text-3)' : '#b45309' }};">
+                        {{ $p['point_de_vente'] ? 'Affectation automatique' : 'À choisir' }} : {{ $p['raison_point_de_vente'] }}.
+                    </span>
+                @endif
             </label>
             <div style="font-size:12px;">
                 <span style="font-weight:700;">{{ $estAchat ? 'Fournisseur' : 'Client' }}</span><br>
