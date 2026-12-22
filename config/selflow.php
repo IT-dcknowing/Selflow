@@ -241,6 +241,16 @@ return [
         'delai_alerte_heures' => (int) env('PORTAIL_FNE_DELAI_ALERTE_HEURES', 24),
 
         /*
+        | Le courriel « nouvelles factures FNE » aux administrateurs, une fois
+        | par passage du robot (22/12/2026). Éteint par défaut : il écrit à de
+        | vrais clients, et la copie de test en porte les adresses. Se pose
+        | dans le .env de la production seulement.
+        */
+        'courriels' => [
+            'actif' => filter_var(env('PORTAIL_FNE_COURRIELS', false), FILTER_VALIDATE_BOOL),
+        ],
+
+        /*
         | Selflow renomme-t-il seul un point de vente d'apres le portail, et
         | renvoie-t-il les pieces que ce nom faisait refuser ?
         |

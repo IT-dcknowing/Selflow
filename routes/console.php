@@ -253,6 +253,16 @@ if (config('selflow.portail_fne.scraper.actif')) {
     }
 }
 
+// Le courriel des nouvelles factures FNE aux administrateurs (22/12/2026) :
+// un par entreprise et par passage, dès que ses relevés sont finis et rangés.
+// À part et en arrière-plan : un serveur d'envoi lent ne retient ni la file
+// du robot ni les imports.
+Schedule::command('portail-fne:annoncer')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(30)
+    ->runInBackground()
+    ->appendOutputTo($sortiesPortail);
+
 // Rotation mensuelle des clés de liaison Comptaflow.
 //
 // Une clé posée une fois et jamais changée ouvre le dossier comptable d'une
