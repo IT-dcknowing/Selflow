@@ -46,6 +46,7 @@
     <button class="btn btn-outline btn-sm">Rechercher</button>
 </form>
 
+<div data-tableau="liste">
 <div style="display:grid; gap:12px; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr));">
 @forelse($passages as $passage)
     <a href="{{ route($p . '.passages.voir', $passage) }}" class="card" style="padding:14px; text-decoration:none; color:inherit; display:block; border-left:4px solid {{ $passage->statut === 'regle' ? '#10b981' : '#f59e0b' }};">
@@ -63,6 +64,7 @@
 @empty
     <div class="card" style="padding:24px; text-align:center; color:var(--text-3); grid-column:1 / -1;">{{ $statut === 'regle' ? 'Aucun passage réglé.' : 'Aucun passage en cours. Ouvrez-en un pour le client qui arrive.' }}</div>
 @endforelse
+</div>
 </div>
 
 <script>

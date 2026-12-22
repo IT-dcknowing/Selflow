@@ -25,10 +25,13 @@ class FournisseurControleur
             ->withCount('achats')
             // Les tiers du point de vente consulté (20/10/2026).
             ->duSite($site = \App\Modules\Admin\Services\SiteConsulte::resoudre($request))
-            ->orderBy('nom');
+            ->orderBy('nom')
+            ->orderBy('id');
 
-        if ($search) {
-            $query->where(function($q) use ($search) {
+        // La recherche porte sur les deux listes, Selflow et ComptaFlow : la
+        // seconde restait entière, quel que soit le mot cherché (22/12/2026).
+        $chercher = function ($requete) use ($search) {
+            $requete->where(function($q) use ($search) {
                 $q->where('nom', 'like', "%{$search}%")
                   ->orWhere('telephone', 'like', "%{$search}%")
                   ->orWhere('email', 'like', "%{$search}%")
@@ -36,6 +39,9 @@ class FournisseurControleur
                   ->orWhere('ncc', 'like', "%{$search}%")
                   ->orWhere('secteur', 'like', "%{$search}%");
             });
+        };
+        if ($search) {
+            $chercher($query);
         }
 
         $fournisseurs = $query->paginate(15, ['*'], 'page_local')->withQueryString();
@@ -43,8 +49,11 @@ class FournisseurControleur
         $fournisseursComptaflow = Fournisseur::where('entreprise_id', $entreprise->id)
              ->where('source', 'comptaflow')
              ->withCount('achats')
+             ->when($search, $chercher)
              ->orderBy('nom')
-             ->paginate(15, ['*'], 'page_comptaflow');
+             ->orderBy('id')
+             ->paginate(15, ['*'], 'page_comptaflow')
+             ->withQueryString();
 
         $comptes = \App\Modules\Admin\Modeles\PlanComptable::obtenirComptesPrioritaires($entreprise->id);
 

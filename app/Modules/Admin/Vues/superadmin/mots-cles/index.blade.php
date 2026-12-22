@@ -50,9 +50,10 @@
 
 <div class="card" style="padding:0; overflow-x:auto;">
     <form method="GET" style="padding:12px 16px; border-bottom:1px solid var(--border); display:flex; gap:8px; align-items:center;">
-        <strong>{{ $mots->total() }} mot(s)</strong>
+        <strong data-tableau="total">{{ $mots->total() }} mot(s)</strong>
         <input name="q" class="form-control" value="{{ $recherche }}" placeholder="Rechercher un mot…" style="max-width:280px;">
     </form>
+    <div data-tableau="liste">
     <table class="table" style="width:100%; font-size:13px;">
         <thead><tr><th>Mot ou libellé</th><th>Domaine › secteur › famille</th><th>Type</th><th>Source</th><th></th></tr></thead>
         <tbody>
@@ -74,8 +75,9 @@
         @endforelse
         </tbody>
     </table>
+    <div style="padding:12px 16px;">{{ $mots->links() }}</div>
+    </div>
 </div>
-<div style="margin-top:12px;">{{ $mots->links() }}</div>
 
 <script>
 document.addEventListener('input', function (e) {

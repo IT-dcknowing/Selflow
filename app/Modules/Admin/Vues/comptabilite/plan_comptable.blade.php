@@ -55,12 +55,12 @@
             </div>
             <div style="display: flex; gap: 8px;">
                 <button type="submit" class="btn btn-primary" style="padding: 10px; justify-content: center; flex: 1;"><i class="fas fa-search"></i></button>
-                <a href="{{ route('admin.comptabilite.plan_comptable') }}" class="btn btn-outline" style="padding: 10px; justify-content: center;"><i class="fas fa-rotate"></i></a>
+                <a data-tableau-lien title="Effacer les filtres" href="{{ route('admin.comptabilite.plan_comptable') }}" class="btn btn-outline" style="padding: 10px; justify-content: center;"><i class="fas fa-rotate"></i></a>
             </div>
         </form>
     </div>
 
-    <div class="card">
+    <div class="card" data-tableau="local">
         <div class="table-wrap">
             <table>
                 <thead>
@@ -154,9 +154,11 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px;">
             <p style="color: var(--text-2); font-size: 14px; margin-bottom: 0;">
                 Plan comptable importé depuis <strong>COMPTAFLOW</strong>. 
+                <span data-tableau="total-comptaflow">
                 @if($comptesComptaflow->total() > 0)
                     <span style="color: var(--success); font-weight: 600;">{{ $comptesComptaflow->total() }} comptes disponibles.</span>
                 @endif
+                </span>
             </p>
             <button type="button" id="btn-sync-plan" onclick="lancerSyncPlan()" class="btn btn-primary" style="font-weight: 700;">
                 <i class="fas fa-sync-alt" id="sync-icon-plan"></i> Actualiser depuis COMPTAFLOW
@@ -165,6 +167,7 @@
 
         <div id="sync-feedback-plan" style="display:none; margin-bottom: 20px; padding: 12px; border-radius: 6px; font-weight: 600; font-size: 13px;"></div>
 
+        <div data-tableau="comptaflow">
         @if($comptesComptaflow->isEmpty())
         <div class="card" style="padding: 48px; text-align: center; color: var(--text-3);">
             <i class="fas fa-book-open" style="font-size: 48px; display:block; margin-bottom: 12px; opacity: 0.2;"></i>
@@ -212,6 +215,7 @@
             </div>
         </div>
         @endif
+        </div>
     @endif
 </div>
 

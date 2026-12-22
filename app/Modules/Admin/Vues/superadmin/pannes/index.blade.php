@@ -116,12 +116,13 @@
         fichier fautif a été modifié depuis (correctif déployé). Si elle se reproduit, elle revient côté « Ouvertes ».
     </div>
 
+    <div data-tableau="liste">
     <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
-        <a href="{{ route('superadmin.pannes.index', ['onglet' => 'ouvertes']) }}"
+        <a data-tableau-lien href="{{ route('superadmin.pannes.index', ['onglet' => 'ouvertes']) }}"
            class="btn btn-sm {{ $onglet === 'ouvertes' ? 'btn-primary' : 'btn-outline' }}">
             <i class="fas fa-triangle-exclamation"></i> Ouvertes <strong>{{ $nbOuvertes }}</strong>
         </a>
-        <a href="{{ route('superadmin.pannes.index', ['onglet' => 'corrigees']) }}"
+        <a data-tableau-lien href="{{ route('superadmin.pannes.index', ['onglet' => 'corrigees']) }}"
            class="btn btn-sm {{ $onglet === 'corrigees' ? 'btn-primary' : 'btn-outline' }}">
             <i class="fas fa-circle-check"></i> Corrigées <strong>{{ $nbCorrigees }}</strong>
         </a>
@@ -196,6 +197,7 @@
         </table>
         <div style="padding:12px 16px;">{{ $pannes->links() }}</div>
         @endif
+    </div>
     </div>
 </div>
 

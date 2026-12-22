@@ -12,7 +12,7 @@
         <i class="fas fa-book"></i> Journal complet
     </a>
 </div>
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         @if($operations->isEmpty())
         <div style="padding:48px; text-align:center; color:var(--text-3);">
@@ -29,7 +29,7 @@
                     <td>{{ $op->libelle }}</td>
                     <td>{{ $op->pointDeVente->nom }}</td>
                     <td>{{ $op->mode_paiement }}</td>
-                    <td style="font-weight:700; color:var(--danger);">{{ number_format($op->montant_sortie, 0, ',', ' ') }} F</td>
+                    <td style="font-weight:700; color:var(--danger);">@montant($op->montant_sortie) F</td>
                     <td style="font-family:monospace; font-size:11px; color:var(--primary);">{{ $op->reference_document }}</td>
                 </tr>
                 @endforeach

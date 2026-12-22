@@ -10,18 +10,18 @@
 <div class="page-header">
     <div>
         <h1><i class="fas fa-handshake"></i> Liste des fournisseurs</h1>
-        <p>{{ $fournisseurs->total() + $fournisseursComptaflow->total() }} fournisseur(s) au total</p>
+        <p><span data-tableau="total">{{ $fournisseurs->total() + $fournisseursComptaflow->total() }}</span> fournisseur(s) au total</p>
     </div>
     <div style="display:flex; gap:12px; align-items:center;">
         {{-- Switch bouton --}}
         <div class="vue-toggle" style="display:flex; background:var(--bg2); border:1px solid var(--border); border-radius:8px; overflow:hidden; padding:2px;">
             <button type="button" id="btn-vue-local" onclick="switchVue('local')" class="btn btn-sm btn-primary"
                 style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:6px; border:none; cursor:pointer;">
-                <i class="fas fa-database"></i> Local ({{ $fournisseurs->total() }})
+                <i class="fas fa-database"></i> Local (<span data-tableau="total-local">{{ $fournisseurs->total() }}</span>)
             </button>
             <button type="button" id="btn-vue-comptaflow" onclick="switchVue('comptaflow')" class="btn btn-sm btn-outline"
                 style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:6px; border:none; cursor:pointer; background:transparent; color:var(--text-2);">
-                <i class="fas fa-sync"></i> COMPTAFLOW ({{ $fournisseursComptaflow->total() }})
+                <i class="fas fa-sync"></i> COMPTAFLOW (<span data-tableau="total-comptaflow">{{ $fournisseursComptaflow->total() }}</span>)
             </button>
         </div>
         <button class="btn btn-outline" onclick="ouvrirImport('modalImportFournisseurs')" style="font-size:13px;">
@@ -42,27 +42,23 @@
 
 {{-- Barre de recherche — filtre automatiquement dès la saisie (anti-rebond 500ms) --}}
 <form method="GET" action="{{ route('admin.fournisseurs.index') }}" style="margin-bottom:16px;" id="formRechercheFournisseurs">
+    {{-- La recherche garde le point de vente et le type choisis. --}}
+    @foreach(request()->only(['site', 'type_tiers']) as $cle => $valeur)
+        @if(is_scalar($valeur))<input type="hidden" name="{{ $cle }}" value="{{ $valeur }}">@endif
+    @endforeach
     <div style="display:flex; gap:10px; align-items:center; max-width:450px;">
-        <input type="text" name="search" value="{{ $search ?? '' }}" placeholder="Rechercher par nom, secteur, tél., n° tiers..." class="form-control" style="flex:1;"
-               title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formRechercheFournisseurs').submit(); }">
+        <input type="text" name="search" value="{{ $search ?? '' }}" placeholder="Rechercher par nom, secteur, tél., n° tiers..." class="form-control" style="flex:1;">
         <button type="submit" class="btn btn-primary" style="white-space:nowrap;" title="Rechercher maintenant"><i class="fas fa-search"></i></button>
+        <span data-tableau="effacer" style="display:contents;">
         @if(!empty($search))
-            <a href="{{ route('admin.fournisseurs.index') }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i></a>
+            <a data-tableau-lien title="Effacer la recherche" href="{{ route('admin.fournisseurs.index', request()->only(['site', 'type_tiers'])) }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i></a>
         @endif
+        </span>
     </div>
 </form>
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const champ = document.querySelector('#formRechercheFournisseurs input[name="search"]');
-        if (champ && champ.value) {
-            champ.focus();
-            champ.setSelectionRange(champ.value.length, champ.value.length);
-        }
-    });
-</script>
 
 <div id="section-local">
-    <div class="card">
+    <div class="card" data-tableau="local">
         <div class="table-wrap">
             <table>
                 <thead>
@@ -205,7 +201,7 @@
         </div>
         <div id="sync-feedback-fournisseurs" style="display:none; margin-bottom: 16px; padding: 12px; border-radius: 6px; font-weight: 600; font-size: 13px;"></div>
 
-        <div class="card">
+        <div class="card" data-tableau="comptaflow">
             <div class="table-wrap">
                 @if($fournisseursComptaflow->isEmpty())
                 <div style="padding:48px; text-align:center; color:var(--text-3);">
@@ -580,8 +576,10 @@ function toggleNccFournisseur(prefix) {
 }
 
 // Boutons Modifier via data-* attributes (évite les erreurs de guillemets avec json_encode dans onclick)
-document.querySelectorAll('.btn-modifier-fournisseur').forEach(function(btn) {
-    btn.addEventListener('click', function() {
+// Un seul écouteur : les lignes changent avec la page et la recherche.
+document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.btn-modifier-fournisseur');
+    if (btn) (function() {
         const data  = this.dataset;
         const modal = document.getElementById('modalModifierFournisseur');
         const form  = document.getElementById('formModifierFournisseur');
@@ -646,7 +644,7 @@ document.querySelectorAll('.btn-modifier-fournisseur').forEach(function(btn) {
 
         // Ouvrir le modal via la classe 'open' (système gabarit Selflow)
         modal.classList.add('open');
-    });
+    }).call(btn);
 });
 
 function lancerSyncComptaflow() {

@@ -41,7 +41,9 @@ class ImmobilisationControleur extends Controller
                 });
             })
             ->orderByDesc('date_acquisition')
-            ->paginate(20);
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
 
         $enService = Immobilisation::where('entreprise_id', $entrepriseId)
             ->where('statut', Immobilisation::EN_SERVICE)->get();

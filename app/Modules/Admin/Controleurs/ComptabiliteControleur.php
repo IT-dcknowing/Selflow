@@ -72,7 +72,7 @@ class ComptabiliteControleur
                 });
             }
 
-            $ecritures = $query->orderBy('date_ecriture', 'desc')->orderBy('id', 'desc')->paginate(30);
+            $ecritures = $query->orderBy('date_ecriture', 'desc')->orderBy('id', 'desc')->paginate(30)->withQueryString();
             $operations = collect();
             // NB : le N° Saisie n'est plus recalculé à la volée (ancien MIN(id) par
             // reference_document, qui mélangeait parfois deux opérations distinctes
@@ -100,7 +100,7 @@ class ComptabiliteControleur
                 });
             }
 
-            $operations = $query->orderBy('date_operation', 'desc')->orderBy('id', 'desc')->paginate(30);
+            $operations = $query->orderBy('date_operation', 'desc')->orderBy('id', 'desc')->paginate(30)->withQueryString();
 
             // ── Charger les tiers et statuts liés aux références ─────────────
             $references = $operations->pluck('reference_document')->filter()->unique();
@@ -1043,7 +1043,7 @@ class ComptabiliteControleur
             $queryLocal->where('libelle', 'like', '%' . $request->input('libelle') . '%');
         }
 
-        $comptes = $queryLocal->orderBy('numero')->paginate(15, ['*'], 'page_local');
+        $comptes = $queryLocal->orderBy('numero')->orderBy('id')->paginate(15, ['*'], 'page_local')->withQueryString();
 
         // 2. Comptes COMPTAFLOW
         $queryComptaflow = \App\Modules\Admin\Modeles\PlanComptable::where('entreprise_id', $entreprise->id)
@@ -1061,7 +1061,7 @@ class ComptabiliteControleur
             $queryComptaflow->where('libelle', 'like', '%' . $request->input('libelle') . '%');
         }
 
-        $comptesComptaflow = $queryComptaflow->orderBy('numero')->paginate(15, ['*'], 'page_comptaflow');
+        $comptesComptaflow = $queryComptaflow->orderBy('numero')->orderBy('id')->paginate(15, ['*'], 'page_comptaflow')->withQueryString();
 
         return view('admin::comptabilite.plan_comptable', compact('comptes', 'comptesComptaflow', 'entreprise'));
     }

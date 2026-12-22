@@ -51,11 +51,27 @@ class RecurrenceFactureControleur extends Controller
             })->values();
         }
 
+        // Le choix d'une facture : les trois cents dernières, ou celles que la
+        // recherche désigne parmi toutes les factures (22/12/2026).
+        $mot = trim((string) $request->query('chercher_piece', ''));
+        $chercher = function ($requete) use ($mot, $nature) {
+            $requete->where(function ($w) use ($mot, $nature) {
+                $w->where('numero_facture', 'like', "%{$mot}%")
+                    ->orWhere('numero_fne', 'like', "%{$mot}%")
+                    ->orWhereHas($nature === 'achat' ? 'fournisseur' : 'client', fn ($t) => $t->where('nom', 'like', "%{$mot}%"));
+                $montant = str_replace([' ', "\u{a0}", "\u{202f}", 'F', ','], ['', '', '', '', '.'], $mot);
+                if (is_numeric($montant)) {
+                    $w->orWhereBetween('montant_ttc', [(float) $montant - 0.005, (float) $montant + 0.995]);
+                }
+            });
+        };
+
         $factures = $nature === 'achat'
             ? Achat::with('fournisseur:id,nom')->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $eid))
-                ->where('etape', 'Facture')->latest('date_achat')->latest('id')->limit(300)->get()
+                ->where('etape', 'Facture')->when($mot !== '', $chercher)->latest('date_achat')->latest('id')->limit(300)->get()
             : Vente::with('client:id,nom')->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $eid))
                 ->where('etape', 'Facture')->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))
+                ->when($mot !== '', $chercher)
                 ->latest('date_vente')->latest('id')->limit(300)->get();
 
         $lots = \App\Support\Structure::aTable('duplications_lot')

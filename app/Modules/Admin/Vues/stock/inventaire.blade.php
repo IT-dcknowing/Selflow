@@ -49,8 +49,7 @@
         <label class="form-label" style="margin:0; font-weight:700;">
             <i class="fas fa-store" style="color:var(--text-2);"></i> Site à compter
         </label>
-        <select name="point_de_vente_id" class="form-control" style="width:auto; min-width:220px;"
-                onchange="this.form.submit()">
+        <select name="point_de_vente_id" class="form-control" style="width:auto; min-width:220px;">
             <option value="">Choisir un site</option>
             @foreach($pointsDeVente as $site)
                 <option value="{{ $site->id }}" {{ (int) $pointDeVenteId === (int) $site->id ? 'selected' : '' }}>

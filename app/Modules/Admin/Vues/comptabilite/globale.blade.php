@@ -90,7 +90,7 @@
         </button>
         @endif
 
-        <div class="mode-selector">
+        <div class="mode-selector" data-tableau="modes">
             <a href="{{ route('admin.comptabilite.globale', ['mode' => 'operations', 'point_de_vente_id' => $pdvFilter]) }}" 
                class="mode-btn {{ $mode === 'operations' ? 'active' : '' }}">
                 <i class="fas fa-wallet"></i> Afficher les opérations
@@ -112,8 +112,7 @@
         <span class="filter-label">Recherche</span>
         <div style="position:relative;">
             <i class="fas fa-search" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--text-3); font-size:12px;"></i>
-            <input type="text" name="search" id="inputSearch" value="{{ $search }}" placeholder="Référence, libellé, compte…" class="form-control" style="padding-left:32px; height:40px;"
-                   title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formGlobale').submit(); }">
+            <input type="text" name="search" id="inputSearch" value="{{ $search }}" placeholder="Référence, libellé, compte…" class="form-control" style="padding-left:32px; height:40px;">
         </div>
     </div>
 
@@ -121,7 +120,7 @@
     {{-- Filtre Type (Entrée / Sortie) --}}
     <div class="filter-group" style="min-width:170px;">
         <span class="filter-label">Type d'opération</span>
-        <select name="type_operation" class="form-control" style="height:40px;" onchange="this.form.submit()">
+        <select name="type_operation" class="form-control" style="height:40px;">
             <option value="">Tous</option>
             <option value="recette" {{ $typeOp === 'recette' ? 'selected' : '' }}>Entrée (Recette)</option>
             <option value="depense" {{ $typeOp === 'depense' ? 'selected' : '' }}>Sortie (Dépense)</option>
@@ -132,7 +131,7 @@
     @if($isAdmin)
     <div class="filter-group" style="min-width: 240px;">
         <span class="filter-label">Point de vente</span>
-        <select name="point_de_vente_id" class="form-control" style="height:40px;" onchange="this.form.submit()">
+        <select name="point_de_vente_id" class="form-control" style="height:40px;">
             <option value="">Tous les points de vente</option>
             @foreach($pointsDeVente as $pdv)
             <option value="{{ $pdv->id }}" {{ $pdvFilter == $pdv->id ? 'selected' : '' }}>
@@ -152,15 +151,17 @@
         <button type="submit" class="btn btn-primary" style="height:40px; padding: 0 20px;">
             <i class="fas fa-filter"></i> Filtrer
         </button>
+        <span data-tableau="effacer" style="display:contents;">
         @if($search || $typeOp || $pdvFilter)
-        <a href="{{ route('admin.comptabilite.globale', ['mode' => $mode]) }}" class="btn btn-outline" style="height:40px; padding:0 14px; color:var(--danger); border-color:var(--danger); margin-top:4px;">
+        <a data-tableau-lien href="{{ route('admin.comptabilite.globale', ['mode' => $mode]) }}" class="btn btn-outline" style="height:40px; padding:0 14px; color:var(--danger); border-color:var(--danger); margin-top:4px;">
             <i class="fas fa-times"></i> Réinitialiser
         </a>
         @endif
+        </span>
     </div>
 </form>
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         @if($mode === 'operations')
             {{-- TABLEAU DES OPÉRATIONS DE TRÉSORERIE --}}
@@ -462,14 +463,5 @@ function fermerModalEcriture() {
     const modal = document.getElementById('modalEcritureManuelle');
     modal.style.display = 'none';
 }
-
-// Restaurer le focus sur le champ de recherche après auto-submit
-document.addEventListener('DOMContentLoaded', () => {
-    const inp = document.getElementById('inputSearch');
-    if (inp && inp.value) {
-        inp.focus();
-        inp.setSelectionRange(inp.value.length, inp.value.length);
-    }
-});
 </script>
 @endsection

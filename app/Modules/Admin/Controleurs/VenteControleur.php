@@ -735,7 +735,7 @@ class VenteControleur
             if (request()->filled('statut')) {
                 $blQuery->where('statut', request('statut'));
             }
-            $ventes = $blQuery->latest()->paginate(20);
+            $ventes = $blQuery->latest()->latest('id')->paginate(20)->withQueryString();
         } else {
             $baseQuery = Vente::with(['client', 'pointDeVente', 'details.produit', 'pieceLiee', 'rejets', 'bonsLivraison']);
 
@@ -762,40 +762,9 @@ class VenteControleur
                 $baseQuery->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id));
             }
 
-            // Filtres additionnels (recherche, statut, période) — appliqués
-            // automatiquement dès la saisie côté vue, aucun bouton requis.
-            if (request()->filled('recherche')) {
-                $recherche = request('recherche');
-                $baseQuery->where(function ($q) use ($recherche) {
-                    $q->where('numero_facture', 'like', "%{$recherche}%")
-                        ->orWhere('numero_fne', 'like', "%{$recherche}%")
-                        ->orWhereHas('client', fn($qc) => $qc->where('nom', 'like', "%{$recherche}%"));
-                });
-            }
-            if (request()->filled('statut_filtre')) {
-                // « Confirmé » couvre aussi les avoirs enregistrés « Payé »
-                // avant le 17/12/2026 : c'est ainsi que l'écran les montre.
-                if (request('statut_filtre') === Vente::STATUT_AVOIR) {
-                    $baseQuery->where('type_facture', 'avoir')->whereIn('statut', [Vente::STATUT_AVOIR, 'Payé']);
-                } else {
-                    $baseQuery->where('statut', request('statut_filtre'));
-                }
-            }
-            if (request()->filled('apporteur_filtre') && Auth::user()->entreprise?->aAttribution('apporteurs')) {
-                $baseQuery->where('apporteur_id', (int) request('apporteur_filtre'));
-            }
-            if (request()->filled('dgi_filtre')) {
-                $dgiFiltre = request('dgi_filtre');
-                $baseQuery->where('normalise', $dgiFiltre === 'oui');
-            }
-            if (request()->filled('date_debut')) {
-                $baseQuery->whereDate('date_vente', '>=', request('date_debut'));
-            }
-            if (request()->filled('date_fin')) {
-                $baseQuery->whereDate('date_vente', '<=', request('date_fin'));
-            }
+            self::filtrerLesVentes($baseQuery);
 
-            $ventes = $baseQuery->latest()->paginate(20)->appends(request()->query());
+            $ventes = $baseQuery->latest()->latest('id')->paginate(20)->withQueryString();
         }
 
         $facturesDispo = collect();
@@ -817,57 +786,93 @@ class VenteControleur
             ? self::kpiDesFactures($entreprise->id, $pointDeVenteId, $voirArchives)
             : [];
 
-        // Registre des factures de vente certifiées au portail FNE pendant
-        // l'année civile en cours. Ce relevé reste documentaire : il ne crée
-        // aucune Vente et ne déclenche aucune normalisation.
-        $facturesFnePortail = collect();
+        // Les factures de vente certifiées au portail FNE pendant l'année
+        // civile en cours et qu'aucune vente ne porte encore : la bannière n'en
+        // donne que le nombre. Elles étaient toutes chargées, avec leur contenu
+        // brut, à chaque ouverture de la liste ; seuls leurs numéros se lisent
+        // (22/12/2026).
+        $aIntegrer = 0;
         if ($etapeActive === 'Facture' && $type !== 'avoir' && !$voirArchives) {
-            $facturesFnePortail = PortailFneFactureRecue::query()
+            $references = PortailFneFactureRecue::query()
                 ->where('entreprise_id', $entreprise->id)
                 ->where('login', trim((string) $entreprise->ncc))
                 ->where('liste_portail', 'issued')
                 ->where('subtype', 'normal')
                 ->whereBetween('date_facture', [now()->startOfYear(), now()->endOfYear()])
-                ->orderByDesc('date_facture')
-                ->get();
-
-            $references = $facturesFnePortail->pluck('reference')->filter()->unique()->values();
-            $ventesLocales = $references->isEmpty()
-                ? collect()
-                : Vente::query()
+                ->pluck('reference');
+            $dejaVendues = [];
+            foreach ($references->filter()->unique()->chunk(500) as $lot) {
+                $dejaVendues += Vente::query()
                     ->whereHas('pointDeVente', fn ($q) => $q->where('entreprise_id', $entreprise->id))
-                    ->whereIn('numero_fne', $references)
-                    ->get()
-                    ->keyBy('numero_fne');
-
-            $facturesFnePortail->each(function ($document) use ($ventesLocales) {
-                $document->setAttribute('vente_locale', $ventesLocales->get($document->reference));
-            });
+                    ->whereIn('numero_fne', $lot->values())
+                    ->pluck('id', 'numero_fne')
+                    ->all();
+            }
+            $aIntegrer = $references->reject(fn ($reference) => isset($dejaVendues[$reference]))->count();
         }
 
-        return view('admin::ventes.factures', compact('ventes', 'etapeActive', 'nbDV', 'nbBC', 'nbBL', 'nbFacture', 'type', 'voirArchives', 'facturesDispo', 'banques', 'kpiFactures', 'gestionApporteurs', 'apporteurs', 'facturesFnePortail'));
+        return view('admin::ventes.factures', compact('ventes', 'etapeActive', 'nbDV', 'nbBC', 'nbBL', 'nbFacture', 'type', 'voirArchives', 'facturesDispo', 'banques', 'kpiFactures', 'gestionApporteurs', 'apporteurs', 'aIntegrer'));
     }
 
 
 
     /**
+     * Les filtres de la liste (recherche, statut, prestataire, DGI, période),
+     * les mêmes pour le tableau et pour ses totaux : un total qui ignore le
+     * filtre affiché ne dit rien des lignes qu'on a sous les yeux (22/12/2026).
+     */
+    private static function filtrerLesVentes(\Illuminate\Database\Eloquent\Builder $requete): \Illuminate\Database\Eloquent\Builder
+    {
+        if (request()->filled('recherche')) {
+            $recherche = request('recherche');
+            $requete->where(function ($q) use ($recherche) {
+                $q->where('numero_facture', 'like', "%{$recherche}%")
+                    ->orWhere('numero_fne', 'like', "%{$recherche}%")
+                    ->orWhereHas('client', fn($qc) => $qc->where('nom', 'like', "%{$recherche}%"));
+            });
+        }
+        if (request()->filled('statut_filtre')) {
+            // « Confirmé » couvre aussi les avoirs enregistrés « Payé »
+            // avant le 17/12/2026 : c'est ainsi que l'écran les montre.
+            if (request('statut_filtre') === Vente::STATUT_AVOIR) {
+                $requete->where('type_facture', 'avoir')->whereIn('statut', [Vente::STATUT_AVOIR, 'Payé']);
+            } else {
+                $requete->where('statut', request('statut_filtre'));
+            }
+        }
+        if (request()->filled('apporteur_filtre') && Auth::user()->entreprise?->aAttribution('apporteurs')) {
+            $requete->where('apporteur_id', (int) request('apporteur_filtre'));
+        }
+        if (request()->filled('dgi_filtre')) {
+            $requete->where('normalise', request('dgi_filtre') === 'oui');
+        }
+        if (request()->filled('date_debut')) {
+            $requete->whereDate('date_vente', '>=', request('date_debut'));
+        }
+        if (request()->filled('date_fin')) {
+            $requete->whereDate('date_vente', '<=', request('date_fin'));
+        }
+
+        return $requete;
+    }
+
+    /**
      * Les KPI de la liste des factures (19/10/2026) : vendu, annulé, normalisé,
-     * non normalisé — en nombre et en montant TTC, sur la période, le site et
-     * les dates affichés. Les avoirs n'y entrent pas ; une facture annulée ne
+     * non normalisé — en nombre et en montant TTC, sur le site et les filtres
+     * affichés (tous, depuis le 22/12/2026). Les avoirs n'y entrent pas ; une facture annulée ne
      * compte que dans « Annulées ».
      *
      * @return array<int, array<string, mixed>>
      */
     private static function kpiDesFactures(int $entrepriseId, ?int $pointDeVenteId, bool $archives): array
     {
-        $base = Vente::where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))
+        $base = self::filtrerLesVentes(Vente::query())
+            ->where(fn ($q) => $q->whereNull('type_facture')->orWhere('type_facture', '!=', 'avoir'))
             ->where('etape', 'Facture')
             ->where('archived', $archives)
             ->when($pointDeVenteId,
                 fn ($q) => $q->where('point_de_vente_id', $pointDeVenteId),
-                fn ($q) => $q->whereHas('pointDeVente', fn ($p) => $p->where('entreprise_id', $entrepriseId)))
-            ->when(request()->filled('date_debut'), fn ($q) => $q->whereDate('date_vente', '>=', request('date_debut')))
-            ->when(request()->filled('date_fin'), fn ($q) => $q->whereDate('date_vente', '<=', request('date_fin')));
+                fn ($q) => $q->whereHas('pointDeVente', fn ($p) => $p->where('entreprise_id', $entrepriseId)));
 
         $mesure = fn ($requete) => [
             'nombre'  => (clone $requete)->count(),

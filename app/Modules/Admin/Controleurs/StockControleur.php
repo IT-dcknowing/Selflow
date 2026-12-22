@@ -200,7 +200,7 @@ class StockControleur
             $query->where('sous_type', $motifs[$section]);
         }
 
-        $mouvements = $query->latest()->paginate(30);
+        $mouvements = $query->latest()->latest('id')->paginate(30)->withQueryString();
 
         return view('admin::stock.mouvements', compact('mouvements', 'section'));
     }
@@ -843,7 +843,9 @@ class StockControleur
                   ->whereHas('produit', fn($qp) => $qp->stockables());
             })
             ->latest()
-            ->paginate(20);
+            ->latest('id')
+            ->paginate(20)
+            ->withQueryString();
 
         return view('admin::stock.receptions', compact('achats'));
     }
@@ -965,7 +967,9 @@ class StockControleur
                   ->whereHas('produit', fn($qp) => $qp->stockables());
             })
             ->latest()
-            ->paginate(20);
+            ->latest('id')
+            ->paginate(20)
+            ->withQueryString();
 
         return view('admin::stock.livraisons', compact('ventes'));
     }

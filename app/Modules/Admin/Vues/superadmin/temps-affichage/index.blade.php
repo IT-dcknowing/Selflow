@@ -34,6 +34,7 @@
     </div>
 </form>
 
+<div data-tableau="mesures">
 @unless($mesure)
     <div class="card" style="padding:14px 16px; color:#92400e; background:#fffbeb; margin-bottom:14px;">
         La mesure démarre après <code>php artisan migrate</code> : la colonne <code>visites.route</code> n'existe pas encore.
@@ -76,4 +77,5 @@
     </table>
 </div>
 @endforeach
+</div>
 @endsection

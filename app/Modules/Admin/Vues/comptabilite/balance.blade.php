@@ -12,6 +12,7 @@
 
 {{-- Le contrôle qui prime sur tous les autres : si les débits ne valent pas les
      crédits, une écriture est incomplète et tout ce qui en découle est faux. --}}
+<div data-tableau="controle">
 @if($balance['equilibree'])
     <div style="margin-bottom:18px; padding:14px 18px; background:#ecfdf5; border:1px solid #6ee7b7; border-radius:10px; color:#065f46; display:flex; align-items:center; gap:12px;">
         <i class="fas fa-circle-check" style="font-size:18px;"></i>
@@ -47,13 +48,14 @@
         </div>
     </div>
 @endif
+</div>
 
 <form method="GET" action="{{ route('admin.comptabilite.balance') }}" style="margin-bottom:18px;">
     <div class="card" style="padding:14px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
         {{-- Les memes noms de parametres que le filtre commun de
              l'application : `FiltrePeriodeService` les lit tels quels. --}}
         <label class="form-label" style="margin:0; font-weight:700;">Mois</label>
-        <select name="filtre_mois" class="form-control" style="width:auto;" onchange="this.form.submit()">
+        <select name="filtre_mois" class="form-control" style="width:auto;">
             <option value="tous">Tout l'exercice</option>
             @foreach(range(1, 12) as $numeroMois)
                 <option value="{{ $numeroMois }}"
@@ -64,7 +66,7 @@
         </select>
 
         <label class="form-label" style="margin:0; font-weight:700;">Site</label>
-        <select name="pdv_id" class="form-control" style="width:auto; min-width:180px;" onchange="this.form.submit()">
+        <select name="pdv_id" class="form-control" style="width:auto; min-width:180px;">
             <option value="tous">Tous les sites</option>
             @foreach($pointsDeVente as $site)
                 <option value="{{ $site->id }}" {{ (int) $pointDeVenteId === (int) $site->id ? 'selected' : '' }}>
@@ -76,6 +78,7 @@
     </div>
 </form>
 
+<div data-tableau="balance">
 <div class="card" style="padding:0; overflow:hidden;">
     <div style="overflow-x:auto;">
         <table class="table" style="width:100%; border-collapse:collapse;">
@@ -132,6 +135,7 @@
             @endif
         </table>
     </div>
+</div>
 </div>
 
 <p style="margin-top:14px; font-size:12.5px; color:var(--text-2);">

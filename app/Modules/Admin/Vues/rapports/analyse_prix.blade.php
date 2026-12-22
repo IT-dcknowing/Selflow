@@ -50,12 +50,12 @@
         </div>
         <div style="display:flex;gap:8px;">
             <button class="btn btn-primary" type="submit"><i class="fas fa-filter"></i> Filtrer</button>
-            <a class="btn btn-outline" href="{{ route('admin.rapports.analyse_prix') }}">Effacer</a>
+            <a class="btn btn-outline" data-tableau-lien href="{{ route('admin.rapports.analyse_prix') }}">Effacer</a>
         </div>
     </div>
 </form>
 
-<div class="card" style="padding:0;overflow:hidden;">
+<div class="card" data-tableau="liste" style="padding:0;overflow:hidden;">
     <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <strong>{{ $lignes->total() }} combinaison(s) produit / vendeur</strong>
         <span class="text-muted" style="font-size:12px;">Prix unitaires en FCFA — montants issus des factures validées</span>

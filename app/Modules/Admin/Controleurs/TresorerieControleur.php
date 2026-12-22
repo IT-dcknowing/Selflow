@@ -37,7 +37,7 @@ class TresorerieControleur
             $query->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id));
         }
 
-        $operations = $query->latest('date_operation')->latest('id')->paginate(30);
+        $operations = $query->latest('date_operation')->latest('id')->paginate(30)->withQueryString();
 
         return view('admin::tresorerie.encaissements', compact('operations'));
     }
@@ -64,7 +64,7 @@ class TresorerieControleur
             $query->whereHas('pointDeVente', fn($q) => $q->where('entreprise_id', $entreprise->id));
         }
 
-        $operations = $query->latest('date_operation')->latest('id')->paginate(30);
+        $operations = $query->latest('date_operation')->latest('id')->paginate(30)->withQueryString();
 
         return view('admin::tresorerie.decaissements', compact('operations'));
     }
@@ -81,6 +81,14 @@ class TresorerieControleur
             $pointDeVenteId = Auth::user()->estCaissier()
                 ? Auth::user()->point_de_vente_id
                 : session('point_de_vente_actif_id') ?? 'tous';
+        }
+
+        // Le site vient de l'adresse : un membre affecté reste sur le sien, et
+        // un site d'une autre entreprise ne se lit pas (22/12/2026).
+        if ($siteImpose = \App\Modules\Admin\Services\SiteAutorise::siteImpose()) {
+            $pointDeVenteId = $siteImpose;
+        } elseif ($pointDeVenteId !== 'tous' && !empty($pointDeVenteId) && !$pointsDeVente->contains('id', (int) $pointDeVenteId)) {
+            $pointDeVenteId = 'tous';
         }
 
         $query = TresorerieJournal::with('pointDeVente');
@@ -120,7 +128,7 @@ class TresorerieControleur
         $totalSorties = (clone $query)->sum('montant_sortie');
         $soldeFinal   = $totalEntrees - $totalSorties;
 
-        $operations = $query->latest()->paginate(30)->withQueryString();
+        $operations = $query->latest()->latest('id')->paginate(30)->withQueryString();
 
         return view('admin::tresorerie.journal', compact(
             'operations',

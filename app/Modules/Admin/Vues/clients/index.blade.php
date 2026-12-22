@@ -14,18 +14,18 @@
 <div class="page-header">
     <div>
         <h1><i class="fas fa-users"></i> Liste des clients</h1>
-        <p>{{ $clients->total() + $clientsComptaflow->total() }} client(s) au total</p>
+        <p><span data-tableau="total">{{ $clients->total() + $clientsComptaflow->total() }}</span> client(s) au total</p>
     </div>
     <div style="display:flex; gap:12px; align-items:center;">
         {{-- Switch bouton --}}
         <div class="vue-toggle" style="display:flex; background:var(--bg2); border:1px solid var(--border); border-radius:8px; overflow:hidden; padding:2px;">
             <button type="button" id="btn-vue-local" onclick="switchVue('local')" class="btn btn-sm btn-primary"
                 style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:6px; border:none; cursor:pointer;">
-                <i class="fas fa-database"></i> Local ({{ $clients->total() }})
+                <i class="fas fa-database"></i> Local (<span data-tableau="total-local">{{ $clients->total() }}</span>)
             </button>
             <button type="button" id="btn-vue-comptaflow" onclick="switchVue('comptaflow')" class="btn btn-sm btn-outline"
                 style="padding:6px 12px; font-size:12px; font-weight:700; border-radius:6px; border:none; cursor:pointer; background:transparent; color:var(--text-2);">
-                <i class="fas fa-sync"></i> COMPTAFLOW ({{ $clientsComptaflow->total() }})
+                <i class="fas fa-sync"></i> COMPTAFLOW (<span data-tableau="total-comptaflow">{{ $clientsComptaflow->total() }}</span>)
             </button>
         </div>
         <button class="btn btn-outline" onclick="ouvrirImport('modalImportClients')" style="font-size:13px;">
@@ -39,9 +39,9 @@
 
 {{-- Patients / Prestataires externes (24/11/2026). --}}
 @if(auth()->user()->entreprise?->aAttribution('apporteurs'))
-<div style="display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap;">
+<div data-tableau="types" style="display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap;">
     @foreach(['' => ['Tous', 'fa-users'], 'patients' => ['Patients', 'fa-user-injured'], 'prestataires' => ['Prestataires externes', 'fa-hospital']] as $__t => [$__l, $__i])
-        <a href="{{ route('admin.clients.index', array_filter(['type_tiers' => $__t, 'search' => $search ?? null])) }}"
+        <a data-tableau-lien href="{{ route('admin.clients.index', array_filter(['type_tiers' => $__t, 'search' => $search ?? null, 'site' => is_scalar(request('site')) ? request('site') : null])) }}"
            class="btn btn-sm {{ ($typeTiers ?? '') === $__t ? 'btn-primary' : 'btn-outline' }}"><i class="fas {{ $__i }}"></i> {{ $__l }}</a>
     @endforeach
     @if(\Illuminate\Support\Facades\Route::has('admin.prestataires_externes.index'))
@@ -59,28 +59,23 @@
 
 {{-- Barre de recherche — filtre automatiquement dès la saisie (anti-rebond 500ms) --}}
 <form method="GET" action="{{ route('admin.clients.index') }}" style="margin-bottom:16px;" id="formRechercheClients">
+    {{-- La recherche garde le point de vente et le type choisis. --}}
+    @foreach(request()->only(['site', 'type_tiers']) as $cle => $valeur)
+        @if(is_scalar($valeur))<input type="hidden" name="{{ $cle }}" value="{{ $valeur }}">@endif
+    @endforeach
     <div style="display:flex; gap:10px; align-items:center; max-width:450px;">
-        <input type="text" name="search" value="{{ $search ?? '' }}" placeholder="Rechercher par nom, tél., email, n° tiers..." class="form-control" style="flex:1;"
-               title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formRechercheClients').submit(); }">
+        <input type="text" name="search" value="{{ $search ?? '' }}" placeholder="Rechercher par nom, tél., email, n° tiers..." class="form-control" style="flex:1;">
         <button type="submit" class="btn btn-primary" style="white-space:nowrap;" title="Rechercher maintenant"><i class="fas fa-search"></i></button>
+        <span data-tableau="effacer" style="display:contents;">
         @if(!empty($search))
-            <a href="{{ route('admin.clients.index') }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i></a>
+            <a data-tableau-lien title="Effacer la recherche" href="{{ route('admin.clients.index', request()->only(['site', 'type_tiers'])) }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i></a>
         @endif
+        </span>
     </div>
 </form>
-<script>
-    // Redonne le focus (curseur en fin de texte) après le rechargement déclenché par la saisie
-    document.addEventListener('DOMContentLoaded', () => {
-        const champ = document.querySelector('#formRechercheClients input[name="search"]');
-        if (champ && champ.value) {
-            champ.focus();
-            champ.setSelectionRange(champ.value.length, champ.value.length);
-        }
-    });
-</script>
 
 <div id="section-local">
-    <div class="card">
+    <div class="card" data-tableau="local">
         <div class="table-wrap">
             <table>
                 <thead>
@@ -230,7 +225,7 @@
         </div>
         <div id="sync-feedback-clients" style="display:none; margin-bottom: 16px; padding: 12px; border-radius: 6px; font-weight: 600; font-size: 13px;"></div>
 
-        <div class="card">
+        <div class="card" data-tableau="comptaflow">
             <div class="table-wrap">
                 @if($clientsComptaflow->isEmpty())
                 <div style="padding:48px; text-align:center; color:var(--text-3);">
@@ -641,8 +636,10 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 // Boutons Modifier via data-* attributes (pas de json_encode dans onclick)
-document.querySelectorAll('.btn-modifier-client').forEach(function(btn) {
-    btn.addEventListener('click', function() {
+// Un seul écouteur : les lignes changent avec la page et la recherche.
+document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.btn-modifier-client');
+    if (btn) (function() {
         const data = this.dataset;
         const modal = document.getElementById('modalModifierClient');
         const form  = document.getElementById('formModifierClient');
@@ -715,7 +712,7 @@ document.querySelectorAll('.btn-modifier-client').forEach(function(btn) {
 
         // Ouvrir le modal via la classe 'open' (système gabarit)
         modal.classList.add('open');
-    });
+    }).call(btn);
 });
 
 function lancerSyncComptaflow() {

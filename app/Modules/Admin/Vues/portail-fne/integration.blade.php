@@ -18,6 +18,7 @@
     </div>
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <a href="{{ route('admin.ventes.factures') }}" class="btn btn-outline btn-sm" style="white-space:nowrap;"><i class="fas fa-arrow-left"></i> Factures de vente</a>
+        <span data-tableau="gestes" style="display:contents;">
         @if($factures->isNotEmpty())
         <button type="button" class="btn btn-outline btn-sm" id="btn-reconnus" onclick="choisirPuisIntegrer({ reconnus: true })" style="white-space:nowrap;">
             <i class="fas fa-id-card"></i> Intégrer les reconnus par NCC
@@ -26,22 +27,23 @@
             <i class="fas fa-check-double"></i> Tout intégrer
         </button>
         @endif
+        </span>
     </div>
 </div>
 {{-- Un seul parcours pour toutes les pièces (30/11/2026) : filtrer par nature. --}}
 @php
     $__natures = ['' => 'Toutes'] + \App\Modules\Admin\Services\IntegrationFacturePortailService::LIBELLES;
 @endphp
-<div style="display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px;">
+<div data-tableau="natures" style="display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px;">
     @foreach($__natures as $cle => $lib)
         @php $__nb = $cle === '' ? collect($groupes)->sum('pieces') : ($groupes[$cle]['pieces'] ?? 0); $__actif = ($natureFiltre ?? '') === $cle && !$factureFiltre; @endphp
-        <a title="Nombre de factures (une par numéro FNE), et non de lignes d'articles" href="{{ route('admin.ventes.portail_fne.index', $cle === '' ? [] : ['nature' => $cle]) }}"
+        <a data-tableau-lien title="Nombre de factures (une par numéro FNE), et non de lignes d'articles" href="{{ route('admin.ventes.portail_fne.index', $cle === '' ? [] : ['nature' => $cle]) }}"
            style="padding:6px 12px; border-radius:20px; font-size:12.5px; font-weight:700; text-decoration:none; {{ $__actif ? 'background:#0D1B3E; color:#fff;' : 'background:#fff; color:var(--text-2); border:1px solid var(--border);' }}">
             {{ $lib }} <span style="opacity:.75;">· {{ number_format($__nb, 0, ',', ' ') }} {{ $__nb > 1 ? 'factures' : 'facture' }}</span>
         </a>
     @endforeach
     @if($factureFiltre)
-        <span style="padding:6px 12px; border-radius:20px; font-size:12.5px; font-weight:700; background:#eff6ff; color:#1d4ed8;">Une pièce · <a href="{{ route('admin.ventes.portail_fne.index') }}">tout voir</a></span>
+        <span style="padding:6px 12px; border-radius:20px; font-size:12.5px; font-weight:700; background:#eff6ff; color:#1d4ed8;">Une pièce · <a data-tableau-lien href="{{ route('admin.ventes.portail_fne.index') }}">tout voir</a></span>
     @endif
     @if(($natureFiltre ?? null) === 'achat' || ($natureFiltre ?? null) === 'avoir_achat')
         <a href="{{ route('admin.achats.factures', ['etape' => 'Facture', 'section' => 'enregistrees']) }}" class="btn btn-outline btn-sm" style="margin-left:auto;"><i class="fas fa-arrow-left"></i> Factures d'achat</a>
@@ -129,6 +131,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
+<div data-tableau="pieces">
 @if($factures->isEmpty())
     <div class="card" style="padding:24px; text-align:center; color:var(--text-3);">
         <i class="fas fa-circle-check" style="font-size:28px; color:#10b981;"></i>
@@ -303,6 +306,7 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 
 <div style="margin-top:12px;">{{ $factures->links() }}</div>
+</div>
 @if($pointsDeVente->count() > 1)
     @include('admin::portail-fne.choix-des-sites')
 @else

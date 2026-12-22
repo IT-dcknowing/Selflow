@@ -134,6 +134,9 @@ class RapportControleur
             ])
             ->orderBy('produits.nom')
             ->orderBy('utilisateurs.nom')
+            ->orderBy('vente_details.produit_id')
+            ->orderBy('vente_details.libelle_virtuel')
+            ->orderBy('ventes.utilisateur_id')
             ->paginate(50)
             ->withQueryString();
 

@@ -29,7 +29,7 @@
     </div>
     @endif
 
-    <div class="card" style="padding:0; overflow-x:auto;">
+    <div class="card" data-tableau="liste" style="padding:0; overflow-x:auto;">
         @if($entreprises->isEmpty())
             <p style="padding:34px; text-align:center; color:var(--text-3);"><i class="fas fa-trash-can"></i> La corbeille est vide.</p>
         @else

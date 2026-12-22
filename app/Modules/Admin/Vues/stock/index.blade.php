@@ -21,6 +21,7 @@
     </div>
 </div>
 
+<div data-tableau="stock">
 {{-- Mini-cartes d'activités de stock (Style Odoo) --}}
 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:16px; margin-bottom:20px;">
     {{-- Réception --}}
@@ -136,7 +137,7 @@
             <tbody id="tableauStock">
                 @foreach($produits as $p)
                 @php $numSite = $pointDeVenteId !== 'tout' ? $p->numeroAuSite((int) $pointDeVenteId) : null; @endphp
-                <tr data-cat="{{ $p->categorie }}" data-nom="{{ strtolower($p->nom) }} {{ strtolower($p->reference) }}">
+                <tr data-cat="{{ $p->categorie }}" data-valeur="{{ $p->stock_actuel * $p->prix_achat }}" data-etat="{{ $p->stock_actuel == 0 ? 'rupture' : ($p->stock_actuel <= $p->stock_minimum ? 'faible' : 'ok') }}" data-nom="{{ strtolower($p->nom) }} {{ strtolower($p->reference) }}">
                     <td style="font-family:monospace; color:var(--text-3); font-size:12px;">
                         {{ $p->reference }}
                         @if($numSite)
@@ -183,34 +184,53 @@
     </div>
     <div style="padding:16px 22px; border-top:1px solid var(--border); display:flex; gap:24px;">
         <div style="font-size:13px; color:var(--text-2);">
-            Valeur totale du stock :
-            <strong style="color:var(--primary); font-size:15px;">
-                {{ number_format($produits->sum(fn($p) => $p->stock_actuel * $p->prix_achat), 0, ',', ' ') }} FCFA
-            </strong>
+            Valeur totale du stock<span id="stockPortee"></span> :
+            <strong style="color:var(--primary); font-size:15px;"><span id="stockValeur">@montant($produits->sum(fn($p) => $p->stock_actuel * $p->prix_achat))</span> FCFA</strong>
         </div>
         <div style="font-size:13px; color:var(--text-2);">
-            Alertes : <strong style="color:var(--danger);">{{ $produits->where('stock_actuel', 0)->count() }} rupture(s)</strong>
-            / <strong style="color:var(--warning);">{{ $produits->filter(fn($p) => $p->stock_actuel > 0 && $p->stock_actuel <= $p->stock_minimum)->count() }} faible(s)</strong>
+            Alertes : <strong id="stockRuptures" style="color:var(--danger);">{{ $produits->where('stock_actuel', 0)->count() }} rupture(s)</strong>
+            / <strong id="stockFaibles" style="color:var(--warning);">{{ $produits->filter(fn($p) => $p->stock_actuel > 0 && $p->stock_actuel <= $p->stock_minimum)->count() }} faible(s)</strong>
         </div>
     </div>
 </div>
+</div>
 
 <script>
-function filtrerCat(btn) {
+/*
+ * La liste porte tous les articles du site : le tri par catégorie et la
+ * recherche se font ici, ensemble (22/12/2026 : l'un annulait l'autre), et les
+ * totaux suivent ce qui est affiché.
+ */
+let categorieStock = 'all', rechercheStock = '';
+function filtrerCat(btn) { categorieStock = btn.dataset.cat; appliquerFiltresStock(); }
+function filtrerRecherche(q) { rechercheStock = q.toLowerCase().trim(); appliquerFiltresStock(); }
+function appliquerFiltresStock() {
     document.querySelectorAll('.cat-btn').forEach(b => {
-        b.style.background = 'var(--bg3)'; b.style.color = 'var(--text-2)'; b.style.borderColor = 'var(--border)';
+        const actif = b.dataset.cat === categorieStock;
+        b.style.background = actif ? 'var(--primary)' : 'var(--bg3)';
+        b.style.color = actif ? '#fff' : 'var(--text-2)';
+        b.style.borderColor = actif ? 'var(--primary)' : 'var(--border)';
     });
-    btn.style.background = 'var(--primary)'; btn.style.color = '#fff'; btn.style.borderColor = 'var(--primary)';
-    const cat = btn.dataset.cat;
+    let valeur = 0, ruptures = 0, faibles = 0;
     document.querySelectorAll('#tableauStock tr').forEach(tr => {
-        tr.style.display = (cat === 'all' || tr.dataset.cat === cat) ? '' : 'none';
+        const visible = (categorieStock === 'all' || tr.dataset.cat === categorieStock) && tr.dataset.nom.includes(rechercheStock);
+        tr.style.display = visible ? '' : 'none';
+        if (!visible) return;
+        valeur += parseFloat(tr.dataset.valeur) || 0;
+        if (tr.dataset.etat === 'rupture') ruptures++;
+        if (tr.dataset.etat === 'faible') faibles++;
     });
+    const centimes = Math.abs(valeur - Math.round(valeur)) >= 0.005;
+    document.getElementById('stockValeur').textContent = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: centimes ? 2 : 0, maximumFractionDigits: 2 }).format(valeur);
+    document.getElementById('stockRuptures').textContent = ruptures + ' rupture(s)';
+    document.getElementById('stockFaibles').textContent = faibles + ' faible(s)';
+    document.getElementById('stockPortee').textContent = categorieStock === 'all' && !rechercheStock ? '' : ' affiché';
 }
-function filtrerRecherche(q) {
-    q = q.toLowerCase();
-    document.querySelectorAll('#tableauStock tr').forEach(tr => {
-        tr.style.display = tr.dataset.nom.includes(q) ? '' : 'none';
-    });
-}
+// Un autre site : le tableau est remplacé, la recherche reste.
+document.addEventListener('selflow:tableau', () => {
+    if (!Array.from(document.querySelectorAll('.cat-btn')).some(b => b.dataset.cat === categorieStock)) categorieStock = 'all';
+    document.getElementById('searchStock').value = rechercheStock;
+    appliquerFiltresStock();
+});
 </script>
 @endsection

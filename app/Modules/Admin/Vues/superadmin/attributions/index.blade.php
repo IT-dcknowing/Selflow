@@ -64,12 +64,15 @@
                 <input type="text" name="q" value="{{ $recherche }}" class="form-control"
                        placeholder="Nom de l'entreprise ou NCC" style="flex:1;min-width:220px;">
                 <button type="submit" class="btn btn-outline"><i class="fas fa-magnifying-glass"></i> Chercher</button>
+                <span data-tableau="effacer" style="display:contents;">
                 @if($recherche !== '')
-                <a href="{{ route('superadmin.attributions.index') }}" class="btn btn-outline">Tout voir</a>
+                <a data-tableau-lien href="{{ route('superadmin.attributions.index') }}" class="btn btn-outline">Tout voir</a>
                 @endif
+                </span>
             </form>
         </div>
 
+        <div data-tableau="liste">
         <div style="overflow-x:auto;">
             <table class="attr-table">
                 <thead>
@@ -143,6 +146,7 @@
             {{ $entreprises->links() }}
         </div>
         @endif
+        </div>
     </div>
 </div>
 @endsection

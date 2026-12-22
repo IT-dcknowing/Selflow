@@ -475,14 +475,15 @@
     renvoyant la pièce, l'autre en corrigeant une donnée déclarée au portail.
     Les mélanger, c'est chercher un écart de paramétrage là où il n'y a eu
     qu'une coupure. --}}
+    <div data-tableau="causes">
     <div class="filtres-cause">
-        <a href="{{ route('admin.fne.rejets') }}" class="filtre-pill {{ $causeActive === null ? 'active' : '' }}">
+        <a data-tableau-lien href="{{ route('admin.fne.rejets') }}" class="filtre-pill {{ $causeActive === null ? 'active' : '' }}">
             Toutes <span class="n">{{ $totalRejets }}</span>
         </a>
         @foreach($filtresCause as $cle => $filtre)
             {{-- Une cause sans aucun rejet reste cliquable mais s'efface : sa
             présence dit qu'elle existe, son effacement qu'elle est vide. --}}
-            <a href="{{ route('admin.fne.rejets', ['cause' => $cle]) }}"
+            <a data-tableau-lien href="{{ route('admin.fne.rejets', ['cause' => $cle]) }}"
                 class="filtre-pill {{ $causeActive === $cle ? 'active' : '' }} {{ $filtre['total'] === 0 ? 'vide' : '' }}">
                 {{ $filtre['libelle'] }} <span class="n">{{ $filtre['total'] }}</span>
             </a>
@@ -515,6 +516,8 @@
             </div>
         </div>
     @endif
+
+    </div>
 
     {{-- État du relevé --}}
     <div
@@ -570,6 +573,7 @@
     @endif
 
     {{-- Liste des rejets --}}
+    <div data-tableau="liste">
     @forelse($rejets as $rejet)
         <div class="rejet">
             <div class="rejet-tete">
@@ -703,7 +707,7 @@
                 Aucun rejet pour cette cause.<br>
                 <small>
                     {{ $totalRejets }} rejet(s) au total —
-                    <a href="{{ route('admin.fne.rejets') }}" style="text-decoration:underline;">voir toutes les causes</a>.
+                    <a data-tableau-lien href="{{ route('admin.fne.rejets') }}" style="text-decoration:underline;">voir toutes les causes</a>.
                 </small>
             @else
                 Aucune pièce refusée par la plateforme.<br>
@@ -715,6 +719,7 @@
     @if($rejets->hasPages())
         <div style="padding:16px 0;">{{ $rejets->links() }}</div>
     @endif
+    </div>
 
     {{-- Écarts de fiche : montrés, jamais appliqués --}}
     @if($ecartsFiche)

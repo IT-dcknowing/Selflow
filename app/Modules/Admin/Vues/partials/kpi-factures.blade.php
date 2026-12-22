@@ -13,7 +13,7 @@
         <div style="display:flex; align-items:center; gap:8px; font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); letter-spacing:.3px;">
             <i class="fas {{ $carte['icone'] }}" style="color:{{ $carte['couleur'] }};"></i> {{ $carte['libelle'] }}
         </div>
-        <div style="font-size:19px; font-weight:800; margin-top:4px; color:var(--text);">{{ number_format((float) $carte['montant'], 0, ',', ' ') }} F</div>
+        <div style="font-size:19px; font-weight:800; margin-top:4px; color:var(--text);">@montant($carte['montant']) F</div>
         <div style="font-size:12px; color:var(--text-3);">{{ number_format((int) $carte['nombre'], 0, ',', ' ') }} pièce(s){{ !empty($carte['note']) ? ' · ' . $carte['note'] : '' }}</div>
     </div>
     @endforeach

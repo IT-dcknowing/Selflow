@@ -103,7 +103,7 @@
         <h3 style="font-size:15px; font-weight:700; color:var(--text-3); text-transform:uppercase; letter-spacing:.5px; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:8px;">
             <i class="fas fa-history"></i> Historique des transferts
         </h3>
-        <div class="table-wrap">
+        <div class="table-wrap" data-tableau="historique">
             @if($transferts->isEmpty())
                 <div style="text-align:center; padding:40px; color:var(--text-3); font-style:italic;">
                     Aucun transfert enregistré pour le moment.

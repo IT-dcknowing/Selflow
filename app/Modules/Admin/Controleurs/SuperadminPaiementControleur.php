@@ -57,6 +57,7 @@ class SuperadminPaiementControleur
                 ->when($statut, fn ($q) => $q->where('statut', $statut))
                 ->orderByRaw("CASE WHEN statut IN ('recu','en_cours') THEN 0 ELSE 1 END")
                 ->latest()
+                ->latest('id')
                 ->paginate(25)
                 ->withQueryString(),
             'statut'    => $statut,

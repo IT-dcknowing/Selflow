@@ -61,7 +61,7 @@
 </div>
 @endif
 
-<div class="card">
+<div class="card" data-tableau="liste">
     <div class="table-wrap">
         <table>
             <thead>

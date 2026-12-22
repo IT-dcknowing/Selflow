@@ -44,6 +44,7 @@ class ProduitControleur
             ->when($filtres['type'] !== '', fn ($q) => $q->where('type', $filtres['type']))
             ->with(['category', 'sousCategorieRelation', 'stocks', 'taxes'])
             ->orderBy('nom')
+            ->orderBy('id')
             ->paginate(24)
             ->withQueryString();
 
@@ -60,6 +61,7 @@ class ProduitControleur
             ->when($filtres['q'] !== '', fn ($q) => self::rechercher($q, $filtres['q'], $siteDuCatalogue))
             ->with(['category', 'stocks'])
             ->orderBy('nom')
+            ->orderBy('id')
             ->paginate(24, ['*'], 'page_archives')
             ->withQueryString();
 

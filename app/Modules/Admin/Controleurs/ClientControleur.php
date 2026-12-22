@@ -36,33 +36,43 @@ class ClientControleur
             ->withCount('ventes')
             // Les tiers du point de vente consulté (20/10/2026).
             ->duSite($site = \App\Modules\Admin\Services\SiteConsulte::resoudre($request))
-            ->orderBy('nom');
-        
-        if ($search) {
-            $query->where(function($q) use ($search) {
-                $q->where('nom', 'like', "%{$search}%")
-                  ->orWhere('telephone', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%")
-                  ->orWhere('numero_tiers', 'like', "%{$search}%")
-                  ->orWhere('ncc', 'like', "%{$search}%");
-            });
-        }
+            ->orderBy('nom')
+            ->orderBy('id');
 
         // Patients / Prestataires externes (24/11/2026, option « Prestataires »).
         $typeTiers = $entreprise->aAttribution('apporteurs') ? (string) $request->input('type_tiers', '') : '';
-        if ($typeTiers === 'patients') {
-            $query->where(fn ($q) => $q->where('est_apporteur', false)->orWhereNull('est_apporteur'));
-        } elseif ($typeTiers === 'prestataires') {
-            $query->where('est_apporteur', true);
-        }
+
+        // La recherche et le type portent sur les deux listes, Selflow et
+        // ComptaFlow : la seconde restait entière, quel que soit le mot
+        // cherché (22/12/2026).
+        $filtrer = function ($requete) use ($search, $typeTiers) {
+            if ($search) {
+                $requete->where(function($q) use ($search) {
+                    $q->where('nom', 'like', "%{$search}%")
+                      ->orWhere('telephone', 'like', "%{$search}%")
+                      ->orWhere('email', 'like', "%{$search}%")
+                      ->orWhere('numero_tiers', 'like', "%{$search}%")
+                      ->orWhere('ncc', 'like', "%{$search}%");
+                });
+            }
+            if ($typeTiers === 'patients') {
+                $requete->where(fn ($q) => $q->where('est_apporteur', false)->orWhereNull('est_apporteur'));
+            } elseif ($typeTiers === 'prestataires') {
+                $requete->where('est_apporteur', true);
+            }
+        };
+        $filtrer($query);
 
         $clients = $query->paginate(15, ['*'], 'page_local')->withQueryString();
 
         $clientsComptaflow = Client::where('entreprise_id', $entreprise->id)
             ->where('source', 'comptaflow')
             ->withCount('ventes')
+            ->tap($filtrer)
             ->orderBy('nom')
-            ->paginate(15, ['*'], 'page_comptaflow');
+            ->orderBy('id')
+            ->paginate(15, ['*'], 'page_comptaflow')
+            ->withQueryString();
 
         $comptes = \App\Modules\Admin\Modeles\PlanComptable::obtenirComptesPrioritaires($entreprise->id);
 

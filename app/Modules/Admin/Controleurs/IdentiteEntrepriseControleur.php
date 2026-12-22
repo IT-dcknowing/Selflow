@@ -25,7 +25,7 @@ class IdentiteEntrepriseControleur extends Controller
         $entreprises = Entreprise::horsCorbeille()
             ->when($recherche !== '', fn ($q) => $q->where(fn ($w) => $w->where('nom', 'like', "%{$recherche}%")
                 ->orWhere('ncc', 'like', "%{$recherche}%")->orWhere('email', 'like', "%{$recherche}%")))
-            ->orderBy('nom')->paginate(20)->withQueryString();
+            ->orderBy('nom')->orderBy('id')->paginate(20)->withQueryString();
         $responsables = Utilisateur::whereIn('entreprise_id', $entreprises->pluck('id'))->where('role', 'admin')
             ->orderBy('id')->get()->unique('entreprise_id')->keyBy('entreprise_id');
 

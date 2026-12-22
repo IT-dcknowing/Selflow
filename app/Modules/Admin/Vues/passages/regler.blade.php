@@ -14,7 +14,7 @@
 <form method="GET" class="card" style="padding:14px; margin-bottom:14px; display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
     <div style="flex:1; min-width:240px;">
         <label class="form-label">Client</label>
-        <select name="client_id" class="form-control" onchange="this.form.submit()">
+        <select name="client_id" class="form-control">
             <option value="">Choisir le client…</option>
             @foreach($parClient as $cid => $ps)
                 <option value="{{ $cid }}" @selected($clientId === (int) $cid)>{{ $ps->first()->client?->nom ?? 'Client' }} · {{ $ps->count() }} passage(s) · {{ $fmt($ps->sum(fn ($p) => $p->total())) }}</option>

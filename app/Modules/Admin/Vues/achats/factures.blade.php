@@ -21,7 +21,7 @@
     </div>
 </div>
 
-@include('admin::partials.kpi-factures', ['kpiFactures' => $kpiFactures ?? []])
+<div data-tableau="kpi">@include('admin::partials.kpi-factures', ['kpiFactures' => $kpiFactures ?? []])</div>
 
 {{-- Les onglets du cycle d'achat --}}
 <div style="display:flex; gap:10px; margin-bottom:20px; border-bottom:1.5px solid var(--border); padding-bottom:12px; flex-wrap:wrap;">
@@ -187,16 +187,18 @@
 <form method="GET" action="{{ route('admin.achats.factures') }}" id="formFiltreAchats" style="display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:16px; background:#fff; border:1px solid var(--border); border-radius:12px; padding:14px 16px;">
     <input type="hidden" name="etape" value="{{ $etapeActive }}">
     <input type="hidden" name="section" value="{{ $section }}">
+    @if(request('statut') === 'ecartees')<input type="hidden" name="statut" value="ecartees">@endif
 
     <div class="form-group" style="margin-bottom:0; flex:1; min-width:200px;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Recherche</label>
-        <input type="text" name="recherche" value="{{ request('recherche') }}" class="form-control" placeholder="N° facture, N° FNE, fournisseur..."
-               title="Appuyez sur Entrée pour lancer la recherche" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('formFiltreAchats').submit(); }">
+        <input type="text" name="recherche" value="{{ request('recherche') }}" class="form-control" placeholder="N° facture, N° FNE, fournisseur...">
     </div>
-    @if($etapeActive === 'Facture')
+    {{-- Une facture relevée au portail n'a pas de statut de règlement : le
+         filtre n'y changeait rien (22/12/2026). --}}
+    @if($etapeActive === 'Facture' && !in_array($section, ['dgi', 'avoirs_fournisseur'], true))
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut</label>
-        <select name="statut_filtre" class="form-control" onchange="document.getElementById('formFiltreAchats').submit();">
+        <select name="statut_filtre" class="form-control">
             <option value="">Tous</option>
             @foreach(['Payé', 'Avance', 'Crédit'] as $s)
                 <option value="{{ $s }}" {{ request('statut_filtre') === $s ? 'selected' : '' }}>{{ $s }}</option>
@@ -208,7 +210,7 @@
     @if($section === 'bapa')
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Statut DGI</label>
-        <select name="dgi_filtre" class="form-control" onchange="document.getElementById('formFiltreAchats').submit();">
+        <select name="dgi_filtre" class="form-control">
             <option value="">Tous</option>
             <option value="oui" {{ request('dgi_filtre') === 'oui' ? 'selected' : '' }}>Normalisé (DGI)</option>
             <option value="non" {{ request('dgi_filtre') === 'non' ? 'selected' : '' }}>Non normalisé</option>
@@ -218,22 +220,19 @@
     @endif
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Du</label>
-        <input type="date" name="date_debut" value="{{ request('date_debut') }}" class="form-control" onchange="document.getElementById('formFiltreAchats').submit();">
+        <input type="date" name="date_debut" value="{{ request('date_debut') }}" class="form-control">
     </div>
     <div class="form-group" style="margin-bottom:0;">
         <label class="form-label" style="font-size:11px; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px; display:block;">Au</label>
-        <input type="date" name="date_fin" value="{{ request('date_fin') }}" class="form-control" onchange="document.getElementById('formFiltreAchats').submit();">
+        <input type="date" name="date_fin" value="{{ request('date_fin') }}" class="form-control">
     </div>
+    <span data-tableau="effacer" style="display:contents;">
     @if(request('recherche') || request('statut_filtre') || request('dgi_filtre') || request('date_debut') || request('date_fin'))
-        <a href="{{ route('admin.achats.factures', ['etape' => $etapeActive, 'section' => $section]) }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i> Effacer</a>
+        <a data-tableau-lien href="{{ route('admin.achats.factures', ['etape' => $etapeActive, 'section' => $section]) }}" class="btn btn-outline" style="white-space:nowrap;"><i class="fas fa-times"></i> Effacer</a>
     @endif
+    </span>
+    <noscript><button type="submit" class="btn btn-outline"><i class="fas fa-filter"></i> Filtrer</button></noscript>
 </form>
-<script>
-    document.addEventListener('DOMContentLoaded', () => {
-        const champ = document.querySelector('#formFiltreAchats input[name="recherche"]');
-        if (champ && champ.value) { champ.focus(); champ.setSelectionRange(champ.value.length, champ.value.length); }
-    });
-</script>
 
 @php
     // La normalisation par lot n'a d'objet que sur les bordereaux : ce sont les
@@ -296,7 +295,7 @@
             </button>
         </div>
     @endif
-    <div class="table-wrap">
+    <div class="table-wrap" data-tableau="liste">
         {{-- Une facture relevée au portail suffit à faire exister le tableau :
              sans cela, une entreprise dont la DGI détient des factures mais qui
              n'a encore rien saisi lisait « aucun élément » alors qu'il y avait
@@ -798,7 +797,8 @@
                 @endforeach
             </tbody>
         </table>
-        <div style="padding: 0 16px;">{{ $achats->appends(request()->query())->links() }}</div>
+        {{-- Une seule des deux listes porte des lignes, selon la section. --}}
+        <div style="padding: 0 16px;">{{ $facturesPortail->total() > 0 ? $facturesPortail->links() : $achats->links() }}</div>
         @endif
     </div>
 </div>
@@ -854,6 +854,9 @@ function updateSelectedAchatsCount() {
     const btn = document.getElementById('btn-batch-normalise');
     btn.disabled = selectedAchatIds.length === 0;
 }
+
+// Un tableau remplacé (page, filtre) repart sans aucune facture cochée.
+document.addEventListener('selflow:tableau', updateSelectedAchatsCount);
 
 function selectFirst15NonNormalized() {
     document.querySelectorAll('.achat-checkbox').forEach(cb => cb.checked = false);

@@ -46,6 +46,7 @@ class ConsignationControleur extends Controller
             })
             ->orderByRaw("CASE WHEN statut = '" . Consignation::EN_COURS . "' THEN 0 ELSE 1 END")
             ->orderBy('date_limite_retour')
+            ->orderBy('id')
             ->paginate(25)
             ->withQueryString();
 

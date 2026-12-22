@@ -1,3 +1,10 @@
+@if(\App\Http\Middleware\EntetesDesTableaux::demande(request()))
+{{-- Un tableau redemande sa page (22/12/2026) : même contrôleur, mêmes droits,
+     mais ni menu, ni bandeaux, ni scripts. Voir partials/tableaux-sans-rechargement. --}}
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><title>@yield('titre', 'Tableau de bord') · Selflow</title></head>
+<body>@yield('contenu')</body></html>
+@else
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -2239,27 +2246,32 @@
         });
     }, 5000);
 
-    // Modals
-    document.querySelectorAll('[data-modal-open]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            document.getElementById(btn.dataset.modalOpen)?.classList.add('open');
+    // Modals. Rebranché sur les zones d'un tableau qui vient de changer de
+    // page ou de filtre (22/12/2026).
+    function brancherLesModales(racine) {
+        racine.querySelectorAll('[data-modal-open]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.getElementById(btn.dataset.modalOpen)?.classList.add('open');
+            });
         });
-    });
-    document.querySelectorAll('[data-modal-close]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            btn.closest('.modal-overlay')?.classList.remove('open');
+        racine.querySelectorAll('[data-modal-close]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.closest('.modal-overlay')?.classList.remove('open');
+            });
         });
-    });
-    document.querySelectorAll('.modal-overlay').forEach(overlay => {
-        overlay.addEventListener('click', e => {
-            if (e.target === overlay) overlay.classList.remove('open');
+        racine.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', e => {
+                if (e.target === overlay) overlay.classList.remove('open');
+            });
         });
-    });
+    }
+    brancherLesModales(document);
+    document.addEventListener('selflow:tableau', e => e.detail.zones.forEach(brancherLesModales));
 
     // Lecture seule globale si en mode aperçu
     @if($lectureSeule)
-    document.addEventListener('DOMContentLoaded', () => {
-        const elementsToDisable = document.querySelectorAll(
+    const figerLaSaisie = racine => {
+        const elementsToDisable = racine.querySelectorAll(
             'input:not(#toggleSidebar *), select:not(#toggleSidebar *), textarea:not(#toggleSidebar *), button:not(#toggleSidebar):not(.btn-quit-apercu):not(.btn-quit-apercu *):not(.logout-btn):not(.logout-btn *), a.btn:not(.nav-item)'
         );
         elementsToDisable.forEach(el => {
@@ -2271,7 +2283,10 @@
                 el.addEventListener('click', e => e.preventDefault());
             }
         });
-    });
+    };
+    document.addEventListener('DOMContentLoaded', () => figerLaSaisie(document));
+    // La pagination d'un aperçu reste utilisable ; ses lignes, non.
+    document.addEventListener('selflow:tableau', e => e.detail.zones.forEach(figerLaSaisie));
     @endif
 </script>
 
@@ -2446,9 +2461,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Intercepter également au clic côté client si l'inscription est incomplète
 @if(Auth::check() && Auth::user()->entreprise && Auth::user()->entreprise->elementsBloquantsLaSaisie() !== [])
-document.addEventListener('DOMContentLoaded', () => {
+const retenirLaSaisie = racine => {
     // Cibler tous les liens ou boutons pointant vers les ventes ou achats
-    document.querySelectorAll('a, button').forEach(el => {
+    racine.querySelectorAll('a, button').forEach(el => {
         const href = el.getAttribute('href');
         const onclick = el.getAttribute('onclick');
         
@@ -2463,7 +2478,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     });
-});
+};
+document.addEventListener('DOMContentLoaded', () => retenirLaSaisie(document));
+document.addEventListener('selflow:tableau', e => e.detail.zones.forEach(retenirLaSaisie));
 @endif
 </script>
 
@@ -2654,51 +2671,9 @@ window.__csrf = '{{ csrf_token() }}';
 })();
 </script>
 
-<script>
-/*
- * Les filtres s'appliquent d'eux-mêmes (24/11/2026) : dans un formulaire de
- * recherche (méthode GET) de la page, taper filtre après une courte pause,
- * changer une liste ou une date filtre aussitôt. Les boutons « Filtrer »,
- * « Chercher » deviennent inutiles et sont retirés. La saisie garde le
- * curseur après le rechargement. Un formulaire marqué data-filtre-manuel
- * garde son bouton.
- */
-(function () {
-    var CLE = 'selflow_filtre_focus';
-    function brancher() {
-        document.querySelectorAll('.main-content form').forEach(function (f) {
-            if ((f.getAttribute('method') || 'get').toLowerCase() !== 'get' || f.hasAttribute('data-filtre-manuel')) return;
-            var champsTexte = f.querySelectorAll('input[type="search"], input[type="text"], input:not([type])');
-            var listes = f.querySelectorAll('select, input[type="date"], input[type="month"]');
-            if (!champsTexte.length && !listes.length) return;
-            var minuterie = null;
-            var envoyer = function (champ) {
-                try { if (champ && champ.name) sessionStorage.setItem(CLE, JSON.stringify({ chemin: location.pathname, nom: champ.name, pos: (champ.value || '').length })); } catch (e) {}
-                if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.submit();
-            };
-            champsTexte.forEach(function (c) {
-                if (!c.name) return;
-                c.addEventListener('input', function () { clearTimeout(minuterie); minuterie = setTimeout(function () { envoyer(c); }, 600); });
-            });
-            listes.forEach(function (c) { if (c.name && !c.hasAttribute('onchange')) c.addEventListener('change', function () { envoyer(c); }); });
-            f.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach(function (b) {
-                var t = (b.textContent || b.value || '').trim().toLowerCase();
-                var loupe = b.querySelector('.fa-magnifying-glass, .fa-search, .fa-filter');
-                if (/^(filtrer|chercher|rechercher|appliquer|afficher)$/.test(t) || (!t && loupe)) b.style.display = 'none';
-            });
-        });
-        try {
-            var v = JSON.parse(sessionStorage.getItem(CLE) || 'null');
-            sessionStorage.removeItem(CLE);
-            if (v && v.chemin === location.pathname) {
-                var champ = document.querySelector('.main-content form [name="' + v.nom + '"]');
-                if (champ && champ.focus) { champ.focus(); try { champ.setSelectionRange(v.pos, v.pos); } catch (e) {} }
-            }
-        } catch (e) {}
-    }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', brancher); else brancher();
-})();
+@include('admin::partials.tableaux-sans-rechargement')
 
+<script>
 /*
  * Après un enregistrement, la page revient là où l'on était (24/11/2026).
  * Chaque envoi de formulaire note la position ; la page qui suit, si c'est la
@@ -3059,4 +3034,4 @@ document.addEventListener('DOMContentLoaded', function () { if (lireReleveFne())
 @endif
 </body>
 </html>
-
+@endif
