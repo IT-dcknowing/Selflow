@@ -66,12 +66,12 @@ class IntegrationPortailFneControleur extends Controller
         // comptes qui seront passés. On sait ainsi ce qu'il faut vérifier.
         // Par nature (24/11/2026, propriétaire : « pas uniquement les ventes,
         // toutes les factures à intégrer, même les avoirs ») : ventes, avoirs
-        // émis, achats, avoirs reçus. Le nombre de pièces en attente compte
+        // clients, achats, avoirs fournisseurs. Le nombre de pièces en attente compte
         // toutes les pages ; le détail des groupes, celles de la page.
-        $courts = [$Service::VENTE => 'Ventes', $Service::AVOIR_VENTE => 'Avoirs émis', $Service::ACHAT => 'Achats', $Service::AVOIR_ACHAT => 'Avoirs reçus'];
+        $courts = $Service::LIBELLES;
         $groupes = [];
         // `$cleNature` et non `$nature` (16/12/2026) : la boucle écrasait le
-        // filtre choisi, et l'onglet noir restait sur « Avoirs reçus », la
+        // filtre choisi, et l'onglet noir restait sur « Avoirs fournisseurs », la
         // dernière nature parcourue, quel que soit l'onglet cliqué.
         foreach ($courts as $cleNature => $libelle) {
             $groupes[$cleNature] = ['libelle' => $libelle, 'pieces' => 0, 'sur_la_page' => 0, 'groupes' => []];
@@ -169,7 +169,7 @@ class IntegrationPortailFneControleur extends Controller
     {
         IntegrationFacturePortailService::oublierNombreEnAttente((int) Auth::user()->entreprise_id);
         $entreprise = Auth::user()->entreprise;
-        $arrierePlan->demander($entreprise, (int) Auth::id(), $request->boolean('reconnus'));
+        $arrierePlan->demander($entreprise, (int) Auth::id(), $request->boolean('reconnus'), $request->input('nature'));
         // Un processus à part fait le travail (15/12/2026) : il continue page
         // fermée, et sans attendre le planificateur du serveur.
         \App\Modules\Admin\Services\ArtisanEnArrierePlan::lancer('integration-portail', ['portail-fne:integrer-demandes --secondes=1200'], 21);
@@ -184,7 +184,7 @@ class IntegrationPortailFneControleur extends Controller
     public function sitesAChoisir(Request $request): \Illuminate\Http\JsonResponse
     {
         return response()->json([
-            'groupes' => $this->service->sitesAChoisir(Auth::user()->entreprise, $request->boolean('reconnus')),
+            'groupes' => $this->service->sitesAChoisir(Auth::user()->entreprise, $request->boolean('reconnus'), $request->query('nature')),
         ]);
     }
 

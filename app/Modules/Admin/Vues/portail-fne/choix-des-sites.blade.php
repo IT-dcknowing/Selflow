@@ -53,7 +53,7 @@
     const $ = id => document.getElementById(id);
     const nomDuSite = Object.fromEntries([...$('cs-choix').options].filter(o => o.value).map(o => [o.value, o.textContent]));
     const francs = n => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' F';
-    let groupes = [], reconnusSeuls = false;
+    let groupes = [], demande = {};
 
     const toutes = () => groupes.flatMap(g => g.pieces);
     const visibles = g => {
@@ -161,7 +161,7 @@
                 if (!r.ok) throw new Error('echec');
             }
             fenetre.classList.remove('open');
-            await toutIntegrer(reconnusSeuls);
+            await toutIntegrer(demande);
         } catch (e) {
             if (window.selflowErreurTache) window.selflowErreurTache();
         } finally {
@@ -169,24 +169,23 @@
         }
     });
 
-    // « Tout intégrer » passe par ici : la fenêtre ne s'ouvre que s'il reste
+    // « Tout intégrer » et les boutons de section passent par ici : la fenêtre ne s'ouvre que s'il reste
     // un point de vente à choisir.
-    window.choisirPuisIntegrer = async function (reconnus) {
-        const boutons = ['btn-reconnus', 'btn-tout-integrer'].map($).filter(Boolean);
-        boutons.forEach(b => { b.disabled = true; });
+    window.choisirPuisIntegrer = async function (quoi) {
+        bloquerLesBoutons(true);
         try {
-            const r = await fetch(@json(route('admin.ventes.portail_fne.sites_a_choisir')) + (reconnus ? '?reconnus=1' : ''), { headers: { 'Accept': 'application/json' } });
+            const r = await fetch(@json(route('admin.ventes.portail_fne.sites_a_choisir')) + '?' + new URLSearchParams({ ...(quoi.reconnus ? { reconnus: 1 } : {}), ...(quoi.nature ? { nature: quoi.nature } : {}) }), { headers: { 'Accept': 'application/json' } });
             if (!r.ok) throw new Error('echec');
             groupes = (await r.json()).groupes || [];
         } catch (e) {
             if (window.selflowErreurTache) window.selflowErreurTache();
             return;
         } finally {
-            boutons.forEach(b => { b.disabled = false; });
+            bloquerLesBoutons(false);
         }
-        if (!groupes.length) return toutIntegrer(reconnus);
+        if (!groupes.length) return toutIntegrer(quoi);
 
-        reconnusSeuls = reconnus;
+        demande = quoi;
         const n = toutes().length;
         $('cs-titre').textContent = n + (n > 1 ? ' factures d’achat à affecter' : ' facture d’achat à affecter') + ' à un point de vente';
         $('cs-recherche').value = '';

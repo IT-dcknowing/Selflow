@@ -63,11 +63,24 @@ class IntegrationFacturePortailService
     public const AVOIR_ACHAT = 'avoir_achat';
 
     public const LIBELLES = [
-        self::VENTE       => 'Factures de vente émises',
-        self::AVOIR_VENTE => 'Avoirs émis à vos clients',
-        self::ACHAT       => 'Factures d’achat reçues',
-        self::AVOIR_ACHAT => 'Avoirs reçus de vos fournisseurs',
+        self::VENTE       => 'Factures de vente',
+        self::AVOIR_VENTE => 'Avoirs clients',
+        self::ACHAT       => 'Factures d’achat',
+        self::AVOIR_ACHAT => 'Avoirs fournisseurs',
     ];
+
+    /**
+     * L'intégration d'une seule section (22/12/2026) : « intégrer uniquement
+     * les avoirs ». `null` : toutes.
+     */
+    private ?string $seulement = null;
+
+    public function limiterA(?string $nature): self
+    {
+        $this->seulement = isset(self::LIBELLES[$nature ?? '']) ? $nature : null;
+
+        return $this;
+    }
 
     /** La nature d'une pièce du portail, d'après sa liste et son sous-type. */
     public static function nature(PortailFneFactureRecue $facture): ?string
@@ -361,9 +374,9 @@ class IntegrationFacturePortailService
      *
      * @return array<int, array{libelle: string, livraison: bool, proposition: int|null, pieces: array<int, array<string, mixed>>}>
      */
-    public function sitesAChoisir(Entreprise $entreprise, bool $reconnus = false): array
+    public function sitesAChoisir(Entreprise $entreprise, bool $reconnus = false, ?string $nature = null): array
     {
-        if ($this->sites($entreprise)->count() < 2) {
+        if (in_array($nature, [self::VENTE, self::AVOIR_VENTE], true) || $this->sites($entreprise)->count() < 2) {
             return [];
         }
 
@@ -373,6 +386,9 @@ class IntegrationFacturePortailService
             $recues = $this->filtrerReconnus($entreprise, $recues);
         }
         $references = $recues->pluck('reference')->filter()->flip();
+        if ($nature !== null) {
+            $recues = $recues->filter(fn ($f) => self::nature($f) === $nature)->values();
+        }
         $regle = app(SiteDUneFactureRecueService::class);
 
         $groupes = [];
@@ -751,8 +767,8 @@ class IntegrationFacturePortailService
                 'type_facture'        => 'avoir',
                 'etape'               => 'Facture',
                 'parent_id'           => $parent?->id,
-                'raison_avoir'        => $parent ? 'Avoir émis sur le portail FNE de la DGI'
-                    : 'Avoir émis sur le portail FNE de la DGI, sur la facture ' . ($origine ?: 'inconnue') . ' (' . $this->sansSonOrigine() . ')',
+                'raison_avoir'        => $parent ? 'Avoir client établi sur le portail FNE de la DGI'
+                    : 'Avoir client établi sur le portail FNE de la DGI, sur la facture ' . ($origine ?: 'inconnue') . ' (' . $this->sansSonOrigine() . ')',
                 'normalise'           => true,
                 'numero_fne'          => $facture->reference,
                 'fne_invoice_id'      => $facture->fne_id,
@@ -762,7 +778,7 @@ class IntegrationFacturePortailService
                 'fne_montant_ttc'     => (float) $facture->montant_ttc,
                 'fne_montant_tva'     => (float) $facture->montant_tva,
                 'fne_timbre_fiscal'   => (float) ($facture->timbre_fiscal ?? 0),
-                'autres_mentions'     => 'Avoir émis sur le portail FNE de la DGI, repris dans Selflow.',
+                'autres_mentions'     => 'Avoir client établi sur le portail FNE de la DGI, repris dans Selflow.',
             ]);
             $this->noterLeNomDuClient($avoir, (array) ($facture->contenu_brut ?? []));
 
@@ -1035,6 +1051,13 @@ class IntegrationFacturePortailService
                 ->orWhereNotIn('statut_rapprochement', [PortailFneFactureRecue::RAPPROCHEE, PortailFneFactureRecue::ECARTEE]))
             ->first();
         if (! $piece) {
+            return false;
+        }
+        // Une section à la fois : l'avoir attend, sa facture n'est pas
+        // intégrée à l'insu de l'utilisateur.
+        if ($this->seulement !== null && self::nature($piece) !== $this->seulement) {
+            $this->erreurOrigine = 'elle attend dans la section « ' . (self::LIBELLES[self::nature($piece)] ?? 'Autres pièces') . ' ».';
+
             return false;
         }
 

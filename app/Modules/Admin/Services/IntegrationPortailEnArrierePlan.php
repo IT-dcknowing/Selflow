@@ -32,19 +32,23 @@ class IntegrationPortailEnArrierePlan
         return Cache::get(self::CLE . $entrepriseId);
     }
 
-    public function demander(Entreprise $entreprise, int $utilisateurId, bool $reconnus): array
+    public function demander(Entreprise $entreprise, int $utilisateurId, bool $reconnus, ?string $nature = null): array
     {
         $etat = self::etat($entreprise->id);
         if ($etat && in_array($etat['etat'], ['en_attente', 'en_cours'], true)) {
             return $etat;
         }
 
+        // Une seule section (22/12/2026), ou toutes.
+        $nature = isset(IntegrationFacturePortailService::LIBELLES[$nature ?? '']) ? $nature : null;
+
         // Le rapprochement avec ce que Selflow connaît se fait ici, une fois,
         // et non à chaque lot (16/12/2026).
         $etat = [
-            'etat' => 'en_attente', 'reconnus' => $reconnus, 'utilisateur' => $utilisateurId,
+            'etat' => 'en_attente', 'reconnus' => $reconnus, 'nature' => $nature,
+            'section' => $nature ? IntegrationFacturePortailService::LIBELLES[$nature] : null, 'utilisateur' => $utilisateurId,
             'faites' => 0, 'deja' => 0, 'a_la_main' => [], 'motifs' => [], 'attente' => [],
-            'restantes' => $this->candidates($entreprise, [], $reconnus, true)->count(),
+            'restantes' => $this->candidates($entreprise, [], $reconnus, true, $nature)->count(),
             'demande_le' => now()->toIso8601String(), 'maj_le' => now()->toIso8601String(),
         ];
         Cache::put(self::CLE . $entreprise->id, $etat, now()->addDay());
@@ -94,9 +98,10 @@ class IntegrationPortailEnArrierePlan
         // Une liste légère (numéros et natures), et les seules pièces du lot
         // lues en entier (16/12/2026) : chaque lot relisait les 6 556 pièces,
         // leurs lignes et deux requêtes par pièce reçue.
-        $candidates = $this->candidates($entreprise, array_merge($etat['a_la_main'], $etat['attente']), $etat['reconnus'], false);
+        $candidates = $this->candidates($entreprise, array_merge($etat['a_la_main'], $etat['attente']), $etat['reconnus'], false, $etat['nature'] ?? null);
         $lot = $this->service->completes($candidates->take($taille));
         $this->service->oublierLaMemoire();
+        $this->service->limiterA($etat['nature'] ?? null);
         $traitees = 0;
         foreach ($lot as $facture) {
             $traitees++;
@@ -124,6 +129,8 @@ class IntegrationPortailEnArrierePlan
                 $this->aLaMain($etat, $facture, 'Erreur : ' . $e->getMessage());
             }
         }
+
+        $this->service->limiterA(null);
 
         $etat['restantes'] = max(0, $candidates->count() - $traitees);
         $etat['maj_le'] = now()->toIso8601String();
@@ -179,11 +186,12 @@ class IntegrationPortailEnArrierePlan
         Cache::forget(self::CLE . $entrepriseId);
     }
 
-    private function candidates(Entreprise $entreprise, array $ecartees, bool $reconnus, bool $rapprocher)
+    private function candidates(Entreprise $entreprise, array $ecartees, bool $reconnus, bool $rapprocher, ?string $nature = null)
     {
         $ecartees = array_flip($ecartees);
         $candidates = $this->service->enAttente($entreprise, $rapprocher)
-            ->reject(fn ($f) => isset($ecartees[$f->id]))
+            ->reject(fn ($f) => isset($ecartees[$f->id])
+                || ($nature !== null && IntegrationFacturePortailService::nature($f) !== $nature))
             ->values();
 
         return $reconnus ? $this->service->filtrerReconnus($entreprise, $candidates) : $candidates;
