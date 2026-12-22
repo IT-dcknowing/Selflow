@@ -177,6 +177,35 @@ class IntegrationPortailFneControleur extends Controller
         return response()->json($arrierePlan->lot($entreprise, 5));
     }
 
+    /**
+     * Ce que la fenêtre d'intégration demande (22/12/2026) : les factures
+     * d'achat sans point de livraison reconnu, toutes pages confondues.
+     */
+    public function sitesAChoisir(Request $request): \Illuminate\Http\JsonResponse
+    {
+        return response()->json([
+            'groupes' => $this->service->sitesAChoisir(Auth::user()->entreprise, $request->boolean('reconnus')),
+        ]);
+    }
+
+    /** Les points de vente choisis dans la fenêtre, par lot. */
+    public function affecterLesSites(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $donnees = $request->validate([
+            'affectations'                     => ['required', 'array', 'max:500'],
+            'affectations.*.point_de_vente_id' => ['required', 'integer'],
+            'affectations.*.factures'          => ['required', 'array', 'max:20000'],
+        ]);
+
+        try {
+            $n = $this->service->affecterLesSites(Auth::user()->entreprise, $donnees['affectations']);
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['affectees' => $n]);
+    }
+
     public function etatArrierePlan(\App\Modules\Admin\Services\IntegrationPortailEnArrierePlan $arrierePlan): \Illuminate\Http\JsonResponse
     {
         $entreprise = Auth::user()->entreprise;

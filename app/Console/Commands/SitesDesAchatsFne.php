@@ -62,17 +62,17 @@ class SitesDesAchatsFne extends Command
         $this->newLine();
         $this->info("{$entreprise->nom} (n° {$entreprise->id})");
         $this->line('  Points de vente : ' . $sites->pluck('nom')->implode(', '));
-        $this->line('  Siège reconnu : ' . ($siege?->nom ?? 'AUCUN (les factures sans point de livraison resteront à choisir à la main)'));
+        $this->line('  Siège reconnu : ' . ($siege?->nom ?? 'aucun') . ' (proposé dans la fenêtre d\'intégration, jamais imposé)');
 
         $attente = array_fill_keys([SiteDUneFactureRecueService::LIVRAISON, SiteDUneFactureRecueService::SIEGE,
             SiteDUneFactureRecueService::UNIQUE, SiteDUneFactureRecueService::CHOISI, SiteDUneFactureRecueService::ORIGINE, SiteDUneFactureRecueService::AUCUN], 0);
-        $integrees = $ailleursLivraison = $ailleursSiege = 0;
+        $integrees = $ailleurs = 0;
         $lues = $textes = $deplacables = [];
 
         PortailFneFactureRecue::query()->with(['lignes', 'achat:id,point_de_vente_id,numero_facture'])
             ->where('entreprise_id', $entreprise->id)->where('liste_portail', 'received')
             ->whereIn('subtype', ['normal', 'refund'])
-            ->chunkById(200, function ($pieces) use ($entreprise, $sites, $integration, $regle, $exemples, &$attente, &$integrees, &$ailleursLivraison, &$ailleursSiege, &$lues, &$textes, &$deplacables) {
+            ->chunkById(200, function ($pieces) use ($entreprise, $sites, $integration, $regle, $exemples, &$attente, &$integrees, &$ailleurs, &$lues, &$textes, &$deplacables) {
                 foreach ($pieces as $piece) {
                     $brut = (array) ($piece->contenu_brut ?? []);
                     $designations = $piece->lignes->pluck('designation')->all();
@@ -92,8 +92,8 @@ class SitesDesAchatsFne extends Command
                     if ($piece->achat_id) {
                         $integrees++;
                         $avis = $regle->decider($sites, $brut, $designations, (string) $entreprise->nom);
-                        if ($piece->subtype === 'normal' && $avis['site'] && $piece->achat && (int) $avis['site']->id !== (int) $piece->achat->point_de_vente_id) {
-                            $avis['code'] === SiteDUneFactureRecueService::LIVRAISON ? $ailleursLivraison++ : $ailleursSiege++;
+                        if ($piece->subtype === 'normal' && $avis['code'] === SiteDUneFactureRecueService::LIVRAISON && $piece->achat && (int) $avis['site']->id !== (int) $piece->achat->point_de_vente_id) {
+                            $ailleurs++;
                             if (count($deplacables) < $exemples) {
                                 $actuel = $sites->firstWhere('id', (int) $piece->achat->point_de_vente_id)?->nom ?? '?';
                                 $deplacables[] = "{$piece->reference} ({$piece->achat->numero_facture}) : {$actuel} -> {$avis['site']->nom}, {$avis['raison']}";
@@ -106,12 +106,12 @@ class SitesDesAchatsFne extends Command
             });
 
         $this->line('  En attente : ' . array_sum($attente));
-        foreach (['livraison' => 'par le point de livraison', 'siege' => 'au siège', 'unique' => 'au seul point de vente', 'choisi' => 'déjà affectées', 'origine' => "avec leur facture d'origine", 'aucun' => 'à choisir à la main'] as $code => $libelle) {
+        foreach (['livraison' => 'par le point de livraison', 'siege' => 'à choisir (siège proposé)', 'unique' => 'au seul point de vente', 'choisi' => 'déjà affectées', 'origine' => "avec leur facture d'origine", 'aucun' => 'à choisir'] as $code => $libelle) {
             if ($attente[$code] > 0) {
                 $this->line("    {$attente[$code]} {$libelle}");
             }
         }
-        $this->line("  Déjà intégrées : {$integrees}, dont " . ($ailleursLivraison + $ailleursSiege) . " que la règle mettrait ailleurs ({$ailleursLivraison} par le point de livraison, {$ailleursSiege} au siège). Rien n'est déplacé.");
+        $this->line("  Déjà intégrées : {$integrees}, dont {$ailleurs} dont le point de livraison désigne un autre point de vente. Rien n'est déplacé.");
         foreach ($deplacables as $exemple) {
             $this->line('    ' . $exemple);
         }

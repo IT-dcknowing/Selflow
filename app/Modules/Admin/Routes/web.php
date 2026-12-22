@@ -61,6 +61,8 @@ Route::prefix('admin')
             Route::get('/portail-fne', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'index'])->name('portail_fne.index');
             Route::post('/portail-fne/integrer-pretes', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'integrerPretes'])->name('portail_fne.integrer_pretes');
             Route::post('/portail-fne/integrer-en-arriere-plan', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'lancerEnArrierePlan'])->name('portail_fne.arriere_plan');
+            Route::get('/portail-fne/sites-a-choisir', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'sitesAChoisir'])->name('portail_fne.sites_a_choisir');
+            Route::post('/portail-fne/affecter-les-sites', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'affecterLesSites'])->name('portail_fne.affecter_les_sites');
             Route::get('/portail-fne/integration-etat', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'etatArrierePlan'])->name('portail_fne.etat');
             Route::post('/portail-fne/{facture}/integrer', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'integrer'])->name('portail_fne.integrer');
             Route::post('/portail-fne/{facture}/ignorer', [\App\Modules\Admin\Controleurs\IntegrationPortailFneControleur::class, 'ignorer'])->name('portail_fne.ignorer');
