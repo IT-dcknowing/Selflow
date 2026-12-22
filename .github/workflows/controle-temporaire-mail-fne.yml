@@ -1,0 +1,72 @@
+name: Controle temporaire mail FNE
+
+on:
+  push:
+    branches: [mail-des-factures-fne-recues]
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [branche, main]
+        part: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.version == 'main' && 'main' || github.sha }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: |
+          printf 'APP_KEY=\n' > .env
+          php artisan key:generate --force
+      - name: Tests
+        run: |
+          find tests -name '*Test.php' | LC_ALL=C sort | awk 'NR % 6 == ${{ matrix.part }}' > /tmp/fichiers
+          python3 - <<'P'
+          import re
+          s = open('phpunit.xml').read()
+          files = ''.join('<file>%s</file>' % f.strip() for f in open('/tmp/fichiers'))
+          s = re.sub(r'<testsuites>.*?</testsuites>', '<testsuites><testsuite name="Part">' + files + '</testsuite></testsuites>', s, flags=re.S)
+          open('phpunit-part.xml', 'w').write(s)
+          P
+          php -d memory_limit=-1 vendor/bin/phpunit -c phpunit-part.xml --do-not-fail-on-deprecation --log-junit /tmp/junit.xml > /tmp/sortie.txt 2>&1 || true
+          tail -5 /tmp/sortie.txt
+          python3 - <<'P'
+          import xml.etree.ElementTree as E
+          n = 0
+          for c in E.parse('/tmp/junit.xml').iter('testcase'):
+              n += 1
+              for k in ('failure', 'error'):
+                  e = c.find(k)
+                  if e is not None:
+                      t = ' '.join((e.text or '').split())
+                      print('ECHEC@@%s::%s@@%s' % (c.get('class'), c.get('name'), t[:400]))
+          print('TOTAL@@%d' % n)
+          P
+      - name: Rendu du courriel
+        if: matrix.version == 'branche' && matrix.part == 0
+        run: |
+          cat > /tmp/rendu.php <<'E'
+          <?php
+          require getcwd() . '/vendor/autoload.php';
+          $app = require getcwd() . '/bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          Illuminate\Support\Facades\URL::forceRootUrl('https://selflow.dc-knowing.com');
+          Illuminate\Support\Facades\URL::forceScheme('https');
+          $e = (new App\Modules\Admin\Modeles\Entreprise())->forceFill(['id' => 1, 'nom' => 'ENTREPRISE EXEMPLE']);
+          $u = (new App\Modules\Authentification\Modeles\Utilisateur())->forceFill(['prenom' => 'Awa', 'entreprise_id' => 1]);
+          $m = new App\Mail\NouvellesFacturesFne($e, $u, ['achats' => 8, 'ventes' => 3, 'avoirs_recus' => 1, 'avoirs_emis' => 0], Illuminate\Support\Carbon::parse('2026-12-22 13:00'));
+          echo 'RENDU@@' . base64_encode(gzencode($m->render())) . "\n";
+          E
+          php /tmp/rendu.php
+          php artisan schedule:list | grep annoncer
