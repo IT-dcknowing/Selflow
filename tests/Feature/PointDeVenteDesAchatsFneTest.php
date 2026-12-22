@@ -21,7 +21,7 @@ use Tests\TestCase;
 /**
  * Le point de vente d'une facture d'achat du portail FNE (propriétaire,
  * 22/12/2026) : site unique, sinon point de livraison lu sur la facture,
- * sinon siège.
+ * sinon l'utilisateur choisit, dans la fenêtre ouverte à l'intégration.
  */
 class PointDeVenteDesAchatsFneTest extends TestCase
 {
@@ -103,27 +103,78 @@ class PointDeVenteDesAchatsFneTest extends TestCase
         $this->assertStringContainsString('Point de vente PDV-Marcory : livraison « MARCORY Zone 4 » lue sur la facture', $piece->fresh()->note_rapprochement);
     }
 
-    public function test_sans_indication_la_facture_va_au_siege_et_tout_integrer_ne_laisse_rien(): void
+    private function toutIntegrer(): array
     {
-        $sans = $this->piece();
-        $avec = $this->piece(['footer' => 'Livré à Yopougon']);
-
         $arrierePlan = app(IntegrationPortailEnArrierePlan::class);
         $arrierePlan->demander($this->entreprise, $this->admin->id, false);
-        $etat = $arrierePlan->lot($this->entreprise, 50);
 
-        $this->assertSame(2, $etat['faites']);
-        $this->assertSame([], $etat['a_la_main']);
-        $this->assertSame($this->siege->id, $sans->fresh()->achat->point_de_vente_id);
-        $this->assertStringContainsString('siège, aucun point de livraison sur la facture', $sans->fresh()->note_rapprochement);
-        $this->assertSame('Dépôt Yopougon', $avec->fresh()->achat->pointDeVente->nom);
+        return $arrierePlan->lot($this->entreprise, 50);
     }
 
-    public function test_un_doute_va_au_siege(): void
+    public function test_sans_indication_la_facture_attend_un_choix_et_n_est_pas_mise_au_siege_d_office(): void
     {
-        $achat = $this->integrer($this->piece(['commercialMessage' => 'Livraison : Marcory et Yopougon']));
+        $sans = $this->piece();
+        $doute = $this->piece(['commercialMessage' => 'Livraison : Marcory et Yopougon']);
+        $avec = $this->piece(['footer' => 'Livré à Yopougon']);
 
-        $this->assertSame($this->siege->id, $achat->point_de_vente_id);
+        $etat = $this->toutIntegrer();
+
+        $this->assertSame(1, $etat['faites']);
+        $this->assertEqualsCanonicalizing([$sans->id, $doute->id], $etat['a_la_main']);
+        $this->assertStringContainsString('aucun point de livraison sur la facture', $etat['motifs'][$sans->id]);
+        $this->assertSame('Dépôt Yopougon', $avec->fresh()->achat->pointDeVente->nom);
+        $this->assertNull($sans->fresh()->achat_id);
+    }
+
+    public function test_la_fenetre_regroupe_les_factures_et_un_choix_par_lot_les_integre(): void
+    {
+        // Le même lieu, écrit deux fois autrement, chez deux fournisseurs.
+        $a = $this->piece(['commercialMessage' => 'Lieu de livraison : SS LA ANGRE 8ème']);
+        $b = $this->piece(['commercialMessage' => 'Lieu de livraison : SS LA ANGRE 8EME'], ['emetteur_nom' => 'VIVO']);
+        $c = $this->piece();
+        $this->piece(['commercialMessage' => 'Livraison : Marcory']);
+
+        $groupes = $this->getJson(route('admin.ventes.portail_fne.sites_a_choisir'))->assertOk()->json('groupes');
+        $this->assertCount(2, $groupes, 'Marcory est reconnu : il ne se choisit pas.');
+        $this->assertSame([$a->id, $b->id], array_column($groupes[0]['pieces'], 'id'));
+        $this->assertTrue($groupes[0]['livraison']);
+        $this->assertSame('GROSSISTE SA', $groupes[1]['libelle']);
+        $this->assertSame($this->siege->id, $groupes[1]['proposition'], 'Le siège est proposé.');
+
+        $this->postJson(route('admin.ventes.portail_fne.affecter_les_sites'), ['affectations' => [
+            ['point_de_vente_id' => $this->marcory->id, 'factures' => [$a->id, $b->id]],
+            ['point_de_vente_id' => $this->siege->id, 'factures' => [$c->id]],
+        ]])->assertOk()->assertJson(['affectees' => 3]);
+        $this->assertSame(0, Achat::count(), 'Affecter n’intègre pas.');
+
+        $etat = $this->toutIntegrer();
+        $this->assertSame([], $etat['a_la_main']);
+        $this->assertSame(4, $etat['faites']);
+        $this->assertSame($this->marcory->id, $b->fresh()->achat->point_de_vente_id);
+        $this->assertSame($this->siege->id, $c->fresh()->achat->point_de_vente_id);
+        $this->assertSame([], $this->getJson(route('admin.ventes.portail_fne.sites_a_choisir'))->json('groupes'));
+    }
+
+    public function test_on_n_affecte_ni_au_site_d_une_autre_entreprise_ni_une_facture_deja_integree(): void
+    {
+        $autre = Entreprise::create([
+            'nom' => 'AUTRE SA', 'regime_imposition' => 'RNI', 'adresse' => 'Bouaké', 'rccm' => 'CI-BKE-2021-B-9',
+            'ncc' => '2166666U', 'gerant_fonction' => 'Gérant', 'secteur_activite' => ['Commerce'], 'modules_actifs' => ['principal', 'ventes'],
+        ]);
+        $ailleurs = PointDeVente::create(['entreprise_id' => $autre->id, 'nom' => 'Bouaké', 'ville' => 'Bouaké', 'commune' => 'Bouaké']);
+        $piece = $this->piece();
+        $integree = $this->piece(['commercialMessage' => 'Livraison : Marcory']);
+        $this->integrer($integree);
+
+        $this->postJson(route('admin.ventes.portail_fne.affecter_les_sites'), ['affectations' => [
+            ['point_de_vente_id' => $ailleurs->id, 'factures' => [$piece->id]],
+        ]])->assertStatus(422);
+        $this->postJson(route('admin.ventes.portail_fne.affecter_les_sites'), ['affectations' => [
+            ['point_de_vente_id' => $this->siege->id, 'factures' => [$integree->id]],
+        ]])->assertOk()->assertJson(['affectees' => 0]);
+
+        $this->assertNull($piece->fresh()->point_de_vente_id);
+        $this->assertSame($this->marcory->id, $integree->fresh()->point_de_vente_id);
     }
 
     public function test_le_choix_a_la_main_et_le_site_deja_pose_passent_avant_la_regle(): void
@@ -150,21 +201,41 @@ class PointDeVenteDesAchatsFneTest extends TestCase
         $this->assertSame($this->marcory->id, $achat->point_de_vente_id);
     }
 
-    public function test_sans_siege_la_facture_attend_un_choix_et_dit_pourquoi(): void
+    public function test_les_noms_des_stations_de_neyd(): void
     {
-        $this->siege->update(['nom' => 'Abengourou']);
+        $sites = collect(['7è TRANCHE 1', '7è TRANCHE 2', 'ANGRE CHU', 'AUTOROUTE DU NORD'])
+            ->map(fn ($nom, $i) => (object) ['id' => $i + 1, 'nom' => $nom, 'ville' => 'Abidjan', 'commune' => $nom === 'ANGRE CHU' ? 'Angré' : 'Cocody']);
+        $attendus = [
+            'SS ANGRE 7EME TRANCHE 2' => '7è TRANCHE 2',
+            'SS ANGRE CHU'            => 'ANGRE CHU',
+            'SS AUTOROUTE DU NORD'    => 'AUTOROUTE DU NORD',
+            // Tranche 1 ou 2 ? Et aucune station « 8ème » : à l'utilisateur.
+            'SS LA ANGRE 7 eme'       => null,
+            'SS LA ANGRE 8ème'        => null,
+        ];
+        foreach ($attendus as $lieu => $nom) {
+            $avis = app(SiteDUneFactureRecueService::class)->decider($sites, ['commercialMessage' => "Lieu de livraison : {$lieu}"]);
+            $this->assertSame($nom, SiteDUneFactureRecueService::aChoisir($avis['code']) ? null : $avis['site']->nom, $lieu);
+        }
+    }
 
-        $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('aucun point de vente siège reconnu');
-        $this->integrer($this->piece());
+    public function test_entre_siege_et_facturation_siege_le_nom_exact_l_emporte(): void
+    {
+        $exact = $this->site('Siège', 'Plateau');
+
+        $this->assertSame($exact->id, app(SiteDUneFactureRecueService::class)
+            ->siege(PointDeVente::where('entreprise_id', $this->entreprise->id)->get())?->id);
     }
 
     public function test_l_ecran_montre_le_point_de_vente_et_la_raison(): void
     {
         $this->piece(['commercialMessage' => 'Livraison : Marcory']);
 
+        $this->piece();
+
         $this->get(route('admin.ventes.portail_fne.index', ['nature' => 'achat']))->assertOk()
-            ->assertSee('Affectation automatique')->assertSee('livraison « Marcory » lue sur la facture');
+            ->assertSee('Affectation automatique')->assertSee('livraison « Marcory » lue sur la facture')
+            ->assertSee('Siège proposé, à confirmer')->assertSee('id="choix-des-sites"', false);
     }
 
     public function test_le_constat_ne_modifie_rien(): void
@@ -175,35 +246,36 @@ class PointDeVenteDesAchatsFneTest extends TestCase
 
         $this->artisan('portail-fne:sites-des-achats', ['entreprise' => $this->entreprise->id])
             ->expectsOutputToContain('Siège reconnu : FACTURATION SIEGE')
-            ->expectsOutputToContain('1 au siège')
-            ->expectsOutputToContain('Déjà intégrées : 1, dont 1 que la règle mettrait ailleurs')
+            ->expectsOutputToContain('1 à choisir (siège proposé)')
+            ->expectsOutputToContain('Déjà intégrées : 1, dont 1 dont le point de livraison désigne un autre point de vente')
             ->assertSuccessful();
 
         $this->assertSame($this->siege->id, $integree->fresh()->achat->point_de_vente_id);
         $this->assertSame(1, Achat::count());
     }
 
-    /** @return array<string, array{string, string}> */
+    /** @return array<string, array{string, string|null}> */
     public static function lieux(): array
     {
         return [
             'faute de frappe'         => ['Livré à Macory', 'PDV-Marcory'],
             'abréviation'             => ['Livraison yop', 'Dépôt Yopougon'],
             'sur la ligne suivante'   => ["Point de livraison\nMarcory", 'PDV-Marcory'],
-            'phrase commerciale'      => ['Livraison gratuite dans tout Marcory', 'FACTURATION SIEGE'],
-            'adresse du fournisseur'  => ['Siège social : Marcory, rue du Canal', 'FACTURATION SIEGE'],
-            'bon de livraison'        => ['Bon de livraison : 123 Marcory', 'FACTURATION SIEGE'],
-            'provenance'              => ['Livraison par notre dépôt de Marcory', 'FACTURATION SIEGE'],
-            'lieu inconnu'            => ['Livraison : Bouaké', 'FACTURATION SIEGE'],
+            'phrase commerciale'      => ['Livraison gratuite dans tout Marcory', null],
+            'adresse du fournisseur'  => ['Siège social : Marcory, rue du Canal', null],
+            'bon de livraison'        => ['Bon de livraison : 123 Marcory', null],
+            'provenance'              => ['Livraison par notre dépôt de Marcory', null],
+            'paiement à la livraison' => ['Paiement à la livraison soit en espèces soit par chèque', null],
+            'lieu inconnu'            => ['Livraison : Bouaké', null],
         ];
     }
 
     #[DataProvider('lieux')]
-    public function test_la_lecture_du_point_de_livraison(string $texte, string $attendu): void
+    public function test_la_lecture_du_point_de_livraison(string $texte, ?string $attendu): void
     {
         $sites = PointDeVente::where('entreprise_id', $this->entreprise->id)->get();
         $avis = app(SiteDUneFactureRecueService::class)->decider($sites, ['commercialMessage' => $texte], [], 'NEGOCE TEST');
 
-        $this->assertSame($attendu, $avis['site']->nom);
+        $this->assertSame($attendu, SiteDUneFactureRecueService::aChoisir($avis['code']) ? null : $avis['site']->nom);
     }
 }

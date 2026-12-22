@@ -19,10 +19,10 @@
     <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <a href="{{ route('admin.ventes.factures') }}" class="btn btn-outline btn-sm" style="white-space:nowrap;"><i class="fas fa-arrow-left"></i> Factures de vente</a>
         @if($factures->isNotEmpty())
-        <button type="button" class="btn btn-outline btn-sm" id="btn-reconnus" onclick="toutIntegrer(true)" style="white-space:nowrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-reconnus" onclick="choisirPuisIntegrer(true)" style="white-space:nowrap;">
             <i class="fas fa-id-card"></i> Intégrer les reconnus par NCC
         </button>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-tout-integrer" onclick="toutIntegrer(false)" style="white-space:nowrap;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-tout-integrer" onclick="choisirPuisIntegrer(false)" style="white-space:nowrap;">
             <i class="fas fa-check-double"></i> Tout intégrer
         </button>
         @endif
@@ -187,8 +187,9 @@ document.addEventListener('DOMContentLoaded', function () {
                     @endforeach
                 </select>
                 @if($estAchat && $p['raison_point_de_vente'])
-                    <span style="display:block; margin-top:4px; color:{{ $p['point_de_vente'] ? 'var(--text-3)' : '#b45309' }};">
-                        {{ $p['point_de_vente'] ? 'Affectation automatique' : 'À choisir' }} : {{ $p['raison_point_de_vente'] }}.
+                    @php $__aChoisir = \App\Modules\Admin\Services\SiteDUneFactureRecueService::aChoisir($p['code_point_de_vente']); @endphp
+                    <span style="display:block; margin-top:4px; color:{{ $__aChoisir ? '#b45309' : 'var(--text-3)' }};">
+                        {{ $__aChoisir ? ($p['point_de_vente'] ? 'Siège proposé, à confirmer' : 'À choisir') : 'Affectation automatique' }} : {{ $p['raison_point_de_vente'] }}.
                     </span>
                 @endif
             </label>
@@ -286,4 +287,9 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 
 <div style="margin-top:12px;">{{ $factures->links() }}</div>
+@if($pointsDeVente->count() > 1)
+    @include('admin::portail-fne.choix-des-sites')
+@else
+    <script>function choisirPuisIntegrer(reconnus) { toutIntegrer(reconnus); }</script>
+@endif
 @endsection

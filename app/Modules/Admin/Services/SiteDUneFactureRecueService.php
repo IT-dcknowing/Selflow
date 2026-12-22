@@ -5,13 +5,16 @@ namespace App\Modules\Admin\Services;
 /**
  * Le point de vente d'une facture d'achat reçue du portail FNE.
  *
- * Règle du propriétaire (22/12/2026) :
+ * Règle du propriétaire (22/12/2026, précisée le même jour) :
  *
  * 1. l'entreprise n'a qu'un point de vente : la facture y va ;
  * 2. elle en a plusieurs, et la facture porte un point de livraison qui
  *    concorde avec l'un d'eux : la facture y va ;
  * 3. aucune indication, ou une indication qui ne concorde pas sûrement avec
- *    un seul point de vente : la facture va au siège.
+ *    un seul point de vente : l'utilisateur choisit, dans la fenêtre ouverte à
+ *    l'intégration. Le siège, s'il y en a un, y est proposé, jamais imposé
+ *    (« nous ne savons pas le point précis… affectés manuellement, c'est
+ *    mieux ainsi »).
  *
  * ## Où se lit le point de livraison
  *
@@ -31,8 +34,16 @@ class SiteDUneFactureRecueService
     public const UNIQUE    = 'unique';
     public const ORIGINE   = 'origine';
     public const LIVRAISON = 'livraison';
+    /** À choisir par l'utilisateur ; le siège est proposé. */
     public const SIEGE     = 'siege';
+    /** À choisir par l'utilisateur ; rien à proposer. */
     public const AUCUN     = 'aucun';
+
+    /** Le point de vente n'est pas sûr : c'est à l'utilisateur de le dire. */
+    public static function aChoisir(?string $code): bool
+    {
+        return in_array($code, [self::SIEGE, self::AUCUN], true);
+    }
 
     /** Décrivent l'émetteur, l'identité des tiers ou la taxe : jamais une livraison. */
     private const CHAMPS_IGNORES = [
@@ -47,7 +58,9 @@ class SiteDUneFactureRecueService
     private const MOTS_DE_LIEU = ['MAGASIN', 'BOUTIQUE', 'DEPOT', 'AGENCE', 'SITE', 'SUCCURSALE', 'SHOWROOM', 'ATELIER', 'GARAGE', 'ENTREPOT', 'PRINCIPAL', 'PRINCIPALE', 'CENTRAL', 'CENTRE', 'SECONDAIRE', 'SOCIAL', 'COMMUNE', 'QUARTIER', 'VILLE', 'ZONE'];
 
     /** Une phrase commerciale (« livraison gratuite partout »), pas une destination. */
-    private const MOTS_COMMERCIAUX = ['GRATUITE', 'GRATUIT', 'OFFERTE', 'OFFERT', 'DOMICILE', 'PARTOUT', 'TOUT', 'TOUTE', 'TOUTES', 'TOUS', 'RAPIDE', 'EXPRESS', 'SOUS', 'POSSIBLE', 'ASSUREE', 'NOS', 'NOTRE', 'DISPONIBLE'];
+    private const MOTS_COMMERCIAUX = ['GRATUITE', 'GRATUIT', 'OFFERTE', 'OFFERT', 'DOMICILE', 'PARTOUT', 'TOUT', 'TOUTE', 'TOUTES', 'TOUS', 'RAPIDE', 'EXPRESS', 'SOUS', 'POSSIBLE', 'ASSUREE', 'NOS', 'NOTRE', 'DISPONIBLE',
+        // « Paiement à la livraison soit en espèces soit par chèque » (NEYD, 22/12/2026).
+        'SOIT', 'ESPECE', 'ESPECES', 'CHEQUE', 'COMPTANT'];
 
     private const ABREVIATIONS = [
         'YOP' => 'YOPOUGON', 'TREICH' => 'TREICHVILLE', 'KOUM' => 'KOUMASSI', 'ABJ' => 'ABIDJAN', 'BKE' => 'BOUAKE',
@@ -83,20 +96,19 @@ class SiteDUneFactureRecueService
             : "livraison {$lue} sans correspondance sûre avec un point de vente";
         $siege = $this->siege($sites, $entreprise);
 
-        return $siege
-            ? $this->reponse($siege, self::SIEGE, "siège, {$pourquoi}")
-            : $this->reponse(null, self::AUCUN, "{$pourquoi}, et aucun point de vente siège reconnu dans l'entreprise");
+        return $this->reponse($siege, $siege ? self::SIEGE : self::AUCUN, $pourquoi);
     }
 
     /**
      * Le point de vente siège : celui dont le nom porte le mot « siège »
      * (« Siège », « FACTURATION SIEGE »). Selflow n'a pas d'autre marque du
-     * siège. De plusieurs, celui qui ne dit rien d'autre ; sinon aucun.
+     * siège. De plusieurs, celui qui s'appelle « Siège » tout court, puis
+     * celui qui ne dit rien d'autre ; sinon aucun.
      */
     public function siege(iterable $sites, string $entreprise = ''): ?object
     {
         $nomEntreprise = $this->mots($entreprise);
-        $trouves = $seuls = [];
+        $trouves = $seuls = $exacts = [];
         foreach ($sites as $site) {
             $mots = $this->mots((string) $site->nom);
             if (! in_array('SIEGE', $mots, true)) {
@@ -106,10 +118,14 @@ class SiteDUneFactureRecueService
             if (array_diff($mots, ['SIEGE'], self::MOTS_VIDES, self::MOTS_DE_LIEU, $nomEntreprise) === []) {
                 $seuls[] = $site;
             }
+            if ($mots === ['SIEGE']) {
+                $exacts[] = $site;
+            }
         }
 
         return match (true) {
             count($trouves) === 1 => $trouves[0],
+            count($exacts) === 1  => $exacts[0],
             count($seuls) === 1   => $seuls[0],
             default               => null,
         };
@@ -191,7 +207,7 @@ class SiteDUneFactureRecueService
         $lignes = array_values(array_filter(array_map('trim', preg_split('/[\r\n;|]+/', $texte) ?: []), fn ($l) => $l !== ''));
 
         // « Bon de livraison », « date de livraison » : un document, une date.
-        $sauf = '(?<!BON DE )(?<!BONS DE )(?<!DATE DE )(?<!DELAI DE )(?<!DELAIS DE )(?<!BORDEREAU DE )(?<!CONDITIONS DE )(?<!MODE DE )(?<!JOUR DE )(?<!JOURS DE )(?<!HEURE DE )(?<!NUMERO DE )(?<!NOTE DE )';
+        $sauf = '(?<!BON DE )(?<!BONS DE )(?<!DATE DE )(?<!DELAI DE )(?<!DELAIS DE )(?<!BORDEREAU DE )(?<!CONDITIONS DE )(?<!MODE DE )(?<!JOUR DE )(?<!JOURS DE )(?<!HEURE DE )(?<!NUMERO DE )(?<!NOTE DE )(?<!\bA LA )';
         $annonces = [
             '/\b(?:POINT|LIEU|SITE|ADRESSE|ADR|MAGASIN|DEPOT|BOUTIQUE|AGENCE|ENDROIT|ZONE)\s+DE\s+(?:LA\s+)?LIVRAISON\b[\s:=\-]*(.*)$/' => 'annonce',
             '/\b(?:SHIP\s+TO|DELIVERY\s+(?:POINT|ADDRESS|TO)|DELIVERED\s+TO)\b[\s:=\-]*(.*)$/' => 'annonce',
@@ -310,6 +326,12 @@ class SiteDUneFactureRecueService
         }
         if (count($parNom) === 1) {
             $f = reset($parNom);
+            // Un nom de plusieurs mots lu en entier ne laisse pas de doute :
+            // « ANGRE 7EME TRANCHE 2 » est « 7è TRANCHE 2 », même si Angré est
+            // la commune d'un autre site.
+            if (count($f['nom']) > 1 && $this->porteLeNom($utiles, $f, $fiches)) {
+                return $f['site'];
+            }
             foreach ($parCommune as $autre) {
                 // Le nom d'un site et la commune d'un autre : un doute.
                 if ($autre !== $f && $autre['commune'] !== $f['commune'] && array_diff($autre['commune'], $f['nom']) !== []) {
@@ -320,7 +342,12 @@ class SiteDUneFactureRecueService
             return $f['site'];
         }
         if ($parCommune !== []) {
-            return count($parCommune) === 1 ? reset($parCommune)['site'] : null;
+            // « ANGRE 8ème » n'est pas le seul site d'Angré : un numéro que le
+            // site ne porte pas dit que le lieu est plus précis que la commune.
+            $f = reset($parCommune);
+            $numeros = array_filter($utiles, fn ($m) => preg_match('/^\d{1,2}$/', $m) && ! in_array($m, $f['nom'], true));
+
+            return count($parCommune) === 1 && $numeros === [] ? $f['site'] : null;
         }
 
         // 3. La ville seule, sans autre précision qui la contredirait.
@@ -432,6 +459,8 @@ class SiteDUneFactureRecueService
         // « M'Batto », « N'Douci » s'écrivent aussi sans apostrophe.
         $norme = preg_replace("/\b([MN])'(?=[A-Z])/", '$1', $norme);
         $norme = preg_replace('/[^A-Z0-9]+/', ' ', (string) $norme);
+        // « 7è », « 7e », « 7ème », « 7 eme » : le même rang (NEYD, 22/12/2026).
+        $norme = preg_replace('/\b(\d{1,2})(?:E|\s*(?:EME|IEME|ERE|ER|ND|NDE))\b/', '$1', (string) $norme);
         // Des lieux de deux mots dont l'un, seul, serait un autre lieu :
         // « Deux Plateaux » n'est pas « Plateau ».
         $norme = preg_replace(

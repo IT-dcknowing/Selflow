@@ -344,6 +344,8 @@ class Habilitations
         'admin.ventes.portail_fne.integrer_pretes'   => 'factures_vente',
         'admin.ventes.portail_fne.arriere_plan'      => 'factures_vente',
         'admin.ventes.portail_fne.etat'              => 'factures_vente',
+        'admin.ventes.portail_fne.sites_a_choisir'   => 'factures_vente',
+        'admin.ventes.portail_fne.affecter_les_sites' => 'factures_vente',
         'admin.ventes.portail_fne.ignorer'           => 'factures_vente',
         'admin.ventes.imprimer'                      => 'factures_vente',
         'admin.ventes.ticket'                        => 'factures_vente',
