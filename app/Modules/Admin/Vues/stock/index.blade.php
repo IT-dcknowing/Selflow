@@ -188,8 +188,8 @@
             <strong style="color:var(--primary); font-size:15px;"><span id="stockValeur">@montant($produits->sum(fn($p) => $p->stock_actuel * $p->prix_achat))</span> FCFA</strong>
         </div>
         <div style="font-size:13px; color:var(--text-2);">
-            Alertes : <strong style="color:var(--danger);"><span id="stockRuptures">{{ $produits->where('stock_actuel', 0)->count() }}</span> rupture(s)</strong>
-            / <strong style="color:var(--warning);"><span id="stockFaibles">{{ $produits->filter(fn($p) => $p->stock_actuel > 0 && $p->stock_actuel <= $p->stock_minimum)->count() }}</span> faible(s)</strong>
+            Alertes : <strong id="stockRuptures" style="color:var(--danger);">{{ $produits->where('stock_actuel', 0)->count() }} rupture(s)</strong>
+            / <strong id="stockFaibles" style="color:var(--warning);">{{ $produits->filter(fn($p) => $p->stock_actuel > 0 && $p->stock_actuel <= $p->stock_minimum)->count() }} faible(s)</strong>
         </div>
     </div>
 </div>
@@ -222,8 +222,8 @@ function appliquerFiltresStock() {
     });
     const centimes = Math.abs(valeur - Math.round(valeur)) >= 0.005;
     document.getElementById('stockValeur').textContent = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: centimes ? 2 : 0, maximumFractionDigits: 2 }).format(valeur);
-    document.getElementById('stockRuptures').textContent = ruptures;
-    document.getElementById('stockFaibles').textContent = faibles;
+    document.getElementById('stockRuptures').textContent = ruptures + ' rupture(s)';
+    document.getElementById('stockFaibles').textContent = faibles + ' faible(s)';
     document.getElementById('stockPortee').textContent = categorieStock === 'all' && !rechercheStock ? '' : ' affiché';
 }
 // Un autre site : le tableau est remplacé, la recherche reste.

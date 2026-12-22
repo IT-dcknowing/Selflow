@@ -9,6 +9,7 @@ use App\Modules\Admin\Modeles\EspaceSurMesure;
 use App\Modules\Admin\Modeles\Fournisseur;
 use App\Modules\Admin\Modeles\PointDeVente;
 use App\Modules\Admin\Modeles\PortailFneFactureRecue;
+use App\Modules\Admin\Modeles\PortailFneImport;
 use App\Modules\Admin\Modeles\TresorerieJournal;
 use App\Modules\Admin\Modeles\Vente;
 use App\Modules\Authentification\Modeles\Utilisateur;
@@ -227,6 +228,7 @@ class TableauxSansRechargementTest extends TestCase
         foreach (range(1, 17) as $i) {
             Client::create(['entreprise_id' => $this->entreprise->id, 'nom' => sprintf('Zadi %02d', $i)]);
         }
+        $this->entreprise->forceFill(['comptaflow_sync_key' => 'cle-de-test'])->save();
         foreach (['ComptaFlow Zadi', 'ComptaFlow Autre'] as $nom) {
             (new Client())->forceFill(['entreprise_id' => $this->entreprise->id, 'nom' => $nom, 'source' => 'comptaflow'])->save();
         }
@@ -275,8 +277,14 @@ class TableauxSansRechargementTest extends TestCase
     /** La bannière compte les factures du portail que Selflow n'a pas encore. */
     public function test_la_banniere_compte_les_factures_du_portail_a_integrer(): void
     {
+        $import = PortailFneImport::create([
+            'entreprise_id' => $this->entreprise->id, 'login' => $this->entreprise->ncc, 'date_scraping' => now()->toDateString(),
+            'type' => 'ventes', 'fichier_nom' => 'ventes.json', 'fichier_empreinte' => hash('sha256', 'ventes'),
+            'statut' => PortailFneImport::STATUT_IMPORTE, 'dernier_releve_le' => now()->toDateString(),
+        ]);
         foreach (['FNE-1', 'FNE-2', 'FNE-3'] as $reference) {
             (new PortailFneFactureRecue())->forceFill([
+                'import_id' => $import->id,
                 'entreprise_id' => $this->entreprise->id, 'login' => $this->entreprise->ncc, 'reference' => $reference,
                 'type' => 'invoice', 'subtype' => 'normal', 'liste_portail' => 'issued', 'date_facture' => now(),
                 'date_scraping' => now()->toDateString(), 'montant_ht' => 100, 'montant_ttc' => 118,

@@ -226,7 +226,7 @@
                 if (!c.name || c.hasAttribute('data-filtre-manuel')) return;
                 c.addEventListener('input', function () { clearTimeout(minuterie); minuterie = setTimeout(function () { envoyer(c, true); }, 450); });
                 // Entrée n'attend pas, même dans un formulaire sans bouton.
-                c.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); envoyer(c, true); } });
+                c.addEventListener('keydown', function (event) { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); envoyer(c, true); } });
             });
             listes.forEach(function (c) { if (c.name && !c.hasAttribute('onchange')) c.addEventListener('change', function () { envoyer(c, false); }); });
             f.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach(function (b) {

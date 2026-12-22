@@ -18,7 +18,7 @@
     <div>
         @if($type === 'avoir')
             <h1><i class="fas fa-file-circle-minus" style="color:#e17055;"></i> Avoirs clients</h1>
-            <p>{{ $ventes->total() }} avoir(s) client(s) au total</p>
+            <p data-tableau="total">{{ $ventes->total() }} avoir(s) client(s) au total</p>
         @elseif($voirArchives)
             <h1><i class="fas fa-archive"></i> Archives · {{ $etapeActive === 'Devis' ? 'Devis' : 'Bons de commande' }}</h1>
             <p>Documents traités et archivés</p>
